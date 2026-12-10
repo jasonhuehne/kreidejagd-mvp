@@ -32,6 +32,9 @@
   .game .actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
   @media (max-width: 760px) { .game { grid-template-columns: 1fr; } .game .th { width: 100%; } .game .actions { justify-content: flex-start; } }
   #connect .body p { margin-top: 0; }
+  #connect ol.steps { margin: 0 0 14px; padding-left: 20px; } #connect ol.steps li { margin: 6px 0; }
+  #connect .small-h { font-size: 15px; margin: 18px 0 6px; }
+  #apps .app { justify-content: space-between; }
   .keyrow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
 </style>
 </head>
@@ -56,7 +59,16 @@
   <details class="nerd" id="connect" style="margin-bottom:12px">
     <summary>Connect your AI <span class="tag">One-time setup</span></summary>
     <div class="body">
-      <p class="muted">Connect your AI once, then “put it online” in the chat is enough. Connector address: <span class="mono" id="mcpUrl"></span>, signed in with your key (<span class="mono">Authorization: Bearer …</span>). The build guide for AIs is at <a href="/guide.md" target="_blank">/guide.md</a>.</p>
+      <p class="muted">Connect your AI once, then “put it online” in the chat is enough.</p>
+      <ol class="muted steps">
+        <li>In Claude: <strong>Settings → Connectors → Add custom connector</strong>. In ChatGPT (Pro and up) or Gemini it works the same way.</li>
+        <li>Paste this address: <span class="mono" id="mcpUrl"></span> <button class="btn small" id="copyMcp" type="button">Copy</button></li>
+        <li>Click <strong>Connect</strong> and allow access. That's it.</li>
+      </ol>
+      <h3 class="small-h">Connected apps</h3>
+      <div id="apps" class="muted">None yet.</div>
+      <h3 class="small-h">For developers</h3>
+      <p class="muted">Scripts and tools can use a personal key instead (<span class="mono">Authorization: Bearer …</span>). The build guide for AIs is at <a href="/guide.md" target="_blank">/guide.md</a>.</p>
       <div class="keyrow">
         <span>Your key: <span class="mono" id="keyHint">none</span></span>
         <button class="btn small" id="newKey">Create new key</button>
@@ -144,12 +156,23 @@ async function loadMe() {
   $("#keyHint").textContent = me.apiKeyHint || "none";
   renderCurl(me.apiKeyHint ? "YOUR_KEY" : null);
   if (location.hash === "#connect") $("#connect").open = true;
+  loadApps();
   $("#connectBtn").addEventListener("click", () => { $("#connect").open = true; });
+}
+async function loadApps() {
+  const { apps } = await api("/api/oauth/grants");
+  const box = $("#apps");
+  if (!apps.length) { box.textContent = "None yet."; return; }
+  box.replaceChildren(...apps.map(a => UI.el("div", { class: "keyrow app" },
+    UI.el("span", {}, UI.el("strong", { textContent: a.name }), ` · connected ${ago(a.createdAt)} · last used ${ago(a.lastUsedAt)}`),
+    UI.el("button", { class: "btn small", textContent: "Disconnect", onclick: async () => {
+      await api("/api/oauth/grants/" + a.id, { method: "DELETE" }); loadApps(); } }))));
 }
 function renderCurl(key) {
   $("#mcpUrl").textContent = location.origin + "/mcp";
+  $("#copyMcp").onclick = async () => { try { await navigator.clipboard.writeText(location.origin + "/mcp"); $("#copyMcp").textContent = "Copied"; } catch {} };
   $("#curl").textContent = key
-    ? `# Claude Code:\nclaude mcp add --transport http {{SITE_NAME_LC}} ${location.origin}/mcp \\\n  --header "Authorization: Bearer ${key}"\n\n# Or straight via the API:\ncurl -X POST "${location.origin}/api/games?title=My%20Game" \\\n  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: text/html" \\\n  --data-binary @game.html`
+    ? `# Claude Code (or leave out --header and sign in with /mcp):\nclaude mcp add --transport http {{SITE_NAME_LC}} ${location.origin}/mcp \\\n  --header "Authorization: Bearer ${key}"\n\n# Or straight via the API:\ncurl -X POST "${location.origin}/api/games?title=My%20Game" \\\n  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: text/html" \\\n  --data-binary @game.html`
     : "Create a key first.";
 }
 

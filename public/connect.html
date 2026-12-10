@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Connect an app – {{SITE_NAME}}</title>
+<link rel="icon" href="/img/mark.svg">
+<link rel="stylesheet" href="/style.css">
+<style>
+  .box { max-width: 460px; margin: 40px auto 0; text-align: center; padding: 36px 32px; }
+  .box img.m { width: 80px; height: 80px; image-rendering: pixelated; }
+  .box h1 { font-size: 28px; margin: 14px 0 8px; }
+  .box ul { text-align: left; margin: 18px 0 0; padding-left: 20px; }
+  .box li { margin: 4px 0; }
+  .row2 { display: flex; gap: 10px; margin-top: 22px; }
+  .row2 .btn { flex: 1; }
+  .who { margin-top: 16px; font-size: 14px; }
+  #msg .notice { text-align: left; margin-top: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="top">
+    <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
+  </nav>
+  <div class="card box">
+    <img class="m" id="face" src="/img/mascot-wave.svg" alt="">
+    <h1 id="title">Connect your AI</h1>
+    <div id="ask" hidden>
+      <p class="muted" style="margin:0"><strong id="app"></strong> wants to use your {{SITE_NAME}} account. It will be able to:</p>
+      <ul>
+        <li>put games online for you and update them</li>
+        <li>see the list of your games</li>
+      </ul>
+      <p class="muted who">It can't delete games or change your account. You can disconnect it anytime in your dashboard.</p>
+      <p class="muted who">Signed in as <strong id="email"></strong> · after this you go back to <strong class="mono" id="host"></strong></p>
+      <div id="loopwarn"></div>
+      <div class="row2">
+        <button class="btn" id="deny" type="button">Cancel</button>
+        <button class="btn primary" id="allow" type="button">Allow</button>
+      </div>
+    </div>
+    <div id="msg"></div>
+  </div>
+</div>
+<script src="/ui.js"></script>
+<script>
+  const qs = new URLSearchParams(location.search);
+  const id = qs.get("req") || "";
+  const $ = (s) => document.getElementById(s);
+  const H = { "content-type": "application/json", "x-requested-with": "spielhafen" };
+  const show = (text, sad) => {
+    $("msg").replaceChildren(UI.el("div", { class: "notice err", textContent: text }));
+    if (sad) $("face").src = "/img/mascot-sad.svg";
+  };
+
+  (async () => {
+    if (qs.get("error")) { $("title").textContent = "That didn't work"; return show(qs.get("error"), true); }
+    if (!id) { $("title").textContent = "Nothing to connect"; return show("Start from your AI app: add the connector there and it will send you here.", true); }
+    const r = await fetch("/api/oauth/requests/" + encodeURIComponent(id)).catch(() => null);
+    if (r && r.status === 401) { // not signed in: sign in first, then come back here
+      return location.replace("/login?next=" + encodeURIComponent("/connect?req=" + id));
+    }
+    const d = r ? await r.json().catch(() => ({})) : {};
+    if (!r || !r.ok) { $("title").textContent = "Link expired"; return show(d.error || "That didn't work. Please try again from your AI app.", true); }
+    $("app").textContent = d.app;
+    $("email").textContent = d.email;
+    $("host").textContent = d.redirectHost;
+    if (d.loopback) $("loopwarn").append(UI.el("div", { class: "notice", style: "text-align:left;margin-top:12px",
+      textContent: "This app runs on your own computer (for example Claude Code). Only allow it if you just started the connection yourself." }));
+    $("ask").hidden = false;
+  })();
+
+  async function decide(what) {
+    $("allow").disabled = $("deny").disabled = true;
+    const r = await fetch(`/api/oauth/requests/${encodeURIComponent(id)}/${what}`, { method: "POST", headers: H }).catch(() => null);
+    const d = r ? await r.json().catch(() => ({})) : {};
+    if (r && r.ok && d.redirect) {
+      if (what === "approve") { $("ask").hidden = true; $("title").textContent = "Connected!"; $("face").src = "/img/mascot-cheer.svg";
+        $("msg").replaceChildren(UI.el("p", { class: "muted", textContent: "Going back to your AI app… You can close this tab if nothing happens." })); }
+      return location.assign(d.redirect);
+    }
+    $("allow").disabled = $("deny").disabled = false;
+    show(d.error || "That didn't work. Please try again.", true);
+  }
+  $("allow").addEventListener("click", () => decide("approve"));
+  $("deny").addEventListener("click", () => decide("deny"));
+</script>
+</body>
+</html>
