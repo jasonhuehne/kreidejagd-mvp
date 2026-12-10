@@ -2,7 +2,7 @@
 
 Lokale Demo. Ein Node-Prozess enthält alles:
 
-- **Plattform-Seiten**: Startseite `/`, Anmeldung `/login`, Dashboard `/dashboard`, Entdecken `/discover`, Einfügen `/new`, Melden `/report`. Die Oberfläche ist auf Englisch; alte deutsche Pfade (`/entdecken`, `/neu`, `/melden`, `/anleitung.md`) leiten um.
+- **Plattform-Seiten**: Startseite `/` (drei Vollbild-Schritte zum Swipen plus Leiste „Prompt it yourself“, die aus einer Spielidee einen fertigen Prompt für ChatGPT/Claude macht), Entwickler-Infos `/developers`, Anmeldung `/login`, Dashboard `/dashboard`, Entdecken `/discover`, Einfügen `/new`, Melden `/report`. Die Oberfläche ist auf Englisch; alte deutsche Pfade (`/entdecken`, `/neu`, `/melden`, `/anleitung.md`) leiten um.
 - **Hosting**: hochgeladene Spiele unter `/g/<id>`. SDK (`multiplayer.js`) und Artifact-Adapter (`host.js`) werden automatisch eingesetzt, Claude-Artifacts mit `window.claude.use("room")` laufen also unverändert. Das Spiel läuft in einer Sandbox (CSP `sandbox`) und kommt nicht an das Login-Cookie.
 - **Relay** (`lib/relay.js`): generischer WebSocket-Relay, Räume gehören immer zu einem Spiel.
 - **Anmeldung** (`lib/auth.js`): Login-Link per E-Mail, kein Passwort. Mitspieler brauchen keinen Account.

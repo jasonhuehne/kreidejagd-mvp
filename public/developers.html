@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>For developers – {{SITE_NAME}}</title>
+<link rel="icon" href="/img/mark.svg">
+<link rel="stylesheet" href="/style.css">
+<style>
+  section.block { padding: 40px 0 20px; }
+  .nerds { display: grid; grid-template-columns: 300px 1fr; gap: 48px; align-items: start; }
+  .nerds .intro p { color: var(--muted); }
+  .nerds .list { display: grid; gap: 10px; }
+  .nerds dl { display: grid; grid-template-columns: 160px 1fr; gap: 6px 14px; margin: 0; font-size: 14.5px; }
+  .nerds dt { color: var(--muted); }
+  .nerds dd { margin: 0; }
+
+  @media (max-width: 900px) { .nerds { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="top">
+    <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
+    <span class="spacer"></span>
+    <a class="link" href="/discover">Discover</a>
+    <a class="link" href="/login" data-auth-link>Sign in</a>
+  </nav>
+</div>
+<section class="block" id="nerds">
+  <div class="wrap nerds">
+    <div class="intro">
+      <span class="eyebrow">For developers</span>
+      <h2 style="font-size:32px;margin-top:8px">Under the hood</h2>
+      <p>You never need any of this to use {{SITE_NAME}}. If you're curious, or want your AI to publish directly, here's how it fits together.</p>
+    </div>
+    <div class="list">
+      <details class="nerd"><summary>Publish straight from the chat <span class="tag">MCP</span></summary>
+        <div class="body">
+          <p class="muted" style="margin-top:0">Connect your AI once, then “put it online” is enough. The connector speaks MCP over Streamable HTTP and offers four tools: <code>get_game_guide</code>, <code>publish_game</code>, <code>update_game</code>, <code>list_my_games</code>.</p>
+<pre>claude mcp add --transport http {{SITE_NAME_LC}} <span class="origin"></span>/mcp \
+  --header "Authorization: Bearer sk_…"</pre>
+        </div>
+      </details>
+      <details class="nerd"><summary>Multiplayer SDK and Claude Artifacts <span class="tag">SDK</span></summary>
+        <div class="body">
+          <p class="muted" style="margin-top:0">Every game gets a tiny SDK injected: rooms, messages and per-player presence over a generic WebSocket relay. Artifacts that use <code>window.claude.use("room")</code> run unchanged. Your AI gets a build guide at <a href="/guide.md">/guide.md</a>.</p>
+<pre>const room = await Multiplayer.join();
+room.presence({ name: "Lea", x: 10, y: 20 });
+room.on("star", (d, from) => { /* … */ });
+room.send("star", { id: 3 });</pre>
+        </div>
+      </details>
+      <details class="nerd"><summary>REST API <span class="tag">HTTP</span></summary>
+        <div class="body">
+<pre>curl -X POST "<span class="origin"></span>/api/games?title=My%20Game" \
+  -H "Authorization: Bearer sk_…" \
+  -H "Content-Type: text/html" --data-binary @game.html</pre>
+          <p class="muted small">Also <code>PUT</code> for a new version under the same link, <code>PATCH</code> for title and visibility, <code>DELETE</code>, and <code>GET /api/discover</code>.</p>
+        </div>
+      </details>
+      <details class="nerd"><summary>Security and limits <span class="tag">Safety</span></summary>
+        <div class="body">
+          <dl>
+            <dt>Sandbox</dt><dd>Games run under a CSP sandbox on a separate domain, with no access to cookies or the platform.</dd>
+            <dt>Checks</dt><dd>Every upload is scanned for phishing, miners and redirects. Players can report a game from the in-game badge.</dd>
+            <dt>Limits</dt><dd>One HTML file up to 2 MB, 20 games per account, players need no account.</dd>
+          </dl>
+        </div>
+      </details>
+    </div>
+  </div>
+</section>
+<div class="wrap"><footer class="site"><span>{{SITE_NAME}}</span><a href="/">Home</a><a href="/discover">Discover</a><a href="/guide.md">Guide for AIs</a></footer></div>
+<script src="/ui.js"></script>
+<script>document.querySelectorAll(".origin").forEach((e) => { e.textContent = location.origin; });</script>
+</body>
+</html>
