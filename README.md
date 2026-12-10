@@ -2,7 +2,7 @@
 
 Lokale Demo. Ein Node-Prozess enthält alles:
 
-- **Plattform-Seiten**: Startseite `/` (drei Vollbild-Schritte zum Swipen plus Leiste „Prompt it yourself“, die aus einer Spielidee einen fertigen Prompt für ChatGPT/Claude macht), Entwickler-Infos `/developers`, Anmeldung `/login`, Dashboard `/dashboard`, Entdecken `/discover`, Einfügen `/new`, Melden `/report`. Die Oberfläche ist auf Englisch; alte deutsche Pfade (`/entdecken`, `/neu`, `/melden`, `/anleitung.md`) leiten um.
+- **Plattform-Seiten**: Startseite `/` (drei Vollbild-Schritte zum Swipen mit Schalter Easy/Advanced: Chat/Put online/Play bzw. Skill/Connector/Hosting; feste Leiste mit Download von `SKILL.md`), Entwickler-Infos `/developers`, Anmeldung `/login`, Dashboard `/dashboard`, Entdecken `/discover`, Einfügen `/new`, Melden `/report`. Die Oberfläche ist auf Englisch; alte deutsche Pfade (`/entdecken`, `/neu`, `/melden`, `/anleitung.md`) leiten um.
 - **Hosting**: hochgeladene Spiele unter `/g/<id>`. SDK (`multiplayer.js`) und Artifact-Adapter (`host.js`) werden automatisch eingesetzt, Claude-Artifacts mit `window.claude.use("room")` laufen also unverändert. Das Spiel läuft in einer Sandbox (CSP `sandbox`) und kommt nicht an das Login-Cookie.
 - **Relay** (`lib/relay.js`): generischer WebSocket-Relay, Räume gehören immer zu einem Spiel.
 - **Anmeldung** (`lib/auth.js`): Login-Link per E-Mail, kein Passwort. Mitspieler brauchen keinen Account.
@@ -70,7 +70,7 @@ Drei Wege, vom einfachsten zum bequemsten:
    Danach reicht „Bau mir ein Partyspiel und stell es online“. claude.ai, ChatGPT und Gemini brauchen eine öffentliche HTTPS-Adresse und OAuth; das ist der nächste Schritt.
 3. **REST-API** (siehe oben), z. B. für ein ChatGPT-GPT mit Actions.
 
-Die **Bauanleitung für die KI** steht in `docs/ki-anleitung.md` (Englisch, damit sie für Nutzer in jeder Sprache taugt) und wird über `get_game_guide` und unter `/guide.md` ausgeliefert. `test/fixtures/rechenduell.html` ist ein Beispielspiel, das genau nach dieser Anleitung gebaut ist (Host-Muster mit Host-Wechsel).
+Die **Bauanleitung für die KI** steht in `docs/ki-anleitung.md` (Englisch, damit sie für Nutzer in jeder Sprache taugt) und wird über `get_game_guide`, unter `/guide.md` und als herunterladbarer Skill unter `/SKILL.md` (mit Skill-Kopf) ausgeliefert. `test/fixtures/rechenduell.html` ist ein Beispielspiel, das genau nach dieser Anleitung gebaut ist (Host-Muster mit Host-Wechsel).
 
 ## Tests
 

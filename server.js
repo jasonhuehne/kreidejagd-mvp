@@ -344,6 +344,13 @@ async function handle(req, res) {
 
   // ----- Upload aus dem Chat: MCP-Connector (Streamable HTTP) und Bauanleitung für die KI -----
   if (p === "/mcp") return mcp(req, res);
+  // Skill zum Herunterladen: dieselbe Anleitung mit Skill-Kopf, zum Einfügen in ein KI-Projekt (Claude, ChatGPT, Gemini)
+  if ((p === "/SKILL.md" || p === "/skill.md") && req.method === "GET") {
+    const head = `---\nname: ${CONFIG.siteName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-multiplayer-games\n` +
+      `description: Build multiplayer browser games that friends can play together via one link, and put them online with ${CONFIG.siteName}. Use when the user wants to make a game to play with others or asks to put a game online.\n---\n\n`;
+    res.writeHead(200, { "content-type": "text/markdown; charset=utf-8", "content-disposition": 'attachment; filename="SKILL.md"', "cache-control": "no-cache" });
+    return res.end(head + guideText(appUrl(req)));
+  }
   if (p === "/guide.md" && req.method === "GET") {
     res.writeHead(200, { "content-type": "text/markdown; charset=utf-8", "cache-control": "no-cache" });
     return res.end(guideText(appUrl(req)));

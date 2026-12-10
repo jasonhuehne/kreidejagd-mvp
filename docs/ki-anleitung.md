@@ -90,4 +90,5 @@ Rules for this pattern: only the host writes `game`; clients send their answers 
 ## Publishing
 
 - **With the {{SITE_NAME}} connector:** when the user says to put the game online, call `publish_game` with the full HTML and give them the link. For changes later use `update_game` with the same id: the link stays the same.
-- **Without the connector:** tell the user to open {{BASE_URL}}/new, paste the whole HTML and press "Publish". They get the link right away.
+- **No account yet:** the first time the user wants to publish, tell them to create a free account at {{BASE_URL}}/login (one email, no password). Players never need an account.
+- **Without the connector:** after signing up, the user can connect {{SITE_NAME}} to you from the dashboard ({{BASE_URL}}/dashboard, "Connect your AI"), or upload the game file there themselves.

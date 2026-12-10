@@ -62,7 +62,7 @@ const textOf = (r) => r.content.map(c => c.text).join("\n");
 
     const guide = textOf(await client.callTool({ name: "get_game_guide", arguments: {} }));
     assert.match(guide, /room\.presence/);
-    assert.match(guide, new RegExp(BASE.replace(/[/.]/g, "\\$&") + "/new"));
+    assert.match(guide, new RegExp(BASE.replace(/[/.]/g, "\\$&") + "/login"));
     assert.ok(!guide.includes("{{"), "Platzhalter in der Anleitung");
     ok(`Bauanleitung abgerufen (${guide.length} Zeichen)`);
 

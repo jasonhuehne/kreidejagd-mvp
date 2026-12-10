@@ -24,6 +24,7 @@
 
   .path { display: flex; gap: 6px; margin-bottom: 28px; flex-wrap: wrap; }
   .path span { display: inline-flex; align-items: center; gap: 8px; font: 600 14px var(--font); color: var(--faint); padding: 6px 12px 6px 6px; border-radius: 999px; border: 1.5px solid transparent; }
+  .path span i { font-style: normal; }
   .path span b { width: 24px; height: 24px; display: grid; place-items: center; background: var(--line); color: var(--muted); font: 400 12px var(--pixel); }
   .path span.on { background: var(--surface); color: var(--ink); border-color: var(--ink); }
   .path span.on b, .path span.done b { background: var(--ink); color: var(--signal); }
@@ -55,40 +56,52 @@
   .dots button { width: 12px; height: 12px; padding: 0; border: 0; background: var(--line-strong); cursor: pointer; }
   .dots button.on { background: var(--ink); }
 
-  /* ---------- "Prompt it yourself" bar ---------- */
+  /* ---------- Easy / Advanced switch ---------- */
+  body[data-mode="easy"] .adv, body[data-mode="advanced"] .easy { display: none !important; }
+  .mode { position: absolute; top: 18px; right: max(28px, calc((100% - 1120px) / 2 + 28px)); z-index: 5; display: flex; align-items: center; gap: 10px; }
+  .mode .lbl { font: 400 11px var(--pixel); text-transform: uppercase; color: var(--faint); }
+  .seg { display: flex; background: var(--surface); border: 1.5px solid var(--ink); border-radius: 10px; padding: 3px; }
+  .seg button { font: 600 14px var(--font); border: 0; background: transparent; color: var(--muted); padding: 6px 12px; border-radius: 7px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--signal); }
+  .hint { display: inline-flex; gap: 10px; align-items: flex-start; margin-top: 22px; font-size: 15px; color: var(--muted); max-width: 470px; }
+  .hint b { flex: none; font: 400 11px/20px var(--pixel); text-transform: uppercase; background: var(--signal); color: var(--ink); padding: 0 6px; }
+  .code { background: var(--ink); color: #e8efe9; border-radius: 12px; padding: 16px 18px; font: 13.5px/1.6 var(--mono); white-space: pre; overflow-x: auto; margin: 0; }
+  .code .c { color: #8d9a92; } .code .k { color: var(--signal); }
+  .file { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .file .ic { width: 40px; height: 48px; background: var(--sunk); border: 1.5px solid var(--ink); display: grid; place-items: center; font: 400 10px var(--pixel); }
+  .file b { display: block; font-family: var(--mono); }
+  .file small { color: var(--muted); }
+
+  /* ---------- Start bar: get the skill ---------- */
   .pbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: var(--ink); color: #fff; height: var(--bar-h); display: flex; align-items: center; }
-  .pbar .wrap { display: flex; align-items: center; gap: 16px; width: 100%; }
-  .pbar label { font: 400 13px var(--pixel); text-transform: uppercase; color: var(--signal); white-space: nowrap; }
-  .pbar form { flex: 1; display: flex; gap: 10px; align-items: center; background: #2a3430; border-radius: 12px; padding: 6px 6px 6px 16px; }
-  .pbar input { flex: 1; min-width: 0; background: transparent; border: 0; color: #fff; font-size: 17px; padding: 8px 0; }
-  .pbar input::placeholder { color: #8d9a92; }
-  .pbar input:focus-visible { outline: none; }
-  .pbar form:focus-within { box-shadow: 0 0 0 3px var(--signal); }
-  .pbar img { width: 44px; height: 44px; image-rendering: pixelated; }
-  .pop { position: fixed; left: 50%; bottom: calc(var(--bar-h) + 14px); transform: translateX(-50%); z-index: 51; width: min(620px, calc(100% - 32px));
-         background: var(--surface); color: var(--ink); border: 1.5px solid var(--ink); border-radius: 16px; box-shadow: 6px 6px 0 var(--ink); padding: 20px; }
-  .pop h3 { margin: 0 0 6px; }
-  .pop textarea { width: 100%; min-height: 110px; font-size: 14.5px; margin: 10px 0 12px; }
-  .pop .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .pop .close { position: absolute; right: 10px; top: 10px; }
+  .pbar .wrap { display: flex; align-items: center; gap: 18px; width: 100%; }
+  .pbar img { width: 48px; height: 48px; image-rendering: pixelated; }
+  .pbar .txt { flex: 1; min-width: 0; }
+  .pbar .txt .eyebrow { color: var(--signal); }
+  .pbar .txt div { font-size: 16px; margin-top: 4px; color: #d7ddd8; }
+  .pbar .txt strong { color: #fff; }
+  .pbar .btn.ghost { color: #c9d1cb; }
+  .pbar .btn.ghost:hover { background: #2a3430; color: #fff; }
 
   section.more { padding: 64px 0 0; }
   .shead { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
   .shead h2 { font-size: 32px; margin: 8px 0 0; }
 
   @media (max-width: 860px) {
-    :root { --bar-h: 128px; }
+    :root { --bar-h: 76px; }
     .slide .inner { grid-template-columns: 1fr; gap: 20px; padding-bottom: 84px; }
     .scene { min-height: 240px; }
     .scene .buddy-big { width: 64px; height: 64px; display: none; }
     .arrows button.arrow { display: none; }
     .arrows { bottom: 14px; }
-    .pbar .wrap { flex-direction: column; align-items: stretch; gap: 8px; }
-    .pbar img, nav.top .hide-sm { display: none; }
+    .pbar .wrap { flex-wrap: wrap; gap: 8px; } .pbar .txt div { display: none; }
+    .pbar img, nav.top .hide-sm, .pbar .btn.ghost, .mode .lbl { display: none; }
+    .mode { position: static; justify-content: flex-end; padding: 6px 16px 0; }
+    .slide .inner { padding-top: 12px; }
   }
 </style>
 </head>
-<body>
+<body data-mode="easy">
 <div class="wrap">
   <nav class="top">
     <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
@@ -99,15 +112,35 @@
 </div>
 
 <main class="deck" aria-roledescription="carousel" aria-label="How it works">
+  <div class="mode"><span class="lbl">Show me</span><div class="seg" role="group" aria-label="Level of detail">
+    <button type="button" data-mode="easy" aria-pressed="true">Easy</button><button type="button" data-mode="advanced" aria-pressed="false">Advanced</button></div></div>
   <div class="track" id="track">
     <section class="slide" aria-label="Step 1 of 3">
       <div class="inner">
         <div>
-          <div class="path"><span class="on"><b>1</b>Chat</span><span><b>2</b>Put online</span><span><b>3</b>Play</span></div>
-          <h1>Make a game <span class="hl">just by chatting.</span></h1>
-          <p class="lead">Tell an AI what game you want. It builds it for you. No coding, no downloads.</p>
+          <div class="path"><span class="on"><b>1</b><i class="easy">Chat</i><i class="adv">Skill</i></span><span><b>2</b><i class="easy">Put online</i><i class="adv">Connector</i></span><span><b>3</b><i class="easy">Play</i><i class="adv">Hosting</i></span></div>
+          <div class="easy">
+            <h1>Make a game <span class="hl">just by chatting.</span></h1>
+            <p class="lead">Tell an AI what game you want. It builds it for you. No coding, no downloads.</p>
+            <div class="hint"><b>Tip</b><span>Give your AI our skill first (button below). Then it knows exactly how to build a game you can play together.</span></div>
+          </div>
+          <div class="adv">
+            <h1>Give your AI <span class="hl">the skill.</span></h1>
+            <p class="lead">One Markdown file that teaches Claude, ChatGPT or Gemini the room API, the rules for multiplayer games and how to publish.</p>
+            <div class="hint"><b>How</b><span>Add <code>SKILL.md</code> to a Claude project or skill, a custom GPT or a Gemini Gem.</span></div>
+          </div>
         </div>
-        <div class="scene" aria-hidden="true">
+        <div class="scene adv" aria-hidden="true">
+          <div class="card-x">
+            <div class="file"><span class="ic">MD</span><div><b>SKILL.md</b><small>Multiplayer games for {{SITE_NAME}}</small></div></div>
+<pre class="code"><span class="c">// what your AI learns</span>
+<span class="k">const</span> room = <span class="k">await</span> Multiplayer.join();
+room.presence({ name, score });
+room.on(<span class="k">"guess"</span>, (d, from) =&gt; …);
+room.send(<span class="k">"guess"</span>, { word });</pre>
+          </div>
+        </div>
+        <div class="scene easy" aria-hidden="true">
           <div class="card-x">
             <div class="m u">Make a game where my friends and I race to catch falling stars!</div>
             <div class="m">Sure! Here's “Star Catch”. Want a timer too?</div>
@@ -120,11 +153,30 @@
     <section class="slide" aria-label="Step 2 of 3">
       <div class="inner">
         <div>
-          <div class="path"><span class="done"><b>1</b>Chat</span><span class="on"><b>2</b>Put online</span><span><b>3</b>Play</span></div>
-          <h1>Say “put it online”. <span class="hl">Get your link.</span></h1>
-          <p class="lead">Your game gets its own web address. Free, in seconds.</p>
+          <div class="path"><span class="done"><b>1</b><i class="easy">Chat</i><i class="adv">Skill</i></span><span class="on"><b>2</b><i class="easy">Put online</i><i class="adv">Connector</i></span><span><b>3</b><i class="easy">Play</i><i class="adv">Hosting</i></span></div>
+          <div class="easy">
+            <h1>Say “put it online”. <span class="hl">Get your link.</span></h1>
+            <p class="lead">Your game gets its own web address. Free, in seconds.</p>
+            <div class="hint"><b>Tip</b><span>The first time, your AI asks you to make a free account. Takes one email, no password.</span></div>
+          </div>
+          <div class="adv">
+            <h1>Connect once. <span class="hl">Publish by sentence.</span></h1>
+            <p class="lead">An MCP connector with <code>publish_game</code>, <code>update_game</code> and <code>list_my_games</code>. Same link for every new version.</p>
+            <div class="hint"><b>Also</b><span>A plain REST API with your key, for scripts or custom GPT actions.</span></div>
+          </div>
         </div>
-        <div class="scene" aria-hidden="true">
+        <div class="scene adv" aria-hidden="true">
+          <div class="card-x">
+<pre class="code"><span class="c"># Claude Code</span>
+claude mcp add --transport http \
+  {{SITE_NAME_LC}} <span class="origin"></span>/mcp \
+  --header <span class="k">"Authorization: Bearer sk_…"</span>
+
+<span class="c"># then, in the chat</span>
+<span class="k">&gt;</span> put it online</pre>
+          </div>
+        </div>
+        <div class="scene easy" aria-hidden="true">
           <div class="card-x">
             <div class="m u">Put it online!</div>
             <div class="m">Done! Here's your link:</div>
@@ -137,11 +189,29 @@
     <section class="slide" aria-label="Step 3 of 3">
       <div class="inner">
         <div>
-          <div class="path"><span class="done"><b>1</b>Chat</span><span class="done"><b>2</b>Put online</span><span class="on"><b>3</b>Play</span></div>
-          <h1>Send it to friends. <span class="hl">Play together.</span></h1>
-          <p class="lead">Everyone who opens your link joins the same game, live. Nobody needs an account.</p>
+          <div class="path"><span class="done"><b>1</b><i class="easy">Chat</i><i class="adv">Skill</i></span><span class="done"><b>2</b><i class="easy">Put online</i><i class="adv">Connector</i></span><span class="on"><b>3</b><i class="easy">Play</i><i class="adv">Hosting</i></span></div>
+          <div class="easy">
+            <h1>Send it to friends. <span class="hl">Play together.</span></h1>
+            <p class="lead">Everyone who opens your link joins the same game, live. Nobody needs an account.</p>
+            <div class="hint"><b>Tip</b><span>Hit “Invite players” in the corner of your game to copy the link.</span></div>
+          </div>
+          <div class="adv">
+            <h1>Hosted, sandboxed, <span class="hl">real-time.</span></h1>
+            <p class="lead">Every link is a room. The SDK is injected automatically: presence, messages and a WebSocket relay. Claude artifacts using the room API run unchanged.</p>
+            <div class="hint"><b>Safe</b><span>Games run in a CSP sandbox on their own domain, with upload checks and a report button. <a href="/developers">Details</a></span></div>
+          </div>
         </div>
-        <div class="scene" aria-hidden="true">
+        <div class="scene adv" aria-hidden="true">
+          <div class="card-x">
+<pre class="code"><span class="c">// injected into every game</span>
+room.onPeers((peers) =&gt; render(peers));
+room.inviteLink();  <span class="c">// ?room=7fk2…</span>
+
+<span class="c">// server: generic relay, knows no game</span>
+{ t: <span class="k">"msg"</span>, from, type, d }</pre>
+          </div>
+        </div>
+        <div class="scene easy" aria-hidden="true">
           <div class="card-x" style="padding:12px">
             <div class="play"><img class="bg t1" alt="">
               <span class="who" style="left:16%;top:22%"><i style="background:#f0a99b"></i>Mia</span>
@@ -176,26 +246,13 @@
   </footer>
 </div>
 
-<!-- "Prompt it yourself": write your idea, we turn it into a ready prompt for your AI -->
+<!-- Start bar: the one thing to do first is give your AI the skill -->
 <div class="pbar">
   <div class="wrap">
-    <img src="/img/mascot.svg" alt="">
-    <label for="idea">Prompt it yourself</label>
-    <form id="pf">
-      <input id="idea" autocomplete="off" maxlength="200" placeholder="What game do you want? e.g. a drawing game for my class">
-      <button class="btn primary" type="submit">Let's go</button>
-    </form>
-  </div>
-</div>
-<div class="pop" id="pop" hidden role="dialog" aria-label="Your prompt">
-  <button class="btn small ghost close" id="popClose" aria-label="Close">✕</button>
-  <h3>Your prompt is ready!</h3>
-  <p class="muted" style="margin:0">Open it in your favourite AI. When the game is done, just say <strong>“put it online”</strong>.</p>
-  <textarea id="prompt" aria-label="Prompt"></textarea>
-  <div class="row">
-    <a class="btn primary" id="toChatgpt" target="_blank" rel="noopener">Open in ChatGPT</a>
-    <a class="btn primary" id="toClaude" target="_blank" rel="noopener">Open in Claude</a>
-    <button class="btn" id="copyPrompt" type="button">Copy for another AI</button>
+    <img src="/img/mascot-wave.svg" alt="">
+    <div class="txt"><span class="eyebrow">Start here</span><div><strong>Give your AI the skill.</strong> Add this file to your Claude project, custom GPT or Gemini Gem.</div></div>
+    <a class="btn ghost" href="/developers">What's this?</a>
+    <a class="btn primary" href="/SKILL.md" download="SKILL.md" id="getSkill">Download SKILL.md</a>
   </div>
 </div>
 
@@ -227,32 +284,15 @@
   });
   sync();
 
-  // ---------- Prompt it yourself ----------
-  const pop = document.getElementById("pop");
-  function buildPrompt(idea) {
-    return `Make a multiplayer browser game that I can play with my friends: ${idea}.\n` +
-      `Keep it fun and simple, and make it work on phones too. ` +
-      `When it's ready, I want to put it online with {{SITE_NAME}} (guide: ${location.origin}/guide.md).`;
+  // ---------- Easy / Advanced ----------
+  function setMode(m) {
+    document.body.dataset.mode = m;
+    document.querySelectorAll(".seg button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.mode === m));
+    try { localStorage.setItem("mode", m); } catch {}
   }
-  function update() {
-    const p = document.getElementById("prompt").value;
-    document.getElementById("toChatgpt").href = "https://chatgpt.com/?q=" + encodeURIComponent(p);
-    document.getElementById("toClaude").href = "https://claude.ai/new?q=" + encodeURIComponent(p);
-  }
-  document.getElementById("pf").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const idea = document.getElementById("idea").value.trim() || "a fun party game";
-    document.getElementById("prompt").value = buildPrompt(idea);
-    update();
-    pop.hidden = false;
-  });
-  document.getElementById("prompt").addEventListener("input", update);
-  document.getElementById("popClose").addEventListener("click", () => { pop.hidden = true; });
-  document.getElementById("copyPrompt").addEventListener("click", async (e) => {
-    try { await navigator.clipboard.writeText(document.getElementById("prompt").value); e.target.textContent = "Copied!"; }
-    catch { document.getElementById("prompt").select(); e.target.textContent = "Press Ctrl+C"; }
-    setTimeout(() => { e.target.textContent = "Copy for another AI"; }, 1600);
-  });
+  document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
+  try { if (localStorage.getItem("mode") === "advanced") setMode("advanced"); } catch {}
+  document.querySelectorAll(".origin").forEach((e) => { e.textContent = location.origin; });
 
   fetch("/api/discover").then((r) => r.json()).then(({ games }) => {
     if (!games || !games.length) return;
