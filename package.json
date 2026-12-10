@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/hosting.js && node test/chat-upload.js"
+    "test": "node test/hosting.js && node test/moderation.js && node test/chat-upload.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

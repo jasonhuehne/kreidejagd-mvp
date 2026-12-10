@@ -32,6 +32,8 @@
   const msg = document.getElementById("msg");
   if (new URLSearchParams(location.search).has("abgelaufen"))
     msg.innerHTML = '<div class="notice err">Dieser Login-Link ist abgelaufen oder wurde schon benutzt. Fordere einfach einen neuen an.</div>';
+  if (new URLSearchParams(location.search).has("gesperrt"))
+    msg.innerHTML = '<div class="notice err">Dieser Account ist gesperrt. Bei Fragen melde dich beim Support.</div>';
   document.getElementById("f").addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = document.getElementById("send");

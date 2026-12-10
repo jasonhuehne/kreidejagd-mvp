@@ -30,6 +30,7 @@
     <span class="spacer"></span>
     <a class="link" href="/entdecken">Entdecken</a>
     <a class="link on" href="/dashboard">Dashboard</a>
+    <a class="link" href="/admin" id="adminLink" hidden>Admin</a>
     <span class="muted" id="who"></span>
     <button class="btn small" id="logout">Abmelden</button>
   </nav>
@@ -85,6 +86,7 @@
         <option value="public">Öffentlich</option>
         <option value="unlisted">Nur mit Link</option>
       </select>
+      <span class="pill status" hidden></span>
       <span class="pill views"></span>
       <span class="pill live"></span>
       <span class="when"></span>
@@ -118,6 +120,7 @@ const ago = (t) => {
 async function loadMe() {
   const me = await api("/api/me");
   $("#who").textContent = me.email;
+  $("#adminLink").hidden = !me.isAdmin;
   limits = me.limits;
   $("#maxMb").textContent = Math.round(limits.maxBytes / 1048576);
   $("#keyHint").textContent = me.apiKeyHint || "keiner";
@@ -155,6 +158,8 @@ function renderGame(g) {
   const vis = $(".vis", el); vis.value = g.visibility;
   vis.addEventListener("change", () => api(`/api/games/${g.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ visibility: vis.value }) }).catch(e => alert(e.message)));
   $(".views", el).textContent = `${g.views} Aufrufe`;
+  const st = { review: "Wird geprüft, noch nicht öffentlich", blocked: "Gesperrt" }[g.status];
+  if (st) { const p = $(".status", el); p.textContent = st; p.hidden = false; p.style.color = "var(--danger)"; p.style.borderColor = "var(--danger)"; }
   const live = $(".live", el);
   live.textContent = g.live.players ? `● ${g.live.players} spielen gerade` : "niemand online";
   if (!g.live.players) live.classList.remove("live");
@@ -180,7 +185,7 @@ async function upload(file) {
     const g = await api(`/api/games?visibility=${$("#vis").value}`, { method: "POST", headers: { "content-type": "text/html" }, body: file });
     msg.replaceChildren();
     const n = document.createElement("div"); n.className = "notice"; n.id = "uploaded";
-    n.append("Online! ");
+    n.append(g.status === "review" ? "Hochgeladen, aber die automatische Prüfung hat etwas gefunden. Das Spiel geht online, sobald es freigegeben ist: " : "Online! ");
     const a = document.createElement("a"); a.href = g.url; a.target = "_blank"; a.textContent = g.url; n.append(a);
     msg.append(n);
     loadGames();

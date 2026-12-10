@@ -102,7 +102,18 @@ const textOf = (r) => r.content.map(c => c.text).join("\n");
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
     assert.equal(viaCookie.status, 401);
     ok("/mcp nimmt kein Login-Cookie an");
-    await client.close(); await eve.close();
+    // Moderation gilt auch für den Connector: Notschalter pausiert Uploads, gesperrte Accounts kommen nicht rein
+    const adm = { cookie: jason.cookie, "content-type": "application/json", "x-requested-with": "spielhafen" };
+    await fetch(BASE + "/api/admin/killswitch", { method: "POST", headers: adm, body: JSON.stringify({ on: true, message: "Test" }) });
+    const paused = await client.callTool({ name: "publish_game", arguments: { html: QUIZ } });
+    assert.ok(paused.isError && /pausiert/.test(textOf(paused)), textOf(paused));
+    await fetch(BASE + "/api/admin/killswitch", { method: "POST", headers: adm, body: JSON.stringify({ on: false }) });
+    const users = (await (await fetch(BASE + "/api/admin/users", { headers: adm })).json()).users;
+    const eveId = users.find(u => u.email === "eve@example.com").id;
+    await fetch(BASE + "/api/admin/users/" + eveId, { method: "POST", headers: adm, body: JSON.stringify({ action: "block", note: "Test" }) });
+    await assert.rejects(eve.callTool({ name: "list_my_games", arguments: {} }), /403|blocked/);
+    ok("Notschalter pausiert publish_game, gesperrter Account wird abgewiesen");
+    await client.close(); await eve.close().catch(() => {});
 
     // ---------- 2. Beispielspiel nach Anleitung: drei Spieler, Host geht ----------
     const guests = await browser.newContext({ viewport: { width: 700, height: 800 }, deviceScaleFactor: SHOTS ? 2 : 1 });
