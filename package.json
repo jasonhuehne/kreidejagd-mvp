@@ -6,9 +6,11 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/hosting.js && node test/moderation.js"
+    "test": "node test/hosting.js && node test/moderation.js && node test/chat-upload.js"
   },
   "dependencies": {
-    "ws": "^8.18.0"
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "ws": "^8.18.0",
+    "zod": "^4.6.7"
   }
 }

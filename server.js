@@ -5,11 +5,12 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
-const crypto = require("crypto");
 const { createStore } = require("./lib/store");
 const { createAuth, createDevMailer } = require("./lib/auth");
 const { attachRelay } = require("./lib/relay");
 const { createModeration, REPORT_REASONS } = require("./lib/moderation");
+const { createGames, GameError } = require("./lib/games");
+const { createMcpHandler } = require("./lib/mcp");
 
 const CONFIG = {
   port: Number(process.env.PORT) || 8080,
@@ -76,6 +77,9 @@ const GAMES_HOST = hostOf(CONFIG.gamesOrigin);
 
 const isAdmin = (user) => user.role === "admin" || CONFIG.adminEmails.includes(user.email);
 
+// Nach dem Login zurück zur Seite, von der man kam (nur eigene Seiten, z. B. /neu)
+const safeNext = (n) => (typeof n === "string" && /^\/[a-z0-9-]*$/.test(n) ? n : null);
+
 // Einfaches Zählfenster gegen Missbrauch (pro Schlüssel, z. B. IP oder Nutzer)
 const windows = new Map();
 function allow(key, max, ms) {
@@ -85,28 +89,13 @@ function allow(key, max, ms) {
   w.push(now); windows.set(key, w); return true;
 }
 
-function newGameId() {
-  const abc = "abcdefghjkmnpqrstuvwxyz23456789";
-  let id;
-  do { id = [...crypto.randomBytes(8)].map(b => abc[b % abc.length]).join(""); } while (store.gameById(id));
-  return id;
-}
-
-function titleFromHtml(html) {
-  const m = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  return m ? m[1].replace(/\s+/g, " ").trim().slice(0, 80) : "";
-}
-function descriptionFromHtml(html) {
-  const m = html.match(/<meta\s+name=["'](?:description|claude:search)["']\s+content=["']([^"']*)["']/i);
-  return m ? m[1].trim().slice(0, 240) : "";
-}
-const cleanTitle = (t) => String(t || "").replace(/\s+/g, " ").trim().slice(0, 80);
-const cleanVisibility = (v) => (v === "unlisted" ? "unlisted" : v === "public" ? "public" : null);
-
-function looksLikeHtml(buf) {
-  const s = buf.toString("utf8", 0, Math.min(buf.length, 4096)).toLowerCase();
-  return /<(!doctype html|html|head|body|script|canvas|div|main)\b/.test(s);
-}
+// Anlegen/Aktualisieren gemeinsam für REST-API und MCP-Connector, inklusive Prüfung (Moderation)
+const games = createGames({
+  store, config: CONFIG, allow,
+  uploadsPaused: () => mod.settings().killSwitch,
+  checkUpload: (draft, html) => mod.checkUpload(draft, html),
+  afterSave: (g) => { if (mod.offlineReason(g)) relay.closeGame(g.id); },
+});
 
 function gameView(g, req) {
   return {
@@ -154,7 +143,7 @@ function serveStatic(req, res, rel) {
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }); return res.end("Nicht gefunden"); }
     const ext = path.extname(file);
-    if (ext === ".html") data = data.toString("utf8").replaceAll("{{SITE_NAME}}", CONFIG.siteName);
+    if (ext === ".html") data = data.toString("utf8").replaceAll("{{SITE_NAME_LC}}", CONFIG.siteName.toLowerCase()).replaceAll("{{SITE_NAME}}", CONFIG.siteName);
     res.writeHead(200, { "content-type": MIME[ext] || "application/octet-stream", "cache-control": "no-cache" });
     res.end(data);
   });
@@ -310,23 +299,23 @@ async function handle(req, res) {
   }
 
   // Hübsche Pfade für die Plattform-Seiten
-  const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/entdecken": "/entdecken.html", "/admin": "/admin.html", "/melden": "/melden.html" };
+  const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/entdecken": "/entdecken.html", "/admin": "/admin.html", "/melden": "/melden.html", "/neu": "/neu.html" };
   if (req.method === "GET" && pages[p]) return serveStatic(req, res, pages[p]);
 
   // ----- Anmeldung -----
   if (p === "/auth/login" && req.method === "POST") {
     if (!allow("login:" + ip, CONFIG.loginsPer10Min, 10 * 60 * 1000)) return fail(res, 429, "Zu viele Versuche. Bitte in ein paar Minuten noch einmal.");
-    const { email } = await readJson(req);
+    const { email, next } = await readJson(req);
     const e = auth.normalizeEmail(email);
     if (!e) return fail(res, 400, "Bitte eine gültige E-Mail-Adresse eingeben.");
-    const link = await auth.requestLogin(e, baseUrl(req));
+    const link = await auth.requestLogin(e, baseUrl(req), safeNext(next));
     return json(res, 200, { ok: true, ...(CONFIG.devMode ? { devLink: link } : {}) });
   }
   if (p === "/auth/verify" && req.method === "GET") {
     const r = auth.verifyLogin(url.searchParams.get("token"));
     if (!r) { res.writeHead(302, { location: "/login?abgelaufen=1" }); return res.end(); }
     if (r.blocked) { res.writeHead(302, { location: "/login?gesperrt=1" }); return res.end(); }
-    res.writeHead(302, { location: "/dashboard", "set-cookie": auth.sessionCookie(r.sid) });
+    res.writeHead(302, { location: safeNext(url.searchParams.get("next")) || "/dashboard", "set-cookie": auth.sessionCookie(r.sid) });
     return res.end();
   }
   if (p === "/auth/logout" && req.method === "POST") {
@@ -339,6 +328,13 @@ async function handle(req, res) {
     return json(res, 200, { games: store.publicGames().filter(g => !mod.offlineReason(g)).slice(0, 100).map(g => {
       const v = gameView(g, req); return { id: v.id, title: v.title, description: v.description, url: v.url, views: v.views, live: v.live, updatedAt: v.updatedAt };
     }) });
+  }
+
+  // ----- Upload aus dem Chat: MCP-Connector (Streamable HTTP) und Bauanleitung für die KI -----
+  if (p === "/mcp") return mcp(req, res);
+  if (p === "/anleitung.md" && req.method === "GET") {
+    res.writeHead(200, { "content-type": "text/markdown; charset=utf-8", "cache-control": "no-cache" });
+    return res.end(guideText(appUrl(req)));
   }
 
   // ----- Melden (ohne Account) -----
@@ -391,43 +387,22 @@ async function handle(req, res) {
       if (mod.settings().killSwitch) return fail(res, 503, "Uploads sind gerade wegen Wartung pausiert.");
     }
     if (p === "/api/games" && req.method === "POST") {
-      if (store.gamesByOwner(user.id).length >= CONFIG.maxGamesPerUser) return fail(res, 403, `Du hast schon ${CONFIG.maxGamesPerUser} Spiele. Lösch eins, um ein neues hochzuladen.`);
-      if (!allow("upload:" + user.id, CONFIG.uploadsPerHour, 3600 * 1000)) return fail(res, 429, "Zu viele Uploads in der letzten Stunde.");
       const body = await readBody(req, CONFIG.maxGameBytes);
-      if (!body.length || !looksLikeHtml(body)) return fail(res, 400, "Das sieht nicht nach einer HTML-Datei aus.");
-      const html = body.toString("utf8");
-      const now = Date.now();
-      const draft = {
-        id: newGameId(), ownerId: user.id,
-        title: cleanTitle(url.searchParams.get("title")) || titleFromHtml(html) || "Unbenanntes Spiel",
-        description: descriptionFromHtml(html),
-        visibility: cleanVisibility(url.searchParams.get("visibility")) || "public", // Free-Plan: standardmäßig öffentlich
-        bytes: body.length, views: 0, createdAt: now, updatedAt: now,
-      };
-      const game = store.putGame({ ...draft, ...mod.checkUpload(draft, html) }, html);
+      const game = games.publish(user, body.toString("utf8"), { title: url.searchParams.get("title"), visibility: url.searchParams.get("visibility") });
       return json(res, 201, gameView(game, req));
     }
     const m = p.match(/^\/api\/games\/([a-z0-9]+)$/);
     if (m) {
-      const game = store.gameById(m[1]);
-      if (!game || (game.ownerId !== user.id && user.role !== "admin")) return fail(res, 404, "Spiel nicht gefunden.");
+      const game = games.owned(user, m[1]);
       if (req.method === "GET") return json(res, 200, gameView(game, req));
       if (req.method === "PUT") { // neue Version hochladen, Link bleibt gleich
-        if (!allow("upload:" + user.id, CONFIG.uploadsPerHour, 3600 * 1000)) return fail(res, 429, "Zu viele Uploads in der letzten Stunde.");
         const body = await readBody(req, CONFIG.maxGameBytes);
-        if (!body.length || !looksLikeHtml(body)) return fail(res, 400, "Das sieht nicht nach einer HTML-Datei aus.");
-        const html = body.toString("utf8");
-        const next = { ...game, bytes: body.length, updatedAt: Date.now(), description: descriptionFromHtml(html) || game.description };
-        const saved = store.putGame({ ...next, ...mod.checkUpload(next, html) }, html);
-        if (mod.offlineReason(saved)) relay.closeGame(saved.id);
+        const saved = games.update(user, game.id, { html: body.toString("utf8") });
         return json(res, 200, gameView(saved, req));
       }
       if (req.method === "PATCH") {
         const b = await readJson(req);
-        const patch = {};
-        if (b.title !== undefined) { const t = cleanTitle(b.title); if (!t) return fail(res, 400, "Titel fehlt."); patch.title = t; }
-        if (b.visibility !== undefined) { const v = cleanVisibility(b.visibility); if (!v) return fail(res, 400, "Sichtbarkeit muss public oder unlisted sein."); patch.visibility = v; }
-        return json(res, 200, gameView(store.updateGame(game.id, { ...patch, updatedAt: Date.now() }), req));
+        return json(res, 200, gameView(games.update(user, game.id, { title: b.title, visibility: b.visibility }), req));
       }
       if (req.method === "DELETE") {
         store.deleteGame(game.id);
@@ -465,9 +440,24 @@ async function handle(req, res) {
 
 const server = http.createServer((req, res) => {
   handle(req, res).catch((e) => {
-    if (!res.headersSent) fail(res, e.status || 500, e.status === 413 ? `Datei zu groß (höchstens ${CONFIG.maxGameBytes / 1024 / 1024} MB).` : "Serverfehler.");
+    if (!res.headersSent) {
+      if (e instanceof GameError) fail(res, e.status, e.message);
+      else fail(res, e.status || 500, e.status === 413 ? `Datei zu groß (höchstens ${CONFIG.maxGameBytes / 1024 / 1024} MB).` : "Serverfehler.");
+    }
     if (!e.status) console.error(e);
   });
+});
+
+// Bauanleitung für die KI: eine Datei, ausgeliefert per MCP-Werkzeug und unter /anleitung.md
+const GUIDE_FILE = path.join(__dirname, "docs", "ki-anleitung.md");
+const guideText = (base) => fs.readFileSync(GUIDE_FILE, "utf8").replaceAll("{{SITE_NAME}}", CONFIG.siteName).replaceAll("{{BASE_URL}}", base);
+
+const mcp = createMcpHandler({
+  auth, games, siteName: CONFIG.siteName, maxBytes: CONFIG.maxGameBytes,
+  view: (g, req) => gameView(g, req),
+  listGames: (user) => store.gamesByOwner(user.id),
+  guide: (req) => guideText(appUrl(req)),
+  baseUrl: appUrl,
 });
 
 const relay = attachRelay(server, {
