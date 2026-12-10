@@ -17,6 +17,7 @@
  */
 (function (global) {
   "use strict";
+  if (global.Multiplayer) return; // schon geladen (z. B. vom Hosting automatisch eingefügt)
 
   const PRESENCE_INTERVAL_MS = 50; // höchstens 20 Presence-Updates pro Sekunde
 
@@ -39,12 +40,13 @@
     if (!roomId) {
       roomId = randomRoomId();
       url.searchParams.set("room", roomId);
-      history.replaceState(null, "", url); // Adresszeile = Einladungslink
+      try { history.replaceState(null, "", url); } catch { /* manche Sandboxen erlauben das nicht */ }
     }
     const server = opts.server || global.MULTIPLAYER_SERVER || defaultServer();
 
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(`${server}?room=${encodeURIComponent(roomId)}`);
+      const game = opts.game || global.MULTIPLAYER_GAME; // vom Hosting gesetzt: Räume gehören zu diesem Spiel
+      const ws = new WebSocket(`${server}?room=${encodeURIComponent(roomId)}${game ? `&game=${encodeURIComponent(game)}` : ""}`);
       const peers = new Map();            // peerId -> { peer, presence }
       const peerListeners = [];           // [onChange, onClose]
       const msgListeners = new Map();     // type -> Set(fn)

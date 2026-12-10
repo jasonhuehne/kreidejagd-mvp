@@ -1,0 +1,40 @@
+:root {
+  --bg: #f6f5f1; --card: #fff; --ink: #16181d; --muted: #646a75; --line: #e3e1da;
+  --accent: #ffd54a; --accent-ink: #16181d; --brand: #2f5d50; --danger: #b3261e; --ok: #1e7a4f;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #121417; --card: #1b1e23; --ink: #eceef1; --muted: #9aa1ab; --line: #2c3037; --brand: #8fd1bb; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: inherit; }
+.wrap { max-width: 980px; margin: 0 auto; padding: 0 20px; }
+nav.top { display: flex; align-items: center; gap: 18px; padding: 16px 0; }
+nav.top .logo { font-weight: 800; font-size: 20px; text-decoration: none; letter-spacing: -.01em; }
+nav.top .logo span { color: var(--brand); }
+nav.top .spacer { flex: 1; }
+nav.top a.link { text-decoration: none; color: var(--muted); }
+nav.top a.link:hover, nav.top a.link.on { color: var(--ink); }
+.btn { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 600; border: 1px solid var(--line); background: var(--card);
+       color: var(--ink); border-radius: 10px; padding: 8px 14px; cursor: pointer; text-decoration: none; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.btn.danger { color: var(--danger); }
+.btn.small { padding: 4px 10px; font-size: 14px; border-radius: 8px; }
+.btn:disabled { opacity: .5; cursor: default; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+h1 { font-size: 40px; line-height: 1.1; letter-spacing: -.02em; margin: 28px 0 12px; }
+h2 { font-size: 22px; margin: 0 0 12px; }
+.muted { color: var(--muted); }
+input[type=email], input[type=text], select {
+  font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px;
+}
+input:focus-visible, select:focus-visible, .btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; }
+pre { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow-x: auto; margin: 8px 0 0; }
+.notice { padding: 10px 14px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); margin-top: 12px; }
+.notice.err { border-color: var(--danger); color: var(--danger); }
+.pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); }
+.pill.live { color: var(--ok); border-color: var(--ok); }
+footer { color: var(--muted); font-size: 14px; padding: 40px 0; }
