@@ -56,41 +56,45 @@
     root = host.attachShadow({ mode: "open" });
     root.innerHTML = `
       <style>
-        :host { all: initial; font: 14px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; }
-        .bar { display:flex; align-items:center; gap:8px; background:rgba(20,23,31,.88); color:#fff; border-radius:999px;
-               padding:5px 6px 5px 12px; box-shadow:0 4px 14px rgba(0,0,0,.25); }
-        a { color:#fff; text-decoration:none; font-size:12px; opacity:.75; }
-        a:hover { opacity:1; text-decoration:underline; }
-        .dot { opacity:.4; font-size:12px; }
-        button { font:inherit; border:0; border-radius:999px; padding:6px 12px; background:#ffd54a; color:#14171f; font-weight:600; cursor:pointer; }
+        :host { all: initial; font: 12px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; }
+        .bar { display:flex; align-items:center; gap:2px; background:rgba(255,255,255,.92); color:#1c2420; border-radius:10px;
+               padding:3px; box-shadow:0 1px 2px rgba(0,0,0,.12), 0 4px 14px rgba(0,0,0,.12); border:1px solid rgba(28,36,32,.12);
+               -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); opacity:.82; transition:opacity .15s; }
+        .bar:hover, .bar:focus-within { opacity:1; }
+        a { color:#1c2420; text-decoration:none; display:inline-flex; align-items:center; gap:6px; padding:5px 8px; border-radius:7px; }
+        a:hover { background:rgba(28,36,32,.07); }
+        .report { color:#5f6a63; }
+        svg { image-rendering:pixelated; flex:none; }
+        button { font:600 12px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; border:1px solid #1c2420; border-radius:7px; padding:5px 10px; background:#a9dc76; color:#1c2420; cursor:pointer; margin-left:2px; }
+        button:hover { background:#b6e486; }
         button[hidden] { display:none; }
-        .pop { display:none; position:absolute; right:0; bottom:46px; width:300px; background:#fff; color:#14171f;
-               border-radius:12px; padding:12px; box-shadow:0 8px 24px rgba(0,0,0,.25); }
+        .pop { display:none; position:absolute; right:0; bottom:42px; width:300px; background:#fff; color:#1c2420;
+               border-radius:12px; padding:12px; box-shadow:0 8px 24px rgba(0,0,0,.18); border:1px solid rgba(28,36,32,.12); font-size:13px; }
         .pop.open { display:block; }
-        input { width:100%; box-sizing:border-box; font:13px ui-monospace, monospace; padding:6px; border:1px solid #ccd; border-radius:6px; }
+        input { width:100%; box-sizing:border-box; font:12px ui-monospace, monospace; padding:7px; border:1px solid #cfcdc2; border-radius:6px; }
         p { margin:0 0 8px; }
       </style>
-      <div class="pop" role="dialog" aria-label="Einladungslink">
-        <p>Schick diesen Link an deine Mitspieler:</p>
+      <div class="pop" role="dialog" aria-label="Invite link">
+        <p>Send this link to the people you want to play with:</p>
         <input readonly>
       </div>
       <div class="bar">
-        <a class="brand" target="_blank" rel="noopener"></a><span class="dot">·</span>
-        <a class="report" target="_blank" rel="noopener">Melden</a>
-        <button type="button" hidden>Mitspieler einladen</button>
+        <a class="brand" target="_blank" rel="noopener"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" shape-rendering="crispEdges" width="14" height="14" aria-hidden="true"><rect x="1" y="0" width="2" height="1" fill="#1f2a22"/><rect x="5" y="0" width="2" height="1" fill="#1f2a22"/><rect x="0" y="1" width="1" height="1" fill="#1f2a22"/><rect x="1" y="1" width="2" height="1" fill="#a9dc76"/><rect x="3" y="1" width="2" height="1" fill="#1f2a22"/><rect x="5" y="1" width="2" height="1" fill="#a9dc76"/><rect x="7" y="1" width="1" height="1" fill="#1f2a22"/><rect x="1" y="2" width="2" height="1" fill="#1f2a22"/><rect x="3" y="2" width="2" height="1" fill="#a9dc76"/><rect x="5" y="2" width="2" height="1" fill="#1f2a22"/><rect x="3" y="3" width="2" height="1" fill="#1f2a22"/><rect x="0" y="4" width="8" height="1" fill="#1f2a22"/><rect x="0" y="5" width="1" height="1" fill="#1f2a22"/><rect x="1" y="5" width="1" height="1" fill="#a9dc76"/><rect x="2" y="5" width="1" height="1" fill="#ffffff"/><rect x="3" y="5" width="2" height="1" fill="#a9dc76"/><rect x="5" y="5" width="1" height="1" fill="#ffffff"/><rect x="6" y="5" width="1" height="1" fill="#a9dc76"/><rect x="7" y="5" width="1" height="1" fill="#1f2a22"/><rect x="0" y="6" width="1" height="1" fill="#1f2a22"/><rect x="1" y="6" width="6" height="1" fill="#a9dc76"/><rect x="7" y="6" width="1" height="1" fill="#1f2a22"/><rect x="0" y="7" width="8" height="1" fill="#1f2a22"/></svg><span></span></a>
+        <a class="report" target="_blank" rel="noopener">Report</a>
+        <button type="button" hidden>Invite players</button>
       </div>`;
     const brand = root.querySelector(".brand");
-    brand.textContent = "Hosted with " + site;
+    brand.querySelector("span").textContent = "Hosted with " + site;
     brand.href = (cfg.app || "") + "/";
-    root.querySelector(".report").href = cfg.report || "/melden";
+    root.querySelector(".report").href = cfg.report || "/report";
     const btn = root.querySelector("button"), pop = root.querySelector(".pop"), input = root.querySelector("input");
     btn.addEventListener("click", async () => {
       const link = joined ? joined.inviteLink() : location.href;
       input.value = link;
       try {
         await navigator.clipboard.writeText(link);
-        btn.textContent = "Link kopiert!";
-        setTimeout(() => { btn.textContent = "Mitspieler einladen"; }, 1600);
+        btn.textContent = "Link copied!";
+        setTimeout(() => { btn.textContent = "Invite players"; }, 1600);
       } catch {
         // In der Sandbox ist die Zwischenablage oft gesperrt: Link zum Markieren anzeigen
         pop.classList.toggle("open");

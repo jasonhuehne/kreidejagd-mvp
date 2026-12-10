@@ -3,7 +3,7 @@
 //    holt die Bauanleitung, veröffentlicht ein Spiel, listet und aktualisiert es.
 // 2. Das nach der Anleitung gebaute Beispielspiel "Rechenduell" läuft mit drei Spielern,
 //    auch wenn der Host mitten im Spiel geht.
-// 3. Die Einfüge-Seite /neu (Weg ohne Connector) inklusive Login-Umweg.
+// 3. Die Einfüge-Seite /new (Weg ohne Connector) inklusive Login-Umweg.
 // Start: node test/chat-upload.js
 "use strict";
 const { chromium } = require("playwright");
@@ -44,7 +44,7 @@ const textOf = (r) => r.content.map(c => c.text).join("\n");
 (async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "chat-upload-test-"));
   const srv = spawn(process.execPath, ["server.js"], { cwd: ROOT, env: { ...process.env, PORT, DATA_DIR: dataDir, QUIET: "1" }, stdio: ["ignore", "pipe", "inherit"] });
-  await new Promise((res) => srv.stdout.on("data", (d) => String(d).includes("läuft") && res()));
+  await new Promise((res) => srv.stdout.on("data", (d) => String(d).includes("running") && res()));
   const browser = await chromium.launch();
   const errors = [];
   try {
@@ -62,7 +62,7 @@ const textOf = (r) => r.content.map(c => c.text).join("\n");
 
     const guide = textOf(await client.callTool({ name: "get_game_guide", arguments: {} }));
     assert.match(guide, /room\.presence/);
-    assert.match(guide, new RegExp(BASE.replace(/[/.]/g, "\\$&") + "/neu"));
+    assert.match(guide, new RegExp(BASE.replace(/[/.]/g, "\\$&") + "/new"));
     assert.ok(!guide.includes("{{"), "Platzhalter in der Anleitung");
     ok(`Bauanleitung abgerufen (${guide.length} Zeichen)`);
 
@@ -95,7 +95,7 @@ const textOf = (r) => r.content.map(c => c.text).join("\n");
     // Fremde Spiele sind tabu
     const eve = await mcpClient((await signUp("eve@example.com")).apiKey);
     const steal = await eve.callTool({ name: "update_game", arguments: { game_id: game.id, title: "gehackt" } });
-    assert.ok(steal.isError && /nicht gefunden/.test(textOf(steal)));
+    assert.ok(steal.isError && /not found/.test(textOf(steal)));
     ok("Fremder Account kann das Spiel nicht ändern");
     // Cookie allein reicht für /mcp nicht (Schutz gegen fremde Webseiten)
     const viaCookie = await fetch(BASE + "/mcp", { method: "POST", headers: { cookie: jason.cookie, "content-type": "application/json", accept: "application/json, text/event-stream" },
@@ -106,7 +106,7 @@ const textOf = (r) => r.content.map(c => c.text).join("\n");
     const adm = { cookie: jason.cookie, "content-type": "application/json", "x-requested-with": "spielhafen" };
     await fetch(BASE + "/api/admin/killswitch", { method: "POST", headers: adm, body: JSON.stringify({ on: true, message: "Test" }) });
     const paused = await client.callTool({ name: "publish_game", arguments: { html: QUIZ } });
-    assert.ok(paused.isError && /pausiert/.test(textOf(paused)), textOf(paused));
+    assert.ok(paused.isError && /paused/.test(textOf(paused)), textOf(paused));
     await fetch(BASE + "/api/admin/killswitch", { method: "POST", headers: adm, body: JSON.stringify({ on: false }) });
     const users = (await (await fetch(BASE + "/api/admin/users", { headers: adm })).json()).users;
     const eveId = users.find(u => u.email === "eve@example.com").id;
@@ -157,15 +157,15 @@ const textOf = (r) => r.content.map(c => c.text).join("\n");
     const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 }, deviceScaleFactor: SHOTS ? 2 : 1 });
     const page = await ctx.newPage();
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(BASE + "/neu");
+    await page.goto(BASE + "/new");
     await page.fill("#html", "```html\n" + QUIZ + "\n```");
     await page.waitForSelector("#login:not([hidden])");
     await page.click("#login a");
-    await page.waitForURL(/\/login\?next=\/neu/);
+    await page.waitForURL(/\/login\?next=\/new/);
     await page.fill("#email", "neu@example.com");
     await page.click("#send");
     await page.click("#devLink");
-    await page.waitForURL(/\/neu$/);
+    await page.waitForURL(/\/new$/);
     assert.ok((await page.inputValue("#html")).includes("Rechenduell"), "eingefügter Code nach Login weg");
     await shot(page, "chat-upload-neu.png");
     await page.click("#go");

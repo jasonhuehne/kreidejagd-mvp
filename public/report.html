@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Report a game – {{SITE_NAME}}</title>
+<link rel="icon" href="/img/mark.svg">
+<link rel="stylesheet" href="/style.css">
+<style>
+  h1 { font-size: 34px; }
+  form { display: grid; gap: 18px; }
+  fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+  legend { font-weight: 600; margin-bottom: 8px; }
+  label.r { display: flex; gap: 10px; align-items: center; cursor: pointer; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  label.r:has(input:checked) { border-color: var(--ink); background: var(--signal-soft); }
+  label.r input { accent-color: var(--signal-deep); }
+  textarea { min-height: 110px; }
+  input[type=email] { width: 100%; }
+  .game { display: flex; align-items: center; gap: 12px; }
+  .game img { width: 64px; height: 40px; border-radius: 6px; image-rendering: pixelated; }
+  #result { text-align: center; padding: 30px 10px; }
+</style>
+</head>
+<body>
+<div class="wrap narrow">
+  <nav class="top">
+    <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
+  </nav>
+  <h1>Report a game</h1>
+  <p class="muted" id="intro">Thanks for helping keep {{SITE_NAME}} safe. A person looks at every report.</p>
+  <div class="card" id="box">
+    <form id="f">
+      <div class="game"><img id="thumb" alt=""><div><strong id="title">…</strong><div class="faint mono small" id="gid"></div></div></div>
+      <fieldset id="reasons"><legend>What's wrong?</legend></fieldset>
+      <label class="field">Details <span class="muted" style="font-weight:400">(optional)</span>
+        <textarea id="text" maxlength="2000" placeholder="What did you see? For copyright: which work is affected and who owns it?"></textarea>
+      </label>
+      <label class="field">Your email <span class="muted" style="font-weight:400">(optional, only if we have questions)</span>
+        <input type="email" id="email" autocomplete="email">
+      </label>
+      <div><button class="btn primary" id="send" type="submit">Send report</button></div>
+      <div id="msg"></div>
+    </form>
+  </div>
+</div>
+<script src="/ui.js"></script>
+<script>
+const id = new URLSearchParams(location.search).get("game") || new URLSearchParams(location.search).get("spiel") || "";
+const $ = (s) => document.querySelector(s);
+const box = $("#box");
+function done(text, err) {
+  box.replaceChildren(UI.el("div", { id: "result" },
+    UI.el("img", { src: err ? "/img/mascot-sad.svg" : "/img/mascot-cheer.svg", alt: "", style: "width:80px;height:80px;image-rendering:pixelated" }),
+    UI.el("p", { class: err ? "notice err" : "", style: "margin:14px 0 0", textContent: text })));
+}
+fetch("/api/report/" + encodeURIComponent(id)).then(async (r) => {
+  const d = await r.json();
+  if (!r.ok) return done(d.error || "This game doesn't exist (anymore).", true);
+  $("#title").textContent = d.title;
+  $("#gid").textContent = d.id;
+  $("#thumb").src = UI.thumb(d.id);
+  for (const [k, label] of Object.entries(d.reasons)) {
+    const i = UI.el("input", { type: "radio", name: "reason", value: k, required: true });
+    $("#reasons").append(UI.el("label", { class: "r" }, i, label));
+  }
+}).catch(() => done("That didn't work. Please try again later.", true));
+
+$("#f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const reason = (document.querySelector("input[name=reason]:checked") || {}).value;
+  $("#send").disabled = true;
+  try {
+    const r = await fetch("/api/report/" + encodeURIComponent(id), {
+      method: "POST", headers: { "content-type": "application/json", "x-requested-with": "spielhafen" },
+      body: JSON.stringify({ reason, text: $("#text").value, email: $("#email").value }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "That didn't work. Please try again.");
+    done("Thank you! We got your report and will look into it.");
+  } catch (err) {
+    $("#send").disabled = false;
+    $("#msg").replaceChildren(UI.el("div", { class: "notice err", textContent: err.message }));
+  }
+});
+</script>
+</body>
+</html>

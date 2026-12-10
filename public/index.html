@@ -1,47 +1,187 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{SITE_NAME}} – Multiplayer-Spiele aus dem Chat online stellen</title>
+<title>{{SITE_NAME}} – Put your chat-made multiplayer game online</title>
+<meta name="description" content="Built a game with Claude, ChatGPT or Gemini? Put it online in one step and play it with friends.">
+<link rel="icon" href="/img/mark.svg">
 <link rel="stylesheet" href="/style.css">
 <style>
-  .hero { padding: 40px 0 24px; max-width: 720px; }
-  .hero h1 { font-size: 52px; }
-  .hero p { font-size: 19px; color: var(--muted); margin: 0 0 24px; }
-  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 32px 0; }
-  @media (max-width: 720px) { .steps { grid-template-columns: 1fr; } .hero h1 { font-size: 38px; } }
-  .steps .n { font-weight: 800; color: var(--brand); font-size: 14px; }
-  .steps h3 { margin: 4px 0 6px; }
-  .steps p { margin: 0; color: var(--muted); }
+  .hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 64px; align-items: center; padding: 56px 0 88px; }
+  .hero h1 { font-size: 60px; line-height: 1.02; margin: 16px 0 20px; letter-spacing: -.035em; }
+  .hero h1 .hl { background: linear-gradient(transparent 60%, var(--signal) 60%, var(--signal) 92%, transparent 92%); padding: 0 2px; }
+  .hero .lead { max-width: 500px; margin: 0 0 30px; }
+  .cta { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .fine { margin-top: 18px; font-size: 14px; color: var(--faint); display: flex; gap: 16px; flex-wrap: wrap; }
+  .fine span::before { content: ""; display: inline-block; width: 6px; height: 6px; background: var(--signal-deep); margin-right: 8px; vertical-align: 2px; }
+
+  .stage { position: relative; padding-top: 46px; }
+  .stage .peek { position: absolute; right: 34px; top: -6px; width: 84px; height: 84px; image-rendering: pixelated; z-index: 2; }
+  .chatwin { position: relative; background: var(--surface); border: 1.5px solid var(--ink); border-radius: 16px; box-shadow: 6px 6px 0 var(--ink); overflow: hidden; }
+  .chatwin .bar { display: flex; align-items: center; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--bg); }
+  .chatwin .bar i { width: 9px; height: 9px; background: var(--line-strong); }
+  .chatwin .bar span { margin-left: 8px; font: 400 11px var(--pixel); color: var(--faint); text-transform: uppercase; }
+  .msgs { padding: 20px; display: grid; gap: 12px; }
+  .m { font-size: 15px; max-width: 88%; }
+  .m.u { justify-self: end; background: var(--sunk); border-radius: 14px 14px 4px 14px; padding: 10px 14px; }
+  .m.a { color: var(--ink); }
+  .result { display: flex; gap: 12px; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+  .result img { width: 76px; height: 50px; border-radius: 6px; image-rendering: pixelated; }
+  .result b { display: block; font-weight: 600; font-size: 15px; }
+  .result small { color: var(--signal-deep); font-family: var(--mono); font-size: 12.5px; }
+  .result .btn { margin-left: auto; }
+  .typing { display: flex; gap: 4px; }
+  .typing i { width: 6px; height: 6px; background: var(--faint); animation: blink 1.2s infinite; }
+  .typing i:nth-child(2) { animation-delay: .2s; } .typing i:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 50% { opacity: .2; } }
+
+  section.block { padding: 72px 0; border-top: 1px solid var(--line); }
+  .shead { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 28px; }
+  .shead h2 { font-size: 36px; margin: 8px 0 0; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .step { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+  .step img { width: 44px; height: 44px; image-rendering: pixelated; margin-bottom: 18px; }
+  .step .eyebrow { display: block; margin-bottom: 8px; }
+  .step p { margin: 0; color: var(--muted); }
+  .step q { color: var(--ink); quotes: "“" "”"; }
+  .helper { margin-top: 26px; }
+
+  .nerds { display: grid; grid-template-columns: 300px 1fr; gap: 48px; align-items: start; }
+  .nerds .intro p { color: var(--muted); }
+  .nerds .list { display: grid; gap: 10px; }
+  .nerds dl { display: grid; grid-template-columns: 160px 1fr; gap: 6px 14px; margin: 0; font-size: 14.5px; }
+  .nerds dt { color: var(--muted); }
+  .nerds dd { margin: 0; }
+
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: 1fr; gap: 40px; padding-top: 28px; }
+    .hero h1 { font-size: 42px; }
+    .steps, .nerds { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
   <nav class="top">
-    <a class="logo" href="/">{{SITE_NAME}}<span>.</span></a>
+    <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
     <span class="spacer"></span>
-    <a class="link" href="/entdecken">Entdecken</a>
-    <a class="link" href="/dashboard" id="navDash">Anmelden</a>
+    <a class="link hide-sm" href="/discover">Discover</a>
+    <a class="link hide-sm" href="#how">How it works</a>
+    <a class="link hide-sm" href="#nerds">For developers</a>
+    <a class="link" href="/login" data-auth-link>Sign in</a>
+    <a class="btn small primary" href="/new">Put a game online</a>
   </nav>
 
   <section class="hero">
-    <h1>Dein Multiplayer-Spiel aus dem Chat, mit einem Klick online.</h1>
-    <p>Du hast mit Claude, ChatGPT oder Gemini ein Browserspiel gebaut? Lade die HTML-Datei hoch und bekomm sofort einen Link. Deine Freunde spielen live mit, ohne Anmeldung und ohne Installation.</p>
-    <a class="btn primary" href="/dashboard">Spiel hochladen</a>
-    <a class="btn" href="/entdecken">Spiele entdecken</a>
+    <div>
+      <span class="eyebrow">For games made in chat</span>
+      <h1>You built a game in chat. Now <span class="hl">play it with friends.</span></h1>
+      <p class="lead">Put it online in one step and get a link. Your friends click it, land in the same room and play live. No servers, no setup, no accounts for players.</p>
+      <div class="cta">
+        <a class="btn primary big" href="/new">Put my game online</a>
+        <a class="btn big" href="/discover">See what others made</a>
+      </div>
+      <div class="fine"><span>Free while in beta</span><span>Works with Claude, ChatGPT, Gemini</span></div>
+    </div>
+    <div class="stage" aria-hidden="true">
+      <img class="peek" src="/img/mascot-wave.svg" alt="">
+      <div class="chatwin">
+        <div class="bar"><i></i><i></i><i></i><span>Your AI chat</span></div>
+        <div class="msgs">
+          <div class="m u">Make a game where whoever collects 10 stars first wins. Then put it online so Lea and Tom can join.</div>
+          <div class="m a">Done! Your game is live. Everyone who opens this link joins the same room:</div>
+          <div class="result"><img id="heroThumb" alt=""><div><b>Star Chase</b><small>play.example/star-chase</small></div><span class="btn small">Copy link</span></div>
+          <div class="m u typing"><i></i><i></i><i></i></div>
+        </div>
+      </div>
+    </div>
   </section>
-
-  <section class="steps">
-    <div class="card"><div class="n">1</div><h3>Im Chat bauen</h3><p>Lass dir ein Spiel bauen. Artifacts aus Claude mit Mehrspieler-Raum laufen ohne Änderung.</p></div>
-    <div class="card"><div class="n">2</div><h3>Hochladen</h3><p>Datei ins Dashboard ziehen oder direkt aus dem Chat hochladen lassen.</p></div>
-    <div class="card"><div class="n">3</div><h3>Link teilen</h3><p>Jeder Link öffnet einen eigenen Raum. Einfach schicken und zusammen spielen.</p></div>
-  </section>
-
-  <footer>Lokale Demo. Ein Beispiel ohne Upload: <a href="/kreidejagd.html">Kreidejagd</a>.</footer>
 </div>
+
+<section class="block" id="how">
+  <div class="wrap">
+    <div class="shead"><div><span class="eyebrow">How it works</span><h2>Three steps. No tech skills.</h2></div></div>
+    <div class="steps">
+      <div class="step"><img src="/img/icon-chat.svg" alt=""><span class="eyebrow">Step 1</span><h3>Ask your AI</h3><p>Type into your chat: <q>Give me the complete HTML code of the game.</q></p></div>
+      <div class="step"><img src="/img/icon-paste.svg" alt=""><span class="eyebrow">Step 2</span><h3>Paste it here</h3><p>Copy the code, paste it on our page and press Publish. That's it.</p></div>
+      <div class="step"><img src="/img/icon-share.svg" alt=""><span class="eyebrow">Step 3</span><h3>Share the link</h3><p>Send the link to friends. Everyone who opens it plays together, live.</p></div>
+    </div>
+    <div class="buddy helper">
+      <img src="/img/mascot.svg" alt="">
+      <div class="say">Never done this before? <a href="/new">I'll walk you through it</a>, one step at a time.</div>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="discover" hidden>
+  <div class="wrap">
+    <div class="shead"><div><span class="eyebrow">Live right now</span><h2>Games people made in chat</h2></div><a class="btn small" href="/discover">See all</a></div>
+    <div class="ggrid" id="grid"></div>
+  </div>
+</section>
+
+<section class="block" id="nerds">
+  <div class="wrap nerds">
+    <div class="intro">
+      <span class="eyebrow">For developers</span>
+      <h2 style="font-size:32px;margin-top:8px">Under the hood</h2>
+      <p>Everything above works without knowing any of this. If you're curious, or want your AI to publish directly, here's how it fits together.</p>
+    </div>
+    <div class="list">
+      <details class="nerd"><summary>Publish straight from the chat <span class="tag">MCP</span></summary>
+        <div class="body">
+          <p class="muted" style="margin-top:0">Connect your AI once, then “put it online” is enough. The connector speaks MCP over Streamable HTTP and offers four tools: <code>get_game_guide</code>, <code>publish_game</code>, <code>update_game</code>, <code>list_my_games</code>.</p>
+<pre>claude mcp add --transport http {{SITE_NAME_LC}} <span class="origin"></span>/mcp \
+  --header "Authorization: Bearer sk_…"</pre>
+        </div>
+      </details>
+      <details class="nerd"><summary>Multiplayer SDK and Claude Artifacts <span class="tag">SDK</span></summary>
+        <div class="body">
+          <p class="muted" style="margin-top:0">Every game gets a tiny SDK injected: rooms, messages and per-player presence over a generic WebSocket relay. Artifacts that use <code>window.claude.use("room")</code> run unchanged. Your AI gets a build guide at <a href="/guide.md">/guide.md</a>.</p>
+<pre>const room = await Multiplayer.join();
+room.presence({ name: "Lea", x: 10, y: 20 });
+room.on("star", (d, from) => { /* … */ });
+room.send("star", { id: 3 });</pre>
+        </div>
+      </details>
+      <details class="nerd"><summary>REST API <span class="tag">HTTP</span></summary>
+        <div class="body">
+<pre>curl -X POST "<span class="origin"></span>/api/games?title=My%20Game" \
+  -H "Authorization: Bearer sk_…" \
+  -H "Content-Type: text/html" --data-binary @game.html</pre>
+          <p class="muted small">Also <code>PUT</code> for a new version under the same link, <code>PATCH</code> for title and visibility, <code>DELETE</code>, and <code>GET /api/discover</code>.</p>
+        </div>
+      </details>
+      <details class="nerd"><summary>Security and limits <span class="tag">Safety</span></summary>
+        <div class="body">
+          <dl>
+            <dt>Sandbox</dt><dd>Games run under a CSP sandbox on a separate domain, with no access to cookies or the platform.</dd>
+            <dt>Checks</dt><dd>Every upload is scanned for phishing, miners and redirects. Players can report a game from the in-game badge.</dd>
+            <dt>Limits</dt><dd>One HTML file up to 2 MB, 20 games per account, players need no account.</dd>
+          </dl>
+        </div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<div class="wrap">
+  <footer class="site">
+    <a class="logo" href="/" style="display:inline-flex;gap:8px;align-items:center"><img src="/img/mark.svg" alt="" width="18" height="18" style="image-rendering:pixelated">{{SITE_NAME}}</a>
+    <a href="/discover">Discover</a><a href="/new">Publish</a><a href="/guide.md">Guide for AIs</a>
+    <span class="spacer"></span><span>Local demo</span>
+  </footer>
+</div>
+<script src="/ui.js"></script>
 <script>
-  fetch("/api/me").then(r => { if (r.ok) document.getElementById("navDash").textContent = "Dashboard"; });
+  document.getElementById("heroThumb").src = UI.thumb("star-chase", 0);
+  document.querySelectorAll(".origin").forEach((e) => { e.textContent = location.origin; });
+  fetch("/api/discover").then((r) => r.json()).then(({ games }) => {
+    if (!games || !games.length) return;
+    document.getElementById("grid").replaceChildren(...games.slice(0, 4).map(UI.gameCard));
+    document.getElementById("discover").hidden = false;
+  }).catch(() => {});
 </script>
 </body>
 </html>

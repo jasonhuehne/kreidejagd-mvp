@@ -1,61 +1,64 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Anmelden – {{SITE_NAME}}</title>
+<title>Sign in – {{SITE_NAME}}</title>
+<link rel="icon" href="/img/mark.svg">
 <link rel="stylesheet" href="/style.css">
 <style>
-  .box { max-width: 440px; margin: 48px auto; }
-  form { display: flex; gap: 8px; margin-top: 16px; }
-  form input { flex: 1; min-width: 0; }
+  .box { max-width: 440px; margin: 40px auto 0; text-align: center; padding: 36px 32px; }
+  .box img.m { width: 80px; height: 80px; image-rendering: pixelated; }
+  .box h1 { font-size: 30px; margin: 14px 0 8px; }
+  form { display: grid; gap: 10px; margin-top: 22px; text-align: left; }
+  form input { width: 100%; }
+  form .btn { width: 100%; }
+  #msg .notice { text-align: left; }
+  .devlink { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <nav class="top">
-    <a class="logo" href="/">{{SITE_NAME}}<span>.</span></a>
+    <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
     <span class="spacer"></span>
-    <a class="link" href="/entdecken">Entdecken</a>
+    <a class="link" href="/discover">Discover</a>
   </nav>
   <div class="card box">
-    <h2>Anmelden oder registrieren</h2>
-    <p class="muted" style="margin:0">Wir schicken dir einen Login-Link per E-Mail. Ein Passwort brauchst du nicht. Mitspieler brauchen keinen Account.</p>
+    <img class="m" id="face" src="/img/mascot.svg" alt="">
+    <h1>Sign in or sign up</h1>
+    <p class="muted" style="margin:0">We'll email you a sign-in link. No password needed. Your players never need an account.</p>
     <form id="f">
-      <input type="email" id="email" required placeholder="du@example.com" autocomplete="email" aria-label="E-Mail-Adresse">
-      <button class="btn primary" id="send">Link senden</button>
+      <label class="field">Email
+        <input type="email" id="email" required placeholder="you@example.com" autocomplete="email">
+      </label>
+      <button class="btn primary big" id="send">Email me a link</button>
     </form>
     <div id="msg"></div>
   </div>
 </div>
+<script src="/ui.js"></script>
 <script>
   const msg = document.getElementById("msg");
-  if (new URLSearchParams(location.search).has("abgelaufen"))
-    msg.innerHTML = '<div class="notice err">Dieser Login-Link ist abgelaufen oder wurde schon benutzt. Fordere einfach einen neuen an.</div>';
-  if (new URLSearchParams(location.search).has("gesperrt"))
-    msg.innerHTML = '<div class="notice err">Dieser Account ist gesperrt. Bei Fragen melde dich beim Support.</div>';
+  const qs = new URLSearchParams(location.search);
+  const show = (text, cls) => { msg.replaceChildren(UI.el("div", { class: "notice " + (cls || ""), textContent: text })); return msg.firstChild; };
+  if (qs.has("expired")) show("This sign-in link has expired or was already used. Just request a new one.", "err");
+  if (qs.has("blocked")) { show("This account is blocked. Contact support if you think this is a mistake.", "err"); document.getElementById("face").src = "/img/mascot-sad.svg"; }
   document.getElementById("f").addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = document.getElementById("send");
     btn.disabled = true;
     const r = await fetch("/auth/login", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: document.getElementById("email").value, next: new URLSearchParams(location.search).get("next") }) });
-    const d = await r.json().catch(() => ({}));
+      body: JSON.stringify({ email: document.getElementById("email").value, next: qs.get("next") }) }).catch(() => null);
+    const d = r ? await r.json().catch(() => ({})) : {};
     btn.disabled = false;
-    msg.replaceChildren();
-    const box = document.createElement("div");
-    box.className = "notice" + (r.ok ? "" : " err");
-    if (!r.ok) box.textContent = d.error || "Das hat nicht geklappt.";
-    else {
-      box.textContent = "Schau in dein Postfach und klick auf den Link. Er gilt 15 Minuten.";
-      if (d.devLink) { // nur in der lokalen Demo: es wird keine echte Mail verschickt
-        const p = document.createElement("p"); p.style.margin = "10px 0 0";
-        p.innerHTML = '<span class="pill">Lokaler Modus</span> Keine echte Mail. ';
-        const a = document.createElement("a"); a.href = d.devLink; a.id = "devLink"; a.textContent = "Login-Link öffnen";
-        p.append(a); box.append(p);
-      }
+    if (!r || !r.ok) return show(d.error || "That didn't work. Please try again.", "err");
+    const box = show("Check your inbox and click the link. It's valid for 15 minutes.");
+    document.getElementById("face").src = "/img/mascot-cheer.svg";
+    if (d.devLink) { // local demo only: no real email is sent
+      box.append(UI.el("div", { class: "devlink" }, UI.el("span", { class: "pill warn", textContent: "Local mode" }), "No real email. ",
+        UI.el("a", { href: d.devLink, id: "devLink", textContent: "Open sign-in link" })));
     }
-    msg.append(box);
   });
 </script>
 </body>

@@ -37,7 +37,7 @@ const admin = (cookie, p, body, method = "POST") => fetch(APP + "/api/admin/" + 
 (async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "moderation-test-"));
   const srv = spawn(process.execPath, ["server.js"], { cwd: ROOT, env: { ...process.env, PORT, DATA_DIR: dataDir, QUIET: "1", APP_ORIGIN: APP, GAMES_ORIGIN: GAMES }, stdio: ["ignore", "pipe", "inherit"] });
-  await new Promise((res) => srv.stdout.on("data", (d) => String(d).includes("läuft") && res()));
+  await new Promise((res) => srv.stdout.on("data", (d) => String(d).includes("running") && res()));
   const browser = await chromium.launch();
   const errors = [];
   try {
@@ -85,7 +85,7 @@ const admin = (cookie, p, body, method = "POST") => fetch(APP + "/api/admin/" + 
     await shot(player, "moderation-1-spiel-leiste.png");
     const [form] = await Promise.all([guests.waitForEvent("page"), bar.locator(".report").click()]);
     form.on("pageerror", (e) => errors.push(e.message));
-    await form.waitForURL(new RegExp(`^${APP}/melden\\?spiel=${clean.id}`));
+    await form.waitForURL(new RegExp(`^${APP}/report\\?game=${clean.id}`));
     await form.waitForSelector("input[value=scam]");
     assert.equal(await form.textContent("#title"), "Kreidejagd");
     await form.check("input[value=scam]");
@@ -130,7 +130,7 @@ const admin = (cookie, p, body, method = "POST") => fetch(APP + "/api/admin/" + 
     promptAnswer = "Test-Sperre";
     await page.locator(`#games tr[data-game="${phish.id}"] .act-approve`).waitFor();
     await page.locator(`#games tr[data-game="${clean.id}"] .act-block`).click();
-    await page.waitForFunction((id) => document.querySelector(`#games tr[data-game="${id}"]`)?.textContent.includes("Gesperrt"), clean.id);
+    await page.waitForFunction((id) => document.querySelector(`#games tr[data-game="${id}"]`)?.textContent.includes("Blocked"), clean.id);
     assert.equal((await fetch(clean.url)).status, 410);
     await shot(page, "moderation-5-admin-spiele.png");
     ok("Admin sperrt Spiel: Link zeigt 410");
@@ -139,12 +139,12 @@ const admin = (cookie, p, body, method = "POST") => fetch(APP + "/api/admin/" + 
     await page.click('#tabs button[data-tab="users"]');
     promptAnswer = "Phishing";
     await page.locator(`#users tr[data-user="dev@example.com"] .act-block-user`).click();
-    await page.waitForFunction(() => document.querySelector('#users tr[data-user="dev@example.com"]')?.textContent.includes("Gesperrt"));
+    await page.waitForFunction(() => document.querySelector('#users tr[data-user="dev@example.com"]')?.textContent.includes("Blocked"));
     assert.equal((await fetch(APP + "/api/games", { headers: { authorization: "Bearer " + key } })).status, 403);
     assert.equal((await fetch(phish.url)).status, 410);
     const again = await login("dev@example.com");
     assert.equal(again.cookie, null);
-    assert.equal(again.location, "/login?gesperrt=1");
+    assert.equal(again.location, "/login?blocked=1");
     ok("Account gesperrt: kein Login, kein API-Zugriff, Spiele offline");
     await admin(boss.cookie, `users/${(await admin(boss.cookie, "users")).users.find(u => u.email === "dev@example.com").id}`, { action: "unblock" });
     await admin(boss.cookie, `games/${clean.id}`, { action: "approve" });
