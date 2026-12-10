@@ -44,6 +44,7 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     await page.fill("#email", "jason@example.com");
     await page.click("#send");
     await page.click("#devLink");
+    await page.click("#signin"); // Bestätigungsseite: erst der Klick löst den Link ein
     await page.waitForURL(/\/dashboard/);
     await page.waitForFunction(() => document.getElementById("who").textContent.includes("jason@"));
     ok("Anmeldung per Login-Link");

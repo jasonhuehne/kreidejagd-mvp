@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Sign in – {{SITE_NAME}}</title>
+<link rel="icon" href="/img/mark.svg">
+<link rel="stylesheet" href="/style.css">
+<style>
+  .box { max-width: 440px; margin: 40px auto 0; text-align: center; padding: 36px 32px; }
+  .box img.m { width: 80px; height: 80px; image-rendering: pixelated; }
+  .box h1 { font-size: 30px; margin: 14px 0 8px; }
+  .box .btn { width: 100%; margin-top: 22px; }
+  #msg .notice { text-align: left; margin-top: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="top">
+    <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
+  </nav>
+  <div class="card box">
+    <img class="m" id="face" src="/img/mascot-wave.svg" alt="">
+    <h1>Almost there</h1>
+    <p class="muted" style="margin:0">Click the button to finish signing in.</p>
+    <button class="btn primary big" id="signin" type="button">Sign in</button>
+    <div id="msg"></div>
+  </div>
+</div>
+<script src="/ui.js"></script>
+<script>
+  // The link from the email only opens this page. Signing in happens on click, so email scanners
+  // that open links in advance don't use up the link.
+  const qs = new URLSearchParams(location.search);
+  const token = qs.get("token") || "";
+  try { history.replaceState(null, "", "/auth/verify"); } catch {} // keep the token out of history
+  const btn = document.getElementById("signin"), msg = document.getElementById("msg");
+  if (!token) location.replace("/login?expired=1");
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    const r = await fetch("/auth/verify", { method: "POST", headers: { "content-type": "application/json", "x-requested-with": "spielhafen" },
+      body: JSON.stringify({ token, next: qs.get("next") }) }).catch(() => null);
+    const d = r ? await r.json().catch(() => ({})) : {};
+    if (r && r.ok) return location.replace(d.next || "/dashboard");
+    if (r && r.status === 410) return location.replace("/login?expired=1");
+    if (r && r.status === 403 && d.error === "blocked") return location.replace("/login?blocked=1");
+    btn.disabled = false;
+    msg.replaceChildren(UI.el("div", { class: "notice err", textContent: "That didn't work. Please try again." }));
+  });
+</script>
+</body>
+</html>
