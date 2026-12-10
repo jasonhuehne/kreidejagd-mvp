@@ -19,7 +19,7 @@
     <span class="spacer"></span>
     <a class="link on" href="/discover">Discover</a>
     <a class="link" href="/login" data-auth-link>Sign in</a>
-    <a class="btn small primary" href="/new">Put a game online</a>
+    <a class="btn small primary" href="/dashboard">Get started</a>
   </nav>
   <div class="head">
     <div>
@@ -29,7 +29,7 @@
     </div>
   </div>
   <div class="ggrid" id="grid"></div>
-  <footer class="site"><span>{{SITE_NAME}}</span><a href="/new">Publish your own</a><a href="/guide.md">Guide for AIs</a></footer>
+  <footer class="site"><span>{{SITE_NAME}}</span><a href="/">How it works</a><a href="/guide.md">Guide for AIs</a></footer>
 </div>
 <script src="/ui.js"></script>
 <script>
@@ -38,7 +38,7 @@ fetch("/api/discover").then((r) => r.json()).then(({ games }) => {
   if (!games.length) {
     grid.replaceChildren(UI.el("div", { class: "card empty-state", style: "grid-column: 1 / -1" },
       UI.el("img", { src: "/img/mascot.svg", alt: "" }), UI.el("h2", { textContent: "Nothing here yet" }),
-      UI.el("p", { textContent: "Be the first to put a game online." }), UI.el("a", { class: "btn primary", href: "/new", textContent: "Put a game online" })));
+      UI.el("p", { textContent: "Be the first to put a game online." }), UI.el("a", { class: "btn primary", href: "/", textContent: "See how it works" })));
     return;
   }
   grid.replaceChildren(...games.map((g) => {

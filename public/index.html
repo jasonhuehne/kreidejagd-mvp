@@ -8,44 +8,51 @@
 <link rel="icon" href="/img/mark.svg">
 <link rel="stylesheet" href="/style.css">
 <style>
-  .hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 64px; align-items: center; padding: 56px 0 88px; }
-  .hero h1 { font-size: 60px; line-height: 1.02; margin: 16px 0 20px; letter-spacing: -.035em; }
-  .hero h1 .hl { background: linear-gradient(transparent 60%, var(--signal) 60%, var(--signal) 92%, transparent 92%); padding: 0 2px; }
-  .hero .lead { max-width: 500px; margin: 0 0 30px; }
-  .cta { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
-  .fine { margin-top: 18px; font-size: 14px; color: var(--faint); display: flex; gap: 16px; flex-wrap: wrap; }
-  .fine span::before { content: ""; display: inline-block; width: 6px; height: 6px; background: var(--signal-deep); margin-right: 8px; vertical-align: 2px; }
-
-  .stage { position: relative; padding-top: 46px; }
-  .stage .peek { position: absolute; right: 34px; top: -6px; width: 84px; height: 84px; image-rendering: pixelated; z-index: 2; }
-  .chatwin { position: relative; background: var(--surface); border: 1.5px solid var(--ink); border-radius: 16px; box-shadow: 6px 6px 0 var(--ink); overflow: hidden; }
-  .chatwin .bar { display: flex; align-items: center; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--bg); }
-  .chatwin .bar i { width: 9px; height: 9px; background: var(--line-strong); }
-  .chatwin .bar span { margin-left: 8px; font: 400 11px var(--pixel); color: var(--faint); text-transform: uppercase; }
-  .msgs { padding: 20px; display: grid; gap: 12px; }
-  .m { font-size: 15px; max-width: 88%; }
-  .m.u { justify-self: end; background: var(--sunk); border-radius: 14px 14px 4px 14px; padding: 10px 14px; }
-  .m.a { color: var(--ink); }
-  .result { display: flex; gap: 12px; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
-  .result img { width: 76px; height: 50px; border-radius: 6px; image-rendering: pixelated; }
-  .result b { display: block; font-weight: 600; font-size: 15px; }
-  .result small { color: var(--signal-deep); font-family: var(--mono); font-size: 12.5px; }
+  .guide { padding: 36px 0 80px; }
+  .guide h1 { font-size: 54px; line-height: 1.03; margin: 12px 0 10px; letter-spacing: -.035em; max-width: 760px; }
+  .guide .lead { margin: 0 0 34px; }
+  .tour { display: grid; grid-template-columns: 300px 1fr; gap: 34px; align-items: stretch; }
+  .coach { display: flex; flex-direction: column; justify-content: space-between; gap: 22px; }
+  .coach .say { position: relative; background: var(--surface); border: 1.5px solid var(--ink); border-radius: 14px; padding: 16px 18px; font-size: 17px; min-height: 96px; }
+  .coach .say::after { content: ""; position: absolute; left: 44px; bottom: -8px; width: 13px; height: 13px; background: var(--surface);
+    border-right: 1.5px solid var(--ink); border-bottom: 1.5px solid var(--ink); transform: rotate(45deg); }
+  .coach img { width: 132px; height: 132px; image-rendering: pixelated; margin-left: 8px; }
+  .tabs { display: grid; gap: 8px; }
+  .tabs button { display: flex; align-items: center; gap: 12px; text-align: left; font: 600 15px var(--font); color: var(--muted); background: transparent; border: 1.5px solid transparent; border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+  .tabs button .n { width: 28px; height: 28px; display: grid; place-items: center; background: var(--sunk); color: var(--muted); font: 400 13px var(--pixel); flex: none; }
+  .tabs button.on { color: var(--ink); border-color: var(--ink); background: var(--surface); }
+  .tabs button.on .n, .tabs button.done .n { background: var(--ink); color: var(--signal); }
+  .panel { background: var(--surface); border: 1.5px solid var(--ink); border-radius: 18px; box-shadow: 6px 6px 0 var(--ink); display: grid; grid-template-rows: 1fr auto; overflow: hidden; min-height: 460px; }
+  .slide { display: grid; grid-template-columns: 1fr 1.1fr; gap: 30px; padding: 34px; align-items: center; }
+  .slide[hidden] { display: none; }
+  .slide .eyebrow { display: block; margin-bottom: 10px; }
+  .slide h2 { font-size: 34px; margin: 0 0 12px; }
+  .slide p { color: var(--muted); font-size: 17px; margin: 0; }
+  .slide .ais { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
+  .art { background: var(--bg); border-radius: 14px; padding: 18px; display: grid; gap: 10px; align-content: center; min-height: 300px; }
+  .m { font-size: 14.5px; max-width: 90%; }
+  .m.u { justify-self: end; background: var(--surface); border: 1px solid var(--line); border-radius: 14px 14px 4px 14px; padding: 9px 13px; }
+  .m.a { padding: 2px 2px; }
+  .result { display: flex; gap: 12px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+  .result img { width: 72px; height: 46px; border-radius: 6px; image-rendering: pixelated; }
+  .result b { display: block; font-weight: 600; font-size: 14.5px; }
+  .result small { color: var(--signal-deep); font-family: var(--mono); font-size: 12px; }
   .result .btn { margin-left: auto; }
-  .typing { display: flex; gap: 4px; }
-  .typing i { width: 6px; height: 6px; background: var(--faint); animation: blink 1.2s infinite; }
-  .typing i:nth-child(2) { animation-delay: .2s; } .typing i:nth-child(3) { animation-delay: .4s; }
-  @keyframes blink { 50% { opacity: .2; } }
+  .play { position: relative; border-radius: 12px; overflow: hidden; aspect-ratio: 16 / 10; }
+  .play img.bg { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; display: block; }
+  .play .who { position: absolute; display: flex; align-items: center; gap: 6px; font: 600 12px var(--font); color: #fff; }
+  .play .who i { width: 16px; height: 16px; border: 2px solid #fff; }
+  .play .badge { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 4px; align-items: center; background: rgba(255,255,255,.94); border-radius: 8px; padding: 3px; font-size: 11px; }
+  .play .badge span { padding: 3px 6px; }
+  .play .badge b { background: var(--signal); border: 1px solid var(--ink); border-radius: 6px; padding: 3px 7px; }
+  .nav { display: flex; align-items: center; gap: 10px; padding: 16px 34px; border-top: 1px solid var(--line); background: var(--bg); }
+  .nav .dots { display: flex; gap: 6px; flex: 1; }
+  .nav .dots i { width: 10px; height: 10px; background: var(--line-strong); }
+  .nav .dots i.on { background: var(--ink); }
 
   section.block { padding: 72px 0; border-top: 1px solid var(--line); }
   .shead { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 28px; }
   .shead h2 { font-size: 36px; margin: 8px 0 0; }
-  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-  .step { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
-  .step img { width: 44px; height: 44px; image-rendering: pixelated; margin-bottom: 18px; }
-  .step .eyebrow { display: block; margin-bottom: 8px; }
-  .step p { margin: 0; color: var(--muted); }
-  .step q { color: var(--ink); quotes: "“" "”"; }
-  .helper { margin-top: 26px; }
 
   .nerds { display: grid; grid-template-columns: 300px 1fr; gap: 48px; align-items: start; }
   .nerds .intro p { color: var(--muted); }
@@ -55,9 +62,9 @@
   .nerds dd { margin: 0; }
 
   @media (max-width: 900px) {
-    .hero { grid-template-columns: 1fr; gap: 40px; padding-top: 28px; }
-    .hero h1 { font-size: 42px; }
-    .steps, .nerds { grid-template-columns: 1fr; }
+    .guide h1 { font-size: 40px; }
+    .tour, .slide, .nerds { grid-template-columns: 1fr; }
+    .coach { flex-direction: row-reverse; align-items: end; } .coach img { width: 80px; height: 80px; } .tabs { display: none; }
   }
 </style>
 </head>
@@ -67,52 +74,82 @@
     <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
     <span class="spacer"></span>
     <a class="link hide-sm" href="/discover">Discover</a>
-    <a class="link hide-sm" href="#how">How it works</a>
-    <a class="link hide-sm" href="#nerds">For developers</a>
+        <a class="link hide-sm" href="#nerds">For developers</a>
     <a class="link" href="/login" data-auth-link>Sign in</a>
-    <a class="btn small primary" href="/new">Put a game online</a>
+    <a class="btn small primary" href="/dashboard">Get started</a>
   </nav>
 
-  <section class="hero">
-    <div>
-      <span class="eyebrow">For games made in chat</span>
-      <h1>You built a game in chat. Now <span class="hl">play it with friends.</span></h1>
-      <p class="lead">Put it online in one step and get a link. Your friends click it, land in the same room and play live. No servers, no setup, no accounts for players.</p>
-      <div class="cta">
-        <a class="btn primary big" href="/new">Put my game online</a>
-        <a class="btn big" href="/discover">See what others made</a>
+  <section class="guide" id="how">
+    <span class="eyebrow">For games made in chat</span>
+    <h1>Play your chat-made game with friends.</h1>
+    <p class="lead">Three steps, about two minutes. No servers, no setup, no accounts for players.</p>
+
+    <div class="tour">
+      <div class="coach">
+        <div class="tabs" role="tablist" id="tabs">
+          <button role="tab" data-step="0" class="on"><span class="n">1</span>Build it in chat</button>
+          <button role="tab" data-step="1"><span class="n">2</span>Put it online</button>
+          <button role="tab" data-step="2"><span class="n">3</span>Play with friends</button>
+        </div>
+        <div>
+          <div class="say" id="say" aria-live="polite">Hi! I'll show you how it works. It's easier than it sounds.</div>
+          <img id="buddy" src="/img/mascot-wave.svg" alt="">
+        </div>
       </div>
-      <div class="fine"><span>Free while in beta</span><span>Works with Claude, ChatGPT, Gemini</span></div>
-    </div>
-    <div class="stage" aria-hidden="true">
-      <img class="peek" src="/img/mascot-wave.svg" alt="">
-      <div class="chatwin">
-        <div class="bar"><i></i><i></i><i></i><span>Your AI chat</span></div>
-        <div class="msgs">
-          <div class="m u">Make a game where whoever collects 10 stars first wins. Then put it online so Lea and Tom can join.</div>
-          <div class="m a">Done! Your game is live. Everyone who opens this link joins the same room:</div>
-          <div class="result"><img id="heroThumb" alt=""><div><b>Star Chase</b><small>play.example/star-chase</small></div><span class="btn small">Copy link</span></div>
-          <div class="m u typing"><i></i><i></i><i></i></div>
+
+      <div class="panel">
+        <div>
+          <div class="slide" data-slide="0">
+            <div>
+              <span class="eyebrow">Step 1</span>
+              <h2>Build your game in chat</h2>
+              <p>Ask your AI for a game you can play together: a quiz, a race, a drawing game. Keep chatting until you like it.</p>
+              <div class="ais"><span class="pill">Claude</span><span class="pill">ChatGPT</span><span class="pill">Gemini</span></div>
+            </div>
+            <div class="art" aria-hidden="true">
+              <div class="m u">Make a party quiz for me and three friends. Whoever answers first gets the point.</div>
+              <div class="m a">Here's “Quiz Night”. Want me to add a timer or more questions?</div>
+              <div class="m u">Add a timer!</div>
+            </div>
+          </div>
+          <div class="slide" data-slide="1" hidden>
+            <div>
+              <span class="eyebrow">Step 2</span>
+              <h2>Say “put it online”</h2>
+              <p>Connect your AI to {{SITE_NAME}} once. From then on, one sentence in the chat is enough and you get a link back.</p>
+            </div>
+            <div class="art" aria-hidden="true">
+              <div class="m u">Put it online so my friends can play.</div>
+              <div class="m a">Done! Your game is live:</div>
+              <div class="result"><img class="t0" alt=""><div><b>Quiz Night</b><small>play.example/quiz-night</small></div><span class="btn small">Copy link</span></div>
+            </div>
+          </div>
+          <div class="slide" data-slide="2" hidden>
+            <div>
+              <span class="eyebrow">Step 3</span>
+              <h2>Share the link and play</h2>
+              <p>Everyone who opens the link lands in the same room and plays live. Your friends don't need an account or an app.</p>
+            </div>
+            <div class="art" aria-hidden="true">
+              <div class="play"><img class="bg t1" alt="">
+                <span class="who" style="left:18%;top:22%"><i style="background:#f0a99b"></i>Lea</span>
+                <span class="who" style="left:58%;top:40%"><i style="background:#9fb4ff"></i>Tom</span>
+                <span class="who" style="left:30%;top:64%"><i style="background:#a9dc76"></i>You</span>
+                <div class="badge"><span>Hosted with {{SITE_NAME}}</span><b>Invite players</b></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="nav">
+          <div class="dots" id="dots"><i class="on"></i><i></i><i></i></div>
+          <button class="btn ghost" id="back" hidden>Back</button>
+          <button class="btn primary" id="next">Next</button>
+          <a class="btn primary" id="start" href="/dashboard" hidden>Get started</a>
         </div>
       </div>
     </div>
   </section>
 </div>
-
-<section class="block" id="how">
-  <div class="wrap">
-    <div class="shead"><div><span class="eyebrow">How it works</span><h2>Three steps. No tech skills.</h2></div></div>
-    <div class="steps">
-      <div class="step"><img src="/img/icon-chat.svg" alt=""><span class="eyebrow">Step 1</span><h3>Ask your AI</h3><p>Type into your chat: <q>Give me the complete HTML code of the game.</q></p></div>
-      <div class="step"><img src="/img/icon-paste.svg" alt=""><span class="eyebrow">Step 2</span><h3>Paste it here</h3><p>Copy the code, paste it on our page and press Publish. That's it.</p></div>
-      <div class="step"><img src="/img/icon-share.svg" alt=""><span class="eyebrow">Step 3</span><h3>Share the link</h3><p>Send the link to friends. Everyone who opens it plays together, live.</p></div>
-    </div>
-    <div class="buddy helper">
-      <img src="/img/mascot.svg" alt="">
-      <div class="say">Never done this before? <a href="/new">I'll walk you through it</a>, one step at a time.</div>
-    </div>
-  </div>
-</section>
 
 <section class="block" id="discover" hidden>
   <div class="wrap">
@@ -169,14 +206,36 @@ room.send("star", { id: 3 });</pre>
 <div class="wrap">
   <footer class="site">
     <a class="logo" href="/" style="display:inline-flex;gap:8px;align-items:center"><img src="/img/mark.svg" alt="" width="18" height="18" style="image-rendering:pixelated">{{SITE_NAME}}</a>
-    <a href="/discover">Discover</a><a href="/new">Publish</a><a href="/guide.md">Guide for AIs</a>
+    <a href="/discover">Discover</a><a href="/guide.md">Guide for AIs</a>
     <span class="spacer"></span><span>Local demo</span>
   </footer>
 </div>
 <script src="/ui.js"></script>
 <script>
-  document.getElementById("heroThumb").src = UI.thumb("star-chase", 0);
+  document.querySelectorAll(".t0").forEach((e) => { e.src = UI.thumb("quiz-night", 1); });
+  document.querySelectorAll(".t1").forEach((e) => { e.src = UI.thumb("quiz-night-room", 0); });
   document.querySelectorAll(".origin").forEach((e) => { e.textContent = location.origin; });
+  // Guided tour: three steps, the mascot explains each one
+  const SAY = [
+    ["Hi! I'll show you how it works. It's easier than it sounds.", "/img/mascot-wave.svg"],
+    ["One sentence in the chat and your game is online.", "/img/mascot.svg"],
+    ["That's it! Now go play. I'll keep the room open.", "/img/mascot-cheer.svg"],
+  ];
+  let step = 0;
+  function go(n) {
+    step = Math.max(0, Math.min(2, n));
+    document.querySelectorAll("[data-slide]").forEach((s) => { s.hidden = +s.dataset.slide !== step; });
+    document.querySelectorAll("#tabs button").forEach((b, i) => { b.classList.toggle("on", i === step); b.classList.toggle("done", i < step); b.setAttribute("aria-selected", i === step); });
+    document.querySelectorAll("#dots i").forEach((d, i) => d.classList.toggle("on", i <= step));
+    document.getElementById("say").textContent = SAY[step][0];
+    document.getElementById("buddy").src = SAY[step][1];
+    document.getElementById("back").hidden = step === 0;
+    document.getElementById("next").hidden = step === 2;
+    document.getElementById("start").hidden = step !== 2;
+  }
+  document.getElementById("next").addEventListener("click", () => go(step + 1));
+  document.getElementById("back").addEventListener("click", () => go(step - 1));
+  document.getElementById("tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-step]"); if (b) go(+b.dataset.step); });
   fetch("/api/discover").then((r) => r.json()).then(({ games }) => {
     if (!games || !games.length) return;
     document.getElementById("grid").replaceChildren(...games.slice(0, 4).map(UI.gameCard));

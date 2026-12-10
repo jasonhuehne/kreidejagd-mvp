@@ -47,26 +47,13 @@
   <div class="head">
     <h1>Your games</h1><span class="pill" id="count" hidden></span>
     <span class="spacer"></span>
-    <a class="btn primary" href="/new">Put a game online</a>
+    <a class="btn primary" href="#connect" id="connectBtn">Put a game online</a>
   </div>
 
-  <div class="drop" id="drop">
-    <label for="file" style="display:contents;cursor:pointer"><img src="/img/icon-paste.svg" alt="">
-    <span class="txt"><strong>Have an HTML file? Drop it here</strong><span class="muted small">or click to choose one · max <span id="maxMb">2</span> MB</span></span></label>
-    <select id="vis" aria-label="Who can find it">
-      <option value="public">Everyone (on Discover)</option>
-      <option value="unlisted">Only people with the link</option>
-    </select>
-    <input type="file" id="file" accept=".html,.htm,text/html" hidden>
-  </div>
-  <div id="upMsg"></div>
-
-  <div class="games" id="games"></div>
-
-  <details class="nerd" id="connect">
-    <summary>Connect your AI so it can publish by itself <span class="tag">Advanced</span></summary>
+  <details class="nerd" id="connect" style="margin-bottom:12px">
+    <summary>Connect your AI <span class="tag">One-time setup</span></summary>
     <div class="body">
-      <p class="muted">Easiest way: ask your AI for the HTML and paste it on <a href="/new">Publish</a>. With a connector, “put it online” in the chat is enough. Connector address: <span class="mono" id="mcpUrl"></span>, signed in with your key (<span class="mono">Authorization: Bearer …</span>). The build guide for AIs is at <a href="/guide.md" target="_blank">/guide.md</a>.</p>
+      <p class="muted">Connect your AI once, then “put it online” in the chat is enough. Connector address: <span class="mono" id="mcpUrl"></span>, signed in with your key (<span class="mono">Authorization: Bearer …</span>). The build guide for AIs is at <a href="/guide.md" target="_blank">/guide.md</a>.</p>
       <div class="keyrow">
         <span>Your key: <span class="mono" id="keyHint">none</span></span>
         <button class="btn small" id="newKey">Create new key</button>
@@ -75,6 +62,24 @@
       <pre id="curl"></pre>
     </div>
   </details>
+  <details class="nerd" id="manual" style="margin-bottom:12px">
+  <summary>Upload a file yourself <span class="tag">Single-file games</span></summary>
+  <div class="body">
+  <div class="drop" id="drop">
+    <label for="file" style="display:contents;cursor:pointer"><img src="/img/icon-paste.svg" alt="">
+    <span class="txt"><strong>Drop your game file here</strong><span class="muted small">or click to choose one · max <span id="maxMb">2</span> MB</span></span></label>
+    <select id="vis" aria-label="Who can find it">
+      <option value="public">Everyone (on Discover)</option>
+      <option value="unlisted">Only people with the link</option>
+    </select>
+    <input type="file" id="file" accept=".html,.htm,text/html" hidden>
+  </div>
+  </div>
+  </details>
+  <div id="upMsg"></div>
+
+  <div class="games" id="games"></div>
+
 
   <footer class="site"><span>Free plan</span><span>Public games are listed on <a href="/discover">Discover</a>.</span></footer>
 </div>
@@ -134,6 +139,7 @@ async function loadMe() {
   $("#keyHint").textContent = me.apiKeyHint || "none";
   renderCurl(me.apiKeyHint ? "YOUR_KEY" : null);
   if (location.hash === "#connect") $("#connect").open = true;
+  $("#connectBtn").addEventListener("click", () => { $("#connect").open = true; });
 }
 function renderCurl(key) {
   $("#mcpUrl").textContent = location.origin + "/mcp";
@@ -148,8 +154,8 @@ async function loadGames() {
   const list = $("#games");
   if (!games.length) {
     list.replaceChildren(UI.el("div", { class: "card empty-state" }, UI.el("img", { src: "/img/mascot-wave.svg", alt: "" }),
-      UI.el("h2", { textContent: "No games yet" }), UI.el("p", { textContent: "Let's put your first one online. It takes about a minute." }),
-      UI.el("a", { class: "btn primary", href: "/new", textContent: "Put a game online" })));
+      UI.el("h2", { textContent: "No games yet" }), UI.el("p", { textContent: "Connect your AI below, then say “put it online” in your chat." }),
+      UI.el("a", { class: "btn primary", href: "#connect", textContent: "Connect your AI", onclick: () => { $("#connect").open = true; } })));
     return;
   }
   // Nur neu aufbauen, wenn der Nutzer gerade nichts bearbeitet

@@ -62,7 +62,7 @@ Grenzen: 2 MB pro Datei, 20 Spiele pro Account, 30 Uploads pro Stunde, 10 Login-
 
 Drei Wege, vom einfachsten zum bequemsten:
 
-1. **Einfüge-Seite `/new`** (geführtes Onboarding in drei Schritten) (geht in jedem Chat, ohne Einrichtung): Die KI gibt den HTML-Code aus, man fügt ihn ein und bekommt den Link. Markdown-Codeblöcke (```` ```html ````) werden automatisch entfernt. Wer nicht angemeldet ist, wird zum Login geschickt und landet danach wieder auf `/new`, der Code bleibt erhalten.
+1. **Einfüge-Seite `/new`** (vorerst nicht in der Oberfläche verlinkt, weil Spiele oft mehr als eine Datei sind; der richtige Upload-Weg ist noch offen) (geht in jedem Chat, ohne Einrichtung): Die KI gibt den HTML-Code aus, man fügt ihn ein und bekommt den Link. Markdown-Codeblöcke (```` ```html ````) werden automatisch entfernt. Wer nicht angemeldet ist, wird zum Login geschickt und landet danach wieder auf `/new`, der Code bleibt erhalten.
 2. **MCP-Connector `/mcp`** (Streamable HTTP, zustandslos, `lib/mcp.js`): Werkzeuge `get_game_guide`, `publish_game`, `update_game`, `list_my_games`. Anmeldung vorerst nur mit dem API-Schlüssel (`Authorization: Bearer sk_…`), kein Cookie. Beispiel Claude Code:
 
        claude mcp add --transport http spielhafen http://localhost:8080/mcp --header "Authorization: Bearer sk_…"
