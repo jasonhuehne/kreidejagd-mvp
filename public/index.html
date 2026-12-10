@@ -30,6 +30,7 @@
   .path span.on b, .path span.done b { background: var(--ink); color: var(--signal); }
 
   .slide h1 { font-size: clamp(44px, 6vw, 80px); line-height: .98; letter-spacing: -.04em; margin: 0 0 20px; }
+  .slide h1.long { font-size: clamp(40px, 4.6vw, 64px); }
   .slide h1 .hl { background: linear-gradient(transparent 62%, var(--signal) 62%, var(--signal) 94%, transparent 94%); }
   .slide p.lead { font-size: 21px; max-width: 480px; margin: 0; color: var(--muted); }
   .slide .cta { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 30px; }
@@ -100,7 +101,7 @@
       <div class="inner">
         <div>
           <div class="top-row"><span class="free">Free to start</span><div class="path"><span class="on"><b>1</b>Get the skill</span><span><b>2</b>Add it to your AI</span><span><b>3</b>Put it online</span></div></div>
-          <h1>Instantly host your multiplayer game <span class="hl">with a single prompt.</span></h1>
+          <h1 class="long">Instantly host your multiplayer game <span class="hl">with a single prompt.</span></h1>
           <p class="lead">Rooms, live sync and a link for your friends, without servers or code. It starts with our skill: one small file for your AI.</p>
           <div class="cta"><a class="btn primary big" href="/SKILL.md" download="SKILL.md">Download the skill</a><small>Free to start · works with Claude, ChatGPT, Gemini</small></div>
         </div>
