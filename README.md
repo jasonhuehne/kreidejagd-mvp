@@ -3,10 +3,11 @@
 Lokale Demo. Ein Node-Prozess enthält alles:
 
 - **Plattform-Seiten**: Startseite `/` („Free hosting“ vorne, drei Vollbild-Schritte zum Swipen entlang der Customer Journey: Skill herunterladen, in die KI legen, „put it online“; darunter eine Sektion zu den drei Bausteinen Skill, Connector, Hosting/SDK), Entwickler-Infos `/developers`, Anmeldung `/login`, Dashboard `/dashboard`, Entdecken `/discover`, Einfügen `/new`, Melden `/report`. Die Oberfläche ist auf Englisch; alte deutsche Pfade (`/entdecken`, `/neu`, `/melden`, `/anleitung.md`) leiten um.
-- **Hosting**: hochgeladene Spiele unter `/g/<id>`. SDK (`multiplayer.js`) und Artifact-Adapter (`host.js`) werden automatisch eingesetzt, Claude-Artifacts mit `window.claude.use("room")` laufen also unverändert. Das Spiel läuft in einer Sandbox (CSP `sandbox`) und kommt nicht an das Login-Cookie.
+- **Hosting**: hochgeladene Spiele unter `/g/<id>/`. Ein Spiel ist eine HTML-Datei oder ein Ordner mit `index.html` plus Bildern, Sounds, JS, CSS usw.; die Dateien liegen unter `/g/<id>/<pfad>`, relative Pfade funktionieren. SDK (`multiplayer.js`) und Artifact-Adapter (`host.js`) werden automatisch eingesetzt, Claude-Artifacts mit `window.claude.use("room")` laufen also unverändert. Das Spiel läuft in einer Sandbox (CSP `sandbox`) und kommt nicht an das Login-Cookie.
 - **Relay** (`lib/relay.js`): generischer WebSocket-Relay, Räume gehören immer zu einem Spiel.
 - **Anmeldung** (`lib/auth.js`): Login-Link per E-Mail, kein Passwort. Mitspieler brauchen keinen Account.
-- **Speicher** (`lib/store.js`): `data/db.json` plus `data/games/<id>.html`.
+- **Speicher** (`lib/store.js`): `data/db.json` plus `data/games/<id>/<version>/…`. Eine neue Version wird komplett geschrieben und dann umgeschaltet; alte Ein-Datei-Spiele (`data/games/<id>.html`) werden beim Start übernommen.
+- **Mehrere Dateien** (`lib/bundle.js`): Pfade prüfen, erlaubte Dateitypen, Limits, ZIP auspacken (ohne Zusatzpaket, mit Schutz gegen ZIP-Bomben).
 - **Missbrauchsschutz** (`lib/moderation.js`): automatische Prüfung beim Upload, Meldungen, Benachrichtigungen, Protokoll.
 - **Admin-Bereich** `/admin`: Übersicht, Meldungen, alle Spiele und Accounts, Sperren, Notschalter, Regeln, Protokoll.
 
@@ -54,16 +55,21 @@ Im Dashboard einen Schlüssel erzeugen, dann:
     curl -X POST "http://localhost:8080/api/games?title=Mein%20Spiel&visibility=public" \
       -H "Authorization: Bearer sk_…" -H "Content-Type: text/html" --data-binary @spiel.html
 
-Antwort: `{ id, url, title, visibility, … }`. Weitere Endpunkte: `GET /api/games`, `PUT /api/games/<id>` (neue Version, gleicher Link), `PATCH /api/games/<id>` (`title`, `visibility`: `public` oder `unlisted`), `DELETE /api/games/<id>`, `GET /api/discover`.
+Spiele aus mehreren Dateien als ZIP (`Content-Type: application/zip`, ein Ordner drumherum wird automatisch weggelassen) oder als JSON:
 
-Grenzen: 2 MB pro Datei, 20 Spiele pro Account, 30 Uploads pro Stunde, 10 Login-Anfragen pro 10 Minuten und IP.
+    {"files": [{"path": "index.html", "content": "<!doctype html>…"},
+               {"path": "img/star.png", "content": "iVBOR…", "encoding": "base64"}]}
+
+Antwort: `{ id, url, title, visibility, fileCount, warnings?, … }`. `warnings` nennt z. B. Pfade, die mit `/` beginnen (finden die Dateien nicht). Weitere Endpunkte: `GET /api/games`, `GET /api/games/<id>` (mit Dateiliste), `PUT /api/games/<id>` (neue Version, gleicher Link; ZIP oder Dateiliste ersetzt das ganze Spiel, eine einzelne HTML-Datei nur `index.html`, `?merge=1` ersetzt nur die gesendeten Dateien und löscht `removeFiles`), `PATCH /api/games/<id>` (`title`, `visibility`: `public` oder `unlisted`), `DELETE /api/games/<id>`, `GET /api/discover`.
+
+Grenzen (in `CONFIG` in `server.js`): 20 MB pro Spiel, 5 MB pro Datei, 300 Dateien, nur Web-, Bild-, Sound-, Schrift- und Datendateien, 20 Spiele pro Account, 30 Uploads pro Stunde, 10 Login-Anfragen pro 10 Minuten und IP.
 
 ## Upload aus dem Chat
 
 Drei Wege, vom einfachsten zum bequemsten:
 
 1. **Einfüge-Seite `/new`** (vorerst nicht in der Oberfläche verlinkt, weil Spiele oft mehr als eine Datei sind; der richtige Upload-Weg ist noch offen) (geht in jedem Chat, ohne Einrichtung): Die KI gibt den HTML-Code aus, man fügt ihn ein und bekommt den Link. Markdown-Codeblöcke (```` ```html ````) werden automatisch entfernt. Wer nicht angemeldet ist, wird zum Login geschickt und landet danach wieder auf `/new`, der Code bleibt erhalten.
-2. **MCP-Connector `/mcp`** (Streamable HTTP, zustandslos, `lib/mcp.js`): Werkzeuge `get_game_guide`, `publish_game`, `update_game`, `list_my_games`. Anmeldung vorerst nur mit dem API-Schlüssel (`Authorization: Bearer sk_…`), kein Cookie. Beispiel Claude Code:
+2. **MCP-Connector `/mcp`** (Streamable HTTP, zustandslos, `lib/mcp.js`): Werkzeuge `get_game_guide`, `publish_game`, `update_game`, `list_my_games`. `publish_game` nimmt `html` (eine Datei) oder `files` (Liste aus `path`, `content`, `encoding` `utf8`/`base64`); `update_game` ersetzt nur die gesendeten Dateien, `remove_files` löscht, `replace_all` ersetzt alles. Anmeldung vorerst nur mit dem API-Schlüssel (`Authorization: Bearer sk_…`), kein Cookie. Beispiel Claude Code:
 
        claude mcp add --transport http spielhafen http://localhost:8080/mcp --header "Authorization: Bearer sk_…"
 
@@ -77,6 +83,7 @@ Die **Bauanleitung für die KI** steht in `docs/ki-anleitung.md` (Englisch, dami
     npm install playwright
     node test/hosting.js      # anmelden, Original-Artifact hochladen, zwei Tabs bis zum Sieg, Entdecken, API, Löschen
     node test/moderation.js   # Prüfung, Melden, Grenzen, Admin, Sperren, Notschalter, getrennte Domains
+    node test/multi-file.js   # mehrere Dateien: ZIP, Ordner, JSON, Connector, Sandbox-Auslieferung, Limits, Pfad-Tricks, Prüfung, alte Spiele
     node test/chat-upload.js  # MCP: Anleitung, veröffentlichen, ändern, Rechte; Rechenduell mit 3 Spielern und Host-Wechsel; /neu
     node test/zwei-tabs.js    # alter Relay-Test mit /kreidejagd.html (Server muss auf 8080 laufen)
 
@@ -89,4 +96,4 @@ Server an Client: `{t:"welcome", id, peers:[{peer,presence}]}` · `{t:"join", pe
 
 ## Bewusst noch nicht dabei
 
-E-Mail-Benachrichtigung an den Admin (lokal: im Admin-Bereich und im Terminal), externe Prüfdienste, Einspruch für Uploader, Pläne (Free/Pro), Testlink ohne Account, echter Mailversand und Google-Login, Deployment, Reconnect, Schutz gegen Schummeln, OAuth für den MCP-Connector.
+E-Mail-Benachrichtigung an den Admin (lokal: im Admin-Bereich und im Terminal), externe Prüfdienste (auch für Bilder und Sounds in Spielen aus mehreren Dateien; lokal werden nur Textdateien geprüft), Einspruch für Uploader, Pläne (Free/Pro), Testlink ohne Account, echter Mailversand und Google-Login, Deployment, Reconnect, Schutz gegen Schummeln, OAuth für den MCP-Connector.

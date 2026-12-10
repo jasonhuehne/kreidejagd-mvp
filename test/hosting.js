@@ -52,7 +52,7 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     await page.setInputFiles("#file", FIXTURE);
     await page.waitForSelector("#uploaded a");
     const link = await page.getAttribute("#uploaded a", "href");
-    assert.match(link, /\/g\/[a-z0-9]+$/);
+    assert.match(link, /\/g\/[a-z0-9]+\/$/);
     await page.waitForSelector(".game");
     assert.equal(await page.inputValue(".game .t"), "Kreidejagd");
     ok("Upload im Dashboard: " + link);
@@ -118,8 +118,8 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     // 7. Löschen trennt die Spieler und der Link ist weg
     page.on("dialog", (d) => d.accept());
     await page.reload();
-    await page.waitForSelector(`.game[data-id="${link.split("/").pop()}"]`);
-    await page.click(`.game[data-id="${link.split("/").pop()}"] .del`);
+    await page.waitForSelector(`.game[data-id="${link.split("/").filter(Boolean).pop()}"]`);
+    await page.click(`.game[data-id="${link.split("/").filter(Boolean).pop()}"] .del`);
     await a.waitForFunction(() => /allein spielbar/.test(document.getElementById("status").textContent), null, { timeout: 5000 });
     assert.equal((await fetch(link)).status, 404);
     ok("Löschen: Link gibt 404, Spieler getrennt");

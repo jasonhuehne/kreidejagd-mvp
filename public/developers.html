@@ -37,7 +37,7 @@
     <div class="list">
       <details class="nerd" open><summary>The skill: SKILL.md <span class="tag">Start here</span></summary>
         <div class="body">
-          <p class="muted" style="margin-top:0">A Markdown file with everything your AI needs: what kind of games work, the hard rules (one file, no secrets, runs alone too), the room API with patterns, and how to publish. Add it as a skill in Claude, to a Claude project, a custom GPT or a Gemini Gem.</p>
+          <p class="muted" style="margin-top:0">A Markdown file with everything your AI needs: what kind of games work, the hard rules (one file or a folder with relative paths, no secrets, runs alone too), the room API with patterns, and how to publish. Add it as a skill in Claude, to a Claude project, a custom GPT or a Gemini Gem.</p>
           <a class="btn primary" href="/SKILL.md" download="SKILL.md">Download SKILL.md</a> <a class="btn" href="/guide.md">Read it in the browser</a>
         </div>
       </details>
@@ -61,8 +61,13 @@ room.send("star", { id: 3 });</pre>
         <div class="body">
 <pre>curl -X POST "<span class="origin"></span>/api/games?title=My%20Game" \
   -H "Authorization: Bearer sk_…" \
-  -H "Content-Type: text/html" --data-binary @game.html</pre>
-          <p class="muted small">Also <code>PUT</code> for a new version under the same link, <code>PATCH</code> for title and visibility, <code>DELETE</code>, and <code>GET /api/discover</code>.</p>
+  -H "Content-Type: text/html" --data-binary @game.html
+
+# A game with several files: send a ZIP with an index.html
+curl -X POST "<span class="origin"></span>/api/games" \
+  -H "Authorization: Bearer sk_…" \
+  -H "Content-Type: application/zip" --data-binary @game.zip</pre>
+          <p class="muted small">Or JSON: <code>{"files": [{"path": "index.html", "content": "…"}, {"path": "img/star.png", "content": "iVBOR…", "encoding": "base64"}]}</code>. Also <code>PUT</code> for a new version under the same link, <code>PATCH</code> for title and visibility, <code>DELETE</code>, and <code>GET /api/discover</code>.</p>
         </div>
       </details>
       <details class="nerd"><summary>Security and limits <span class="tag">Safety</span></summary>
@@ -70,7 +75,7 @@ room.send("star", { id: 3 });</pre>
           <dl>
             <dt>Sandbox</dt><dd>Games run under a CSP sandbox on a separate domain, with no access to cookies or the platform.</dd>
             <dt>Checks</dt><dd>Every upload is scanned for phishing, miners and redirects. Players can report a game from the in-game badge.</dd>
-            <dt>Limits</dt><dd>One HTML file up to 2 MB, 20 games per account, players need no account.</dd>
+            <dt>Limits</dt><dd>One HTML file, a ZIP or a folder with an index.html: up to 20 MB per game, 5 MB per file, 300 files. 20 games per account, players need no account.</dd>
           </dl>
         </div>
       </details>
