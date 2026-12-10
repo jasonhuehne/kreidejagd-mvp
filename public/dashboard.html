@@ -1,99 +1,116 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dashboard – {{SITE_NAME}}</title>
+<link rel="icon" href="/img/mark.svg">
 <link rel="stylesheet" href="/style.css">
 <style>
-  .drop { display: block; border: 2px dashed var(--line); border-radius: 14px; padding: 28px; text-align: center; transition: .15s; cursor: pointer; }
-  .drop.over { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 8%, transparent); }
-  .drop strong { display: block; font-size: 18px; margin-bottom: 4px; }
-  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .grid { display: grid; gap: 14px; margin: 16px 0 28px; }
-  .game { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; align-items: start; }
-  .game .t { font-weight: 700; font-size: 18px; border: 0; background: transparent; padding: 0; color: inherit; font-family: inherit; width: 100%; border-bottom: 1px dashed transparent; }
-  .game .t:hover, .game .t:focus { border-bottom-color: var(--line); outline: none; }
-  .game .link { font-family: ui-monospace, monospace; font-size: 14px; word-break: break-all; }
-  .game .stats { display: flex; gap: 8px; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
-  .game .actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; grid-row: span 3; }
-  @media (max-width: 640px) { .game { grid-template-columns: 1fr; } .game .actions { justify-content: flex-start; grid-row: auto; } }
-  .head { display: flex; align-items: baseline; gap: 12px; margin: 28px 0 0; }
-  .head h2 { margin: 0; }
-  .empty { text-align: center; color: var(--muted); padding: 24px; }
+  .head { display: flex; align-items: center; gap: 14px; margin: 28px 0 20px; flex-wrap: wrap; }
+  .head h1 { margin: 0; font-size: 36px; }
+  .head .spacer { flex: 1; }
+  .drop { display: flex; align-items: center; gap: 16px; border: 1.5px dashed var(--line-strong); border-radius: var(--radius); padding: 16px 20px; cursor: pointer; transition: .15s; background: var(--surface); flex-wrap: wrap; }
+  .drop:hover { border-color: var(--ink); }
+  .drop.over { border-color: var(--signal-deep); background: var(--signal-soft); }
+  .drop img { width: 36px; height: 36px; image-rendering: pixelated; }
+  .drop .txt { flex: 1; min-width: 200px; }
+  .drop strong { display: block; }
+  .drop select { font-size: 14px; padding: 7px 10px; }
+  .games { display: grid; gap: 12px; margin: 18px 0 32px; }
+  .game { display: grid; grid-template-columns: 128px 1fr auto; gap: 18px; align-items: center; padding: 14px; }
+  .game .th { width: 128px; aspect-ratio: 16 / 10; border-radius: 8px; overflow: hidden; display: block; }
+  .game .th img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; display: block; }
+  .game .t { font: 700 19px var(--display); letter-spacing: -.01em; border: 0; background: transparent; padding: 2px 0; color: inherit; width: 100%; border-bottom: 1.5px dashed transparent; border-radius: 0; }
+  .game .t:hover, .game .t:focus { border-bottom-color: var(--line-strong); outline: none; }
+  .game .link { font: 13px var(--mono); color: var(--signal-deep); word-break: break-all; margin: 2px 0 8px; }
+  .game .stats { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--faint); }
+  .game .stats select { font-size: 13px; padding: 3px 8px; border-radius: 999px; border-width: 1px; }
+  .game .actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  @media (max-width: 760px) { .game { grid-template-columns: 1fr; } .game .th { width: 100%; } .game .actions { justify-content: flex-start; } }
+  #connect .body p { margin-top: 0; }
+  .keyrow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <nav class="top">
-    <a class="logo" href="/">{{SITE_NAME}}<span>.</span></a>
+    <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
     <span class="spacer"></span>
-    <a class="link" href="/entdecken">Entdecken</a>
+    <a class="link hide-sm" href="/discover">Discover</a>
     <a class="link on" href="/dashboard">Dashboard</a>
     <a class="link" href="/admin" id="adminLink" hidden>Admin</a>
-    <span class="muted" id="who"></span>
-    <button class="btn small" id="logout">Abmelden</button>
+    <span class="who hide-sm" id="who"></span>
+    <button class="btn small ghost" id="logout">Sign out</button>
   </nav>
 
-  <h1 style="font-size:32px">Deine Spiele</h1>
-
-  <div class="card">
-    <label class="drop" id="drop">
-      <strong>HTML-Datei hierher ziehen</strong>
-      <span class="muted">oder klicken zum Auswählen · eine Datei, höchstens <span id="maxMb">2</span> MB</span>
-      <input type="file" id="file" accept=".html,.htm,text/html" hidden>
-    </label>
-    <div class="row" style="margin-top:12px">
-      <label for="vis" class="muted">Sichtbarkeit beim Hochladen:</label>
-      <select id="vis">
-        <option value="public">Öffentlich (auf „Entdecken“)</option>
-        <option value="unlisted">Nur mit Link</option>
-      </select>
-    </div>
-    <div id="upMsg"></div>
+  <div class="head">
+    <h1>Your games</h1><span class="pill" id="count" hidden></span>
+    <span class="spacer"></span>
+    <a class="btn primary" href="#connect" id="connectBtn">Put a game online</a>
   </div>
 
-  <div class="head"><h2>Online</h2><span class="muted" id="count"></span></div>
-  <div class="grid" id="games"></div>
-
-  <div class="card">
-    <h2>Hochladen aus dem Chat</h2>
-    <p class="muted" style="margin:0">Ohne Einrichtung: Lass dir von der KI den HTML-Code geben und füg ihn auf <a href="/neu">Spiel einfügen</a> ein.</p>
-    <p class="muted">Mit Connector: Verbinde die KI einmal mit {{SITE_NAME}}, dann reicht im Chat „Stell das Spiel online“. Connector-Adresse: <span class="mono" id="mcpUrl"></span>, Anmeldung mit deinem Schlüssel (<span class="mono">Authorization: Bearer …</span>). Die Bauanleitung für die KI steht unter <a href="/anleitung.md" target="_blank">/anleitung.md</a>.</p>
-    <div class="row" style="margin-top:12px">
-      <span>Schlüssel: <span class="mono" id="keyHint">keiner</span></span>
-      <button class="btn small" id="newKey">Neuen Schlüssel erzeugen</button>
+  <details class="nerd" id="connect" style="margin-bottom:12px">
+    <summary>Connect your AI <span class="tag">One-time setup</span></summary>
+    <div class="body">
+      <p class="muted">Connect your AI once, then “put it online” in the chat is enough. Connector address: <span class="mono" id="mcpUrl"></span>, signed in with your key (<span class="mono">Authorization: Bearer …</span>). The build guide for AIs is at <a href="/guide.md" target="_blank">/guide.md</a>.</p>
+      <div class="keyrow">
+        <span>Your key: <span class="mono" id="keyHint">none</span></span>
+        <button class="btn small" id="newKey">Create new key</button>
+      </div>
+      <div id="keyOut"></div>
+      <pre id="curl"></pre>
     </div>
-    <div id="keyOut"></div>
-    <pre id="curl"></pre>
+  </details>
+  <details class="nerd" id="manual" style="margin-bottom:12px">
+  <summary>Upload a file yourself <span class="tag">Single-file games</span></summary>
+  <div class="body">
+  <div class="drop" id="drop">
+    <label for="file" style="display:contents;cursor:pointer"><img src="/img/icon-paste.svg" alt="">
+    <span class="txt"><strong>Drop your game file here</strong><span class="muted small">or click to choose one · max <span id="maxMb">2</span> MB</span></span></label>
+    <select id="vis" aria-label="Who can find it">
+      <option value="public">Everyone (on Discover)</option>
+      <option value="unlisted">Only people with the link</option>
+    </select>
+    <input type="file" id="file" accept=".html,.htm,text/html" hidden>
   </div>
+  </div>
+  </details>
+  <div id="upMsg"></div>
 
-  <footer>Free-Plan · Spiele sind standardmäßig öffentlich.</footer>
+  <div class="games" id="games"></div>
+
+
+  <footer class="site"><span>Free plan</span><span>Public games are listed on <a href="/discover">Discover</a>.</span></footer>
 </div>
 
 <template id="tpl">
   <div class="card game">
-    <input class="t" aria-label="Titel">
-    <div class="actions">
-      <a class="btn small primary open" target="_blank" rel="noopener">Spielen</a>
-      <button class="btn small copy">Link kopieren</button>
-      <label class="btn small">Neue Version<input type="file" class="replace" accept=".html,.htm,text/html" hidden></label>
-      <button class="btn small danger del">Löschen</button>
+    <a class="th" target="_blank" rel="noopener"><img alt=""></a>
+    <div>
+      <input class="t" aria-label="Name">
+      <div class="link"></div>
+      <div class="stats">
+        <select class="vis" aria-label="Who can find it">
+          <option value="public">Public</option>
+          <option value="unlisted">Link only</option>
+        </select>
+        <span class="pill status" hidden></span>
+        <span class="pill live"></span>
+        <span class="views"></span>
+        <span class="when"></span>
+      </div>
     </div>
-    <div class="link"></div>
-    <div class="stats">
-      <select class="vis small" aria-label="Sichtbarkeit">
-        <option value="public">Öffentlich</option>
-        <option value="unlisted">Nur mit Link</option>
-      </select>
-      <span class="pill status" hidden></span>
-      <span class="pill views"></span>
-      <span class="pill live"></span>
-      <span class="when"></span>
+    <div class="actions">
+      <a class="btn small primary open" target="_blank" rel="noopener">Play</a>
+      <button class="btn small copy">Copy link</button>
+      <label class="btn small">New version<input type="file" class="replace" accept=".html,.htm,text/html" hidden></label>
+      <button class="btn small ghost danger del">Delete</button>
     </div>
   </div>
 </template>
 
+<script src="/ui.js"></script>
 <script>
 const H = { "x-requested-with": "spielhafen" };
 const $ = (s, el = document) => el.querySelector(s);
@@ -101,9 +118,9 @@ let limits = { maxBytes: 2 * 1024 * 1024 };
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { ...H, ...(opts.headers || {}) } });
-  if (r.status === 401) { location.href = "/login"; throw new Error("nicht angemeldet"); }
+  if (r.status === 401) { location.href = "/login"; throw new Error("not signed in"); }
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || "Das hat nicht geklappt.");
+  if (!r.ok) throw new Error(d.error || "That didn't work. Please try again.");
   return d;
 }
 function notice(el, text, err) {
@@ -111,11 +128,7 @@ function notice(el, text, err) {
   if (!text) return;
   const n = document.createElement("div"); n.className = "notice" + (err ? " err" : ""); n.textContent = text; el.append(n);
 }
-const ago = (t) => {
-  const s = Math.round((Date.now() - t) / 1000);
-  if (s < 60) return "gerade eben"; if (s < 3600) return `vor ${Math.round(s / 60)} Min.`;
-  if (s < 86400) return `vor ${Math.round(s / 3600)} Std.`; return new Date(t).toLocaleDateString("de-DE");
-};
+const ago = UI.ago;
 
 async function loadMe() {
   const me = await api("/api/me");
@@ -123,21 +136,28 @@ async function loadMe() {
   $("#adminLink").hidden = !me.isAdmin;
   limits = me.limits;
   $("#maxMb").textContent = Math.round(limits.maxBytes / 1048576);
-  $("#keyHint").textContent = me.apiKeyHint || "keiner";
-  renderCurl(me.apiKeyHint ? "DEIN_SCHLÜSSEL" : null);
+  $("#keyHint").textContent = me.apiKeyHint || "none";
+  renderCurl(me.apiKeyHint ? "YOUR_KEY" : null);
+  if (location.hash === "#connect") $("#connect").open = true;
+  $("#connectBtn").addEventListener("click", () => { $("#connect").open = true; });
 }
 function renderCurl(key) {
   $("#mcpUrl").textContent = location.origin + "/mcp";
   $("#curl").textContent = key
-    ? `# Claude Code:\nclaude mcp add --transport http {{SITE_NAME_LC}} ${location.origin}/mcp \\\n  --header "Authorization: Bearer ${key}"\n\n# Oder direkt per API:\ncurl -X POST "${location.origin}/api/games?title=Mein%20Spiel" \\\n  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: text/html" \\\n  --data-binary @spiel.html`
-    : "Erzeuge zuerst einen Schlüssel.";
+    ? `# Claude Code:\nclaude mcp add --transport http {{SITE_NAME_LC}} ${location.origin}/mcp \\\n  --header "Authorization: Bearer ${key}"\n\n# Or straight via the API:\ncurl -X POST "${location.origin}/api/games?title=My%20Game" \\\n  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: text/html" \\\n  --data-binary @game.html`
+    : "Create a key first.";
 }
 
 async function loadGames() {
   const { games } = await api("/api/games");
-  $("#count").textContent = games.length ? `${games.length} von ${limits.maxGames}` : "";
+  $("#count").textContent = `${games.length} of ${limits.maxGames}`; $("#count").hidden = !games.length;
   const list = $("#games");
-  if (!games.length) { list.innerHTML = '<div class="card empty">Noch keine Spiele. Zieh oben eine HTML-Datei hinein.</div>'; return; }
+  if (!games.length) {
+    list.replaceChildren(UI.el("div", { class: "card empty-state" }, UI.el("img", { src: "/img/mascot-wave.svg", alt: "" }),
+      UI.el("h2", { textContent: "No games yet" }), UI.el("p", { textContent: "Connect your AI below, then say “put it online” in your chat." }),
+      UI.el("a", { class: "btn primary", href: "#connect", textContent: "Connect your AI", onclick: () => { $("#connect").open = true; } })));
+    return;
+  }
   // Nur neu aufbauen, wenn der Nutzer gerade nichts bearbeitet
   if (list.contains(document.activeElement) && document.activeElement.matches("input.t")) return;
   list.replaceChildren(...games.map(renderGame));
@@ -149,28 +169,28 @@ function renderGame(g) {
   const t = $(".t", el); t.value = g.title;
   t.addEventListener("change", () => api(`/api/games/${g.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: t.value }) }).catch(e => alert(e.message)));
   t.addEventListener("keydown", (e) => { if (e.key === "Enter") t.blur(); });
-  $(".open", el).href = g.url;
+  $(".open", el).href = g.url; $(".th", el).href = g.url; $(".th img", el).src = UI.thumb(g.id);
   $(".link", el).textContent = g.url;
   $(".copy", el).addEventListener("click", async (e) => {
     await navigator.clipboard.writeText(g.url).catch(() => {});
-    e.target.textContent = "Kopiert!"; setTimeout(() => { e.target.textContent = "Link kopieren"; }, 1500);
+    e.target.textContent = "Copied!"; setTimeout(() => { e.target.textContent = "Copy link"; }, 1500);
   });
   const vis = $(".vis", el); vis.value = g.visibility;
   vis.addEventListener("change", () => api(`/api/games/${g.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ visibility: vis.value }) }).catch(e => alert(e.message)));
-  $(".views", el).textContent = `${g.views} Aufrufe`;
-  const st = { review: "Wird geprüft, noch nicht öffentlich", blocked: "Gesperrt" }[g.status];
-  if (st) { const p = $(".status", el); p.textContent = st; p.hidden = false; p.style.color = "var(--danger)"; p.style.borderColor = "var(--danger)"; }
+  $(".views", el).textContent = UI.plural(g.views, "play", "plays");
+  const st = { review: ["In review, not public yet", "warn"], blocked: ["Blocked", "bad"] }[g.status];
+  if (st) { const p = $(".status", el); p.textContent = st[0]; p.classList.add(st[1]); p.hidden = false; }
   const live = $(".live", el);
-  live.textContent = g.live.players ? `● ${g.live.players} spielen gerade` : "niemand online";
+  live.textContent = g.live.players ? `${g.live.players} playing` : "nobody online";
   if (!g.live.players) live.classList.remove("live");
-  $(".when", el).textContent = "aktualisiert " + ago(g.updatedAt);
+  $(".when", el).textContent = "updated " + ago(g.updatedAt);
   $(".replace", el).addEventListener("change", async (e) => {
     const f = e.target.files[0]; if (!f) return;
-    try { await api(`/api/games/${g.id}`, { method: "PUT", headers: { "content-type": "text/html" }, body: f }); loadGames(); notice($("#upMsg"), `„${g.title}“ aktualisiert. Der Link bleibt gleich.`); }
+    try { await api(`/api/games/${g.id}`, { method: "PUT", headers: { "content-type": "text/html" }, body: f }); loadGames(); notice($("#upMsg"), `“${g.title}” updated. The link stays the same.`); }
     catch (err) { notice($("#upMsg"), err.message, true); }
   });
   $(".del", el).addEventListener("click", async () => {
-    if (!confirm(`„${g.title}“ wirklich löschen? Der Link funktioniert danach nicht mehr.`)) return;
+    if (!confirm(`Delete “${g.title}”? The link will stop working.`)) return;
     try { await api(`/api/games/${g.id}`, { method: "DELETE" }); loadGames(); } catch (err) { alert(err.message); }
   });
   return el;
@@ -179,13 +199,13 @@ function renderGame(g) {
 async function upload(file) {
   const msg = $("#upMsg");
   if (!file) return;
-  if (file.size > limits.maxBytes) return notice(msg, `Die Datei ist zu groß (höchstens ${Math.round(limits.maxBytes / 1048576)} MB).`, true);
-  notice(msg, `Lade „${file.name}“ hoch …`);
+  if (file.size > limits.maxBytes) return notice(msg, `That file is too big (max ${Math.round(limits.maxBytes / 1048576)} MB).`, true);
+  notice(msg, `Uploading “${file.name}” …`);
   try {
     const g = await api(`/api/games?visibility=${$("#vis").value}`, { method: "POST", headers: { "content-type": "text/html" }, body: file });
     msg.replaceChildren();
     const n = document.createElement("div"); n.className = "notice"; n.id = "uploaded";
-    n.append(g.status === "review" ? "Hochgeladen, aber die automatische Prüfung hat etwas gefunden. Das Spiel geht online, sobald es freigegeben ist: " : "Online! ");
+    n.append(g.status === "review" ? "Uploaded, but our automatic check flagged something. It goes live once a person has approved it: " : "It's online! ");
     const a = document.createElement("a"); a.href = g.url; a.target = "_blank"; a.textContent = g.url; n.append(a);
     msg.append(n);
     loadGames();
@@ -199,10 +219,10 @@ $("#file").addEventListener("change", (e) => { upload(e.target.files[0]); e.targ
 drop.addEventListener("drop", (e) => upload(e.dataTransfer.files[0]));
 
 $("#newKey").addEventListener("click", async () => {
-  if ($("#keyHint").textContent !== "keiner" && !confirm("Der alte Schlüssel funktioniert danach nicht mehr. Weiter?")) return;
+  if ($("#keyHint").textContent !== "none" && !confirm("Your old key will stop working. Continue?")) return;
   const { apiKey } = await api("/api/key", { method: "POST" });
   $("#keyHint").textContent = apiKey.slice(0, 7) + "…" + apiKey.slice(-4);
-  notice($("#keyOut"), `Dein neuer Schlüssel (wird nur jetzt angezeigt): ${apiKey}`);
+  notice($("#keyOut"), `Your new key (shown only once): ${apiKey}`);
   $("#keyOut").firstChild.classList.add("mono");
   renderCurl(apiKey);
 });

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Discover games – {{SITE_NAME}}</title>
+<link rel="icon" href="/img/mark.svg">
+<link rel="stylesheet" href="/style.css">
+<style>
+  .head { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin: 28px 0 28px; flex-wrap: wrap; }
+  .head h1 { margin: 8px 0 6px; }
+  .head p { margin: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="top">
+    <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
+    <span class="spacer"></span>
+    <a class="link on" href="/discover">Discover</a>
+    <a class="link" href="/login" data-auth-link>Sign in</a>
+    <a class="btn small primary" href="/dashboard">Get started</a>
+  </nav>
+  <div class="head">
+    <div>
+      <span class="eyebrow">Discover</span>
+      <h1>Games people made in chat</h1>
+      <p class="muted">Click one to play. Share the link and your friends join the same room.</p>
+    </div>
+  </div>
+  <div class="ggrid" id="grid"></div>
+  <footer class="site"><span>{{SITE_NAME}}</span><a href="/">How it works</a><a href="/guide.md">Guide for AIs</a></footer>
+</div>
+<script src="/ui.js"></script>
+<script>
+fetch("/api/discover").then((r) => r.json()).then(({ games }) => {
+  const grid = document.getElementById("grid");
+  if (!games.length) {
+    grid.replaceChildren(UI.el("div", { class: "card empty-state", style: "grid-column: 1 / -1" },
+      UI.el("img", { src: "/img/mascot.svg", alt: "" }), UI.el("h2", { textContent: "Nothing here yet" }),
+      UI.el("p", { textContent: "Be the first to put a game online." }), UI.el("a", { class: "btn primary", href: "/", textContent: "See how it works" })));
+    return;
+  }
+  grid.replaceChildren(...games.map((g) => {
+    const c = UI.gameCard(g);
+    c.classList.add("g");
+    c.querySelector("strong").outerHTML = "<h3></h3>";
+    const h = c.querySelector("h3"); h.textContent = g.title; h.style.margin = "0"; h.style.fontSize = "17px";
+    if (g.description) c.append(UI.el("p", { class: "muted small", style: "margin:4px 2px 0", textContent: g.description }));
+    return c;
+  }));
+});
+</script>
+</body>
+</html>

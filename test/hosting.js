@@ -28,7 +28,7 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
 (async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hosting-test-"));
   const srv = spawn(process.execPath, ["server.js"], { cwd: ROOT, env: { ...process.env, PORT, DATA_DIR: dataDir, QUIET: "1" }, stdio: ["ignore", "pipe", "inherit"] });
-  await new Promise((res) => srv.stdout.on("data", (d) => String(d).includes("läuft") && res()));
+  await new Promise((res) => srv.stdout.on("data", (d) => String(d).includes("running") && res()));
   const browser = await chromium.launch();
   const errors = [];
   try {
@@ -39,7 +39,7 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     // 1. Startseite und Anmeldung per Login-Link
     await page.goto(BASE + "/");
     await shot(page, "hosting-1-start.png");
-    await page.click("text=Spiel hochladen");
+    await page.click("[data-auth-link]");
     await page.waitForURL(/\/login/);
     await page.fill("#email", "jason@example.com");
     await page.click("#send");
@@ -73,7 +73,7 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     ok("Sandbox: Spiel sieht kein Login-Cookie");
 
     // Dashboard zeigt Live-Spieler
-    await page.waitForFunction(() => /2 spielen gerade/.test(document.querySelector(".game .live")?.textContent || ""), null, { timeout: 8000 });
+    await page.waitForFunction(() => /2 playing/.test(document.querySelector(".game .live")?.textContent || ""), null, { timeout: 8000 });
     ok("Dashboard zeigt 2 aktive Spieler");
     await shot(page, "hosting-2-dashboard.png");
 
@@ -89,7 +89,7 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     ok("Tab B sieht 10 Punkte von Tab A");
 
     // 5. Entdecken-Seite, dann auf „Nur mit Link“ stellen
-    await page.goto(BASE + "/entdecken");
+    await page.goto(BASE + "/discover");
     await page.waitForSelector(".g");
     assert.equal(await page.textContent(".g h3"), "Kreidejagd");
     await shot(page, "hosting-4-entdecken.png");
@@ -103,6 +103,7 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     ok("„Nur mit Link“ verschwindet von Entdecken");
 
     // 6. Upload per API-Schlüssel (so wird später der Connector hochladen)
+    await page.click("#connect summary");
     await page.click("#newKey");
     await page.waitForSelector("#keyOut .notice");
     const key = (await page.textContent("#keyOut")).match(/sk_[\w-]+/)[0];

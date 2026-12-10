@@ -1,38 +1,41 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Admin – {{SITE_NAME}}</title>
+<link rel="icon" href="/img/mark.svg">
 <link rel="stylesheet" href="/style.css">
 <style>
   .wrap { max-width: 1180px; }
   .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 18px; }
-  .tabs button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--muted); padding: 7px 14px; border-radius: 999px; cursor: pointer; }
-  .tabs button.on { color: var(--ink); border-color: var(--ink); font-weight: 600; }
+  .tabs { border-bottom: 1px solid var(--line); gap: 2px; }
+  .tabs button { font: 500 15px var(--font); border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); padding: 10px 14px; cursor: pointer; margin-bottom: -1px; }
+  .tabs button:hover { color: var(--ink); }
+  .tabs button.on { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
   .tabs .n { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 12px; text-align: center; }
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
-  .stat b { display: block; font-size: 28px; line-height: 1.1; }
+  .stat { padding: 16px 18px; }
+  .stat b { display: block; font: 700 30px/1.1 var(--display); }
   .stat span { color: var(--muted); font-size: 14px; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   @media (max-width: 860px) { .cols { grid-template-columns: 1fr; } }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--muted); font-weight: 600; font-size: 13px; }
+  .card:has(> table) { padding: 6px 8px; overflow-x: auto; }
+  tr:last-child td { border-bottom: 0; }
   td .btn { margin: 0 4px 4px 0; }
-  .st-active { color: var(--ok); border-color: var(--ok); }
-  .st-review { color: #a15c00; border-color: #a15c00; }
-  .st-blocked, .st-deleted { color: var(--danger); border-color: var(--danger); }
-  .kill { border: 2px solid var(--danger); }
-  .kill.on { background: color-mix(in srgb, var(--danger) 10%, var(--card)); }
+  .st-active, .st-resolved { background: var(--signal-soft); color: var(--signal-deep); }
+  .st-review, .st-open { background: var(--warn-soft); color: var(--warn); }
+  .st-blocked, .st-deleted { background: var(--danger-soft); color: var(--danger); }
+  .kill { border: 1.5px solid var(--danger); }
+  .kill.on { background: var(--danger-soft); }
   .kill h2 { color: var(--danger); }
   .notif { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
   .notif.unread { font-weight: 600; }
   .set { display: grid; grid-template-columns: 1fr 230px; gap: 10px 14px; align-items: center; }
-  .set input[type=number] { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; width: 100%; }
-  .set textarea, .kill textarea { grid-column: 1 / -1; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 60px; width: 100%; }
-  .small { font-size: 13px; }
+  .set input[type=number] { width: 100%; }
+  .set textarea, .kill textarea { grid-column: 1 / -1; min-height: 60px; }
+  .set label { font-size: 14.5px; }
   .filters { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
   [hidden] { display: none !important; }
   .find { font-size: 12px; color: var(--muted); }
@@ -42,23 +45,23 @@
 <body>
 <div class="wrap">
   <nav class="top">
-    <a class="logo" href="/">{{SITE_NAME}}<span>.</span></a>
-    <span class="pill">Admin</span>
+    <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
+    <span class="pill warn">Admin</span>
     <span class="spacer"></span>
-    <a class="link" href="/entdecken">Entdecken</a>
+    <a class="link" href="/discover">Discover</a>
     <a class="link" href="/dashboard">Dashboard</a>
-    <span class="muted" id="who"></span>
+    <span class="who" id="who"></span>
   </nav>
 
-  <div id="denied" class="card" hidden>Dieser Bereich ist nur für Admins.</div>
+  <div id="denied" class="card" hidden>This area is for admins only.</div>
 
   <div id="app" hidden>
     <div class="tabs" id="tabs">
-      <button data-tab="overview" class="on">Übersicht</button>
-      <button data-tab="reports">Meldungen <span class="n" id="nReports" hidden></span></button>
-      <button data-tab="games">Spiele <span class="n" id="nReview" hidden></span></button>
+      <button data-tab="overview" class="on">Overview</button>
+      <button data-tab="reports">Reports <span class="n" id="nReports" hidden></span></button>
+      <button data-tab="games">Games <span class="n" id="nReview" hidden></span></button>
       <button data-tab="users">Accounts</button>
-      <button data-tab="audit">Protokoll</button>
+      <button data-tab="audit">Audit log</button>
     </div>
 
     <section data-panel="overview">
@@ -66,32 +69,32 @@
       <div class="cols">
         <div style="display:grid;gap:16px;align-content:start">
           <div class="card kill" id="kill">
-            <h2>Notschalter</h2>
+            <h2>Kill switch</h2>
             <p class="muted small" id="killText" style="margin-top:0"></p>
-            <textarea id="killMsg" placeholder="Text für Besucher (optional), z. B. „Wir sind gleich wieder da.“"></textarea>
+            <textarea id="killMsg" placeholder="Message for visitors (optional), e.g. “We'll be right back.”"></textarea>
             <div style="margin-top:10px"><button class="btn danger" id="killBtn"></button></div>
           </div>
           <div class="card">
-            <h2>Regeln</h2>
+            <h2>Rules</h2>
             <div class="set">
-              <label for="notifyAt">Benachrichtigen ab … Meldungen<br><span class="muted small">0 = nie</span></label>
+              <label for="notifyAt">Notify me after … reports<br><span class="muted small">0 = never</span></label>
               <input type="number" id="notifyAt" min="0" max="1000">
-              <label for="autoHideAt">Automatisch offline ab … Meldungen<br><span class="muted small">0 = nie, nur Benachrichtigung</span></label>
+              <label for="autoHideAt">Take offline automatically after … reports<br><span class="muted small">0 = never, notify only</span></label>
               <input type="number" id="autoHideAt" min="0" max="1000">
-              <label for="scanMode">Automatische Prüfung beim Upload</label>
+              <label for="scanMode">Automatic check on upload</label>
               <select id="scanMode">
-                <option value="hold">Verdächtiges erst nach Freigabe</option>
-                <option value="flag">Nur markieren</option>
-                <option value="off">Aus</option>
+                <option value="hold">Hold suspicious uploads for review</option>
+                <option value="flag">Flag only</option>
+                <option value="off">Off</option>
               </select>
-              <label for="words" style="grid-column:1/-1">Eigene Begriffe, die beim Upload auffallen sollen <span class="muted small">(einer pro Zeile)</span></label>
+              <label for="words" style="grid-column:1/-1">Custom terms to flag on upload <span class="muted small">(one per line)</span></label>
               <textarea id="words"></textarea>
             </div>
-            <div style="margin-top:10px;display:flex;gap:10px;align-items:center"><button class="btn primary" id="saveSettings">Speichern</button><span class="muted small" id="saved"></span></div>
+            <div style="margin-top:10px;display:flex;gap:10px;align-items:center"><button class="btn primary" id="saveSettings">Save</button><span class="muted small" id="saved"></span></div>
           </div>
         </div>
         <div class="card">
-          <div style="display:flex;align-items:baseline;gap:10px"><h2 style="margin:0">Benachrichtigungen</h2><span class="spacer" style="flex:1"></span><button class="btn small" id="markRead">Alle gelesen</button></div>
+          <div style="display:flex;align-items:baseline;gap:10px"><h2 style="margin:0">Notifications</h2><span class="spacer" style="flex:1"></span><button class="btn small" id="markRead">Mark all read</button></div>
           <div id="notifs" style="margin-top:8px"></div>
           <p class="muted small" id="origins"></p>
         </div>
@@ -99,25 +102,25 @@
     </section>
 
     <section data-panel="reports" hidden>
-      <div class="filters"><select id="repFilter"><option value="open">Offen</option><option value="all">Alle</option></select></div>
-      <div class="card"><table><thead><tr><th>Wann</th><th>Spiel</th><th>Grund</th><th>Details</th><th>Status</th><th></th></tr></thead><tbody id="reports"></tbody></table></div>
+      <div class="filters"><select id="repFilter"><option value="open">Open</option><option value="all">All</option></select></div>
+      <div class="card"><table><thead><tr><th>When</th><th>Game</th><th>Reason</th><th>Details</th><th>Status</th><th></th></tr></thead><tbody id="reports"></tbody></table></div>
     </section>
 
     <section data-panel="games" hidden>
       <div class="filters">
-        <select id="gameFilter"><option value="all">Alle Spiele</option><option value="attention">Braucht Aufmerksamkeit</option><option value="review">In Prüfung</option><option value="blocked">Gesperrt</option></select>
-        <input type="text" id="gameSearch" placeholder="Titel, ID oder E-Mail">
+        <select id="gameFilter"><option value="all">All games</option><option value="attention">Needs attention</option><option value="review">In review</option><option value="blocked">Blocked</option></select>
+        <input type="text" id="gameSearch" placeholder="Title, ID or email">
       </div>
-      <div class="card"><table><thead><tr><th>Spiel</th><th>Besitzer</th><th>Status</th><th>Prüfung</th><th>Meldungen</th><th>Aufrufe</th><th></th></tr></thead><tbody id="games"></tbody></table></div>
+      <div class="card"><table><thead><tr><th>Game</th><th>Owner</th><th>Status</th><th>Check</th><th>Reports</th><th>Plays</th><th></th></tr></thead><tbody id="games"></tbody></table></div>
     </section>
 
     <section data-panel="users" hidden>
-      <div class="filters"><input type="text" id="userSearch" placeholder="E-Mail"></div>
-      <div class="card"><table><thead><tr><th>E-Mail</th><th>Rolle</th><th>Seit</th><th>Spiele</th><th>Meldungen</th><th>Status</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
+      <div class="filters"><input type="text" id="userSearch" placeholder="Email"></div>
+      <div class="card"><table><thead><tr><th>Email</th><th>Role</th><th>Since</th><th>Games</th><th>Reports</th><th>Status</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
     </section>
 
     <section data-panel="audit" hidden>
-      <div class="card"><table><thead><tr><th>Wann</th><th>Wer</th><th>Aktion</th><th>Ziel</th><th>Details</th></tr></thead><tbody id="audit"></tbody></table></div>
+      <div class="card"><table><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Details</th></tr></thead><tbody id="audit"></tbody></table></div>
     </section>
   </div>
 </div>
@@ -125,12 +128,12 @@
 <script>
 const H = { "x-requested-with": "spielhafen" };
 const $ = (s, el = document) => el.querySelector(s);
-const STATUS = { active: "Online", review: "In Prüfung", blocked: "Gesperrt", deleted: "Gelöscht", open: "Offen", dismissed: "Abgewiesen", resolved: "Erledigt" };
-const BY = { scan: "automatische Prüfung", reports: "Meldungen" };
-const ACTIONS = { report: "Meldung", "auto-hide": "Automatisch offline", "scan-hold": "Prüfung hält zurück", "scan-flag": "Prüfung markiert",
-  "game-block": "Spiel gesperrt", "game-approve": "Spiel freigegeben", "game-delete": "Spiel gelöscht", "user-block": "Account gesperrt",
-  "user-unblock": "Account entsperrt", "report-dismissed": "Meldung abgewiesen", "report-resolved": "Meldung erledigt", "report-open": "Meldung wieder offen",
-  settings: "Regeln geändert", "kill-on": "Notschalter AN", "kill-off": "Notschalter AUS" };
+const STATUS = { active: "Online", review: "In review", blocked: "Blocked", deleted: "Deleted", open: "Open", dismissed: "Dismissed", resolved: "Resolved" };
+const BY = { scan: "automatic check", reports: "reports" };
+const ACTIONS = { report: "Report", "auto-hide": "Taken offline automatically", "scan-hold": "Held by check", "scan-flag": "Flagged by check",
+  "game-block": "Game blocked", "game-approve": "Game approved", "game-delete": "Game deleted", "user-block": "Account blocked",
+  "user-unblock": "Account unblocked", "report-dismissed": "Report dismissed", "report-resolved": "Report resolved", "report-open": "Report reopened",
+  settings: "Rules changed", "kill-on": "Kill switch ON", "kill-off": "Kill switch OFF" };
 let reasons = {}, overview = null, tab = "overview";
 
 // Kleiner DOM-Helfer: Texte immer per textContent, damit Titel/Meldungen keinen Code einschleusen
@@ -143,14 +146,14 @@ function h(tag, attrs = {}, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
   return el;
 }
-const when = (t) => t ? new Date(t).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "–";
+const when = (t) => t ? new Date(t).toLocaleString("en-US", { dateStyle: "short", timeStyle: "short" }) : "–";
 const pill = (status, text) => h("span", { class: "pill st-" + status }, text || STATUS[status] || status);
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { ...H, ...(opts.body ? { "content-type": "application/json" } : {}), ...(opts.headers || {}) } });
-  if (r.status === 401) { location.href = "/login"; throw new Error("nicht angemeldet"); }
+  if (r.status === 401) { location.href = "/login"; throw new Error("not signed in"); }
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || "Das hat nicht geklappt.");
+  if (!r.ok) throw new Error(d.error || "That didn't work.");
   return d;
 }
 const post = (path, body, method = "POST") => api(path, { method, body: JSON.stringify(body) });
@@ -162,8 +165,8 @@ async function loadOverview() {
   reasons = overview.reasons;
   const c = overview.counts, s = overview.settings;
   $("#stats").replaceChildren(...[
-    [c.openReports, "offene Meldungen"], [c.review, "Spiele in Prüfung"], [c.games, "Spiele"], [c.blocked, "gesperrte Spiele"],
-    [c.users, "Accounts"], [c.blockedUsers, "gesperrte Accounts"], [c.players, "spielen gerade"],
+    [c.openReports, "open reports"], [c.review, "games in review"], [c.games, "games"], [c.blocked, "blocked games"],
+    [c.users, "accounts"], [c.blockedUsers, "blocked accounts"], [c.players, "playing now"],
   ].map(([n, l]) => h("div", { class: "card stat" }, h("b", {}, n), h("span", {}, l))));
   const badge = (el, n) => { el.textContent = n; el.hidden = !n; };
   badge($("#nReports"), c.openReports); badge($("#nReview"), c.review);
@@ -171,9 +174,9 @@ async function loadOverview() {
   const kill = $("#kill");
   kill.classList.toggle("on", s.killSwitch);
   $("#killText").textContent = s.killSwitch
-    ? (overview.killSwitchForced ? "AN (per KILL_SWITCH=1 beim Start gesetzt). Alle Spiele sind offline, Uploads pausiert." : "AN: Alle Spiele sind offline, Uploads pausiert. Login, Dashboard und Admin laufen weiter.")
-    : "Nimmt sofort alle gehosteten Spiele offline und trennt alle Spieler, bis du ihn wieder ausschaltest. Login, Dashboard und Admin laufen weiter.";
-  $("#killBtn").textContent = s.killSwitch ? "Spiele wieder online nehmen" : "Alle Spiele offline nehmen";
+    ? (overview.killSwitchForced ? "ON (set with KILL_SWITCH=1 at startup). All games are offline, uploads paused." : "ON: all games are offline, uploads paused. Sign-in, dashboard and admin keep working.")
+    : "Takes every hosted game offline immediately and disconnects all players until you switch it off. Sign-in, dashboard and admin keep working.";
+  $("#killBtn").textContent = s.killSwitch ? "Bring games back online" : "Take all games offline";
   $("#killBtn").disabled = s.killSwitch && overview.killSwitchForced;
   $("#killMsg").hidden = s.killSwitch;
 
@@ -182,21 +185,21 @@ async function loadOverview() {
     $("#words").value = (s.blockedWords || []).join("\n");
   }
   $("#origins").textContent = overview.origins.separate
-    ? `App: ${overview.origins.app} · Spiele: ${overview.origins.games}`
-    : `Lokal laufen App und Spiele auf demselben Host (${overview.origins.app}). Online: APP_ORIGIN und GAMES_ORIGIN setzen.`;
+    ? `App: ${overview.origins.app} · Games: ${overview.origins.games}`
+    : `Locally, app and games share one host (${overview.origins.app}). In production set APP_ORIGIN and GAMES_ORIGIN.`;
 
   const { notifications } = await api("/api/admin/notifications");
   $("#notifs").replaceChildren(...(notifications.length ? notifications.slice(0, 30).map(n =>
-    h("div", { class: "notif" + (n.read ? "" : " unread") }, h("span", { class: "muted small" }, when(n.at) + " · "), n.text)) : [h("p", { class: "muted" }, "Noch nichts.")]));
+    h("div", { class: "notif" + (n.read ? "" : " unread") }, h("span", { class: "muted small" }, when(n.at) + " · "), n.text)) : [h("p", { class: "muted" }, "Nothing yet.")]));
 }
 $("#killBtn").addEventListener("click", () => {
   const on = !overview.settings.killSwitch;
-  if (on && !confirm("Wirklich ALLE Spiele sofort offline nehmen?")) return;
+  if (on && !confirm("Really take ALL games offline right now?")) return;
   act(() => post("/api/admin/killswitch", { on, message: $("#killMsg").value }));
 });
 $("#saveSettings").addEventListener("click", () => act(async () => {
   await post("/api/admin/settings", { notifyAt: $("#notifyAt").value, autoHideAt: $("#autoHideAt").value, scanMode: $("#scanMode").value, blockedWords: $("#words").value }, "PUT");
-  $("#saved").textContent = "Gespeichert."; setTimeout(() => { $("#saved").textContent = ""; }, 2000);
+  $("#saved").textContent = "Saved."; setTimeout(() => { $("#saved").textContent = ""; }, 2000);
 }));
 $("#markRead").addEventListener("click", () => act(() => post("/api/admin/notifications/read", {})));
 
@@ -208,24 +211,24 @@ async function loadReports() {
     h("td", {}, when(r.createdAt)),
     h("td", {}, h("strong", {}, r.gameTitle), h("div", { class: "muted small mono" }, r.gameId), h("div", { class: "small" }, pill(r.gameStatus)), h("div", { class: "muted small" }, r.ownerEmail)),
     h("td", {}, reasons[r.reason] || r.reason),
-    h("td", { class: "small" }, r.text || h("span", { class: "muted" }, "–"), r.email ? h("div", { class: "muted" }, "Kontakt: " + r.email) : null),
+    h("td", { class: "small" }, r.text || h("span", { class: "muted" }, "–"), r.email ? h("div", { class: "muted" }, "Contact: " + r.email) : null),
     h("td", {}, pill(r.status)),
     h("td", {}, gameButtons({ id: r.gameId, title: r.gameTitle, status: r.gameStatus }),
-      r.status === "open" ? h("button", { class: "btn small", onclick: () => act(() => post(`/api/admin/reports/${r.id}`, { status: "dismissed" })) }, "Abweisen") : null),
-  )) : [h("tr", {}, h("td", { colspan: 6, class: "muted" }, "Keine Meldungen."))]));
+      r.status === "open" ? h("button", { class: "btn small", onclick: () => act(() => post(`/api/admin/reports/${r.id}`, { status: "dismissed" })) }, "Dismiss") : null),
+  )) : [h("tr", {}, h("td", { colspan: 6, class: "muted" }, "No reports."))]));
 }
 $("#repFilter").addEventListener("change", loadReports);
 
 function gameButtons(g) {
   if (g.status === "deleted") return [];
   const out = [];
-  if (g.url) out.push(h("a", { class: "btn small", href: g.url, target: "_blank", rel: "noopener" }, "Öffnen"));
-  out.push(h("a", { class: "btn small", href: `/api/admin/games/${g.id}/source`, target: "_blank", rel: "noopener" }, "Quelltext"));
+  if (g.url) out.push(h("a", { class: "btn small", href: g.url, target: "_blank", rel: "noopener" }, "Open"));
+  out.push(h("a", { class: "btn small", href: `/api/admin/games/${g.id}/source`, target: "_blank", rel: "noopener" }, "Source"));
   if (g.status !== "blocked") out.push(h("button", { class: "btn small danger act-block", onclick: () => {
-    const note = prompt(`„${g.title}“ sperren. Grund (für das Protokoll):`); if (note === null) return;
+    const note = prompt(`Block “${g.title}”. Reason (for the audit log):`); if (note === null) return;
     act(() => post(`/api/admin/games/${g.id}`, { action: "block", note }));
-  } }, "Sperren"));
-  if (g.status !== "active") out.push(h("button", { class: "btn small act-approve", onclick: () => act(() => post(`/api/admin/games/${g.id}`, { action: "approve" })) }, "Freigeben"));
+  } }, "Block"));
+  if (g.status !== "active") out.push(h("button", { class: "btn small act-approve", onclick: () => act(() => post(`/api/admin/games/${g.id}`, { action: "approve" })) }, "Approve"));
   return out;
 }
 
@@ -236,17 +239,17 @@ async function loadGames() {
   const list = games.filter(g => (f === "all" || (f === "attention" ? (g.status !== "active" || g.reportsOpen || (g.scan && g.scan.level !== "none" && g.scan.level !== "low")) : g.status === f))
     && (!q || [g.title, g.id, g.ownerEmail].some(x => x.toLowerCase().includes(q))));
   $("#games").replaceChildren(...(list.length ? list.map(g => h("tr", { "data-game": g.id },
-    h("td", {}, h("strong", {}, g.title), h("div", { class: "muted small mono" }, g.id), g.visibility === "unlisted" ? h("div", { class: "muted small" }, "nur mit Link") : null),
-    h("td", { class: "small" }, g.ownerEmail, g.ownerBlocked ? h("div", {}, pill("blocked", "Account gesperrt")) : null),
-    h("td", {}, pill(g.status), g.statusBy ? h("div", { class: "muted small" }, "durch " + (BY[g.statusBy] || g.statusBy)) : null, g.statusNote ? h("div", { class: "small" }, g.statusNote) : null),
-    h("td", {}, g.scan && g.scan.findings.length ? g.scan.findings.map(x => h("div", { class: "find " + x.level }, x.label)) : h("span", { class: "muted small" }, g.scan ? "unauffällig" : "–")),
-    h("td", {}, g.reportsOpen ? h("strong", {}, `${g.reportsOpen} offen`) : h("span", { class: "muted" }, "0"), g.reportsTotal > g.reportsOpen ? h("div", { class: "muted small" }, `${g.reportsTotal} gesamt`) : null),
-    h("td", {}, g.views, g.live.players ? h("div", { class: "small", style: "color:var(--ok)" }, `● ${g.live.players} live`) : null),
+    h("td", {}, h("strong", {}, g.title), h("div", { class: "muted small mono" }, g.id), g.visibility === "unlisted" ? h("div", { class: "muted small" }, "link only") : null),
+    h("td", { class: "small" }, g.ownerEmail, g.ownerBlocked ? h("div", {}, pill("blocked", "Account blocked")) : null),
+    h("td", {}, pill(g.status), g.statusBy ? h("div", { class: "muted small" }, "by " + (BY[g.statusBy] || g.statusBy)) : null, g.statusNote ? h("div", { class: "small" }, g.statusNote) : null),
+    h("td", {}, g.scan && g.scan.findings.length ? g.scan.findings.map(x => h("div", { class: "find " + x.level }, x.label)) : h("span", { class: "muted small" }, g.scan ? "clean" : "–")),
+    h("td", {}, g.reportsOpen ? h("strong", {}, `${g.reportsOpen} open`) : h("span", { class: "muted" }, "0"), g.reportsTotal > g.reportsOpen ? h("div", { class: "muted small" }, `${g.reportsTotal} total`) : null),
+    h("td", {}, g.views, g.live.players ? h("div", { class: "small", style: "color:var(--ok)" }, `${g.live.players} live`) : null),
     h("td", {}, gameButtons(g), h("button", { class: "btn small danger", onclick: () => {
-      if (!confirm(`„${g.title}“ endgültig löschen?`)) return;
+      if (!confirm(`Delete “${g.title}” for good?`)) return;
       act(() => post(`/api/admin/games/${g.id}`, { action: "delete" }));
-    } }, "Löschen")),
-  )) : [h("tr", {}, h("td", { colspan: 7, class: "muted" }, "Keine Spiele."))]));
+    } }, "Delete")),
+  )) : [h("tr", {}, h("td", { colspan: 7, class: "muted" }, "No games."))]));
 }
 $("#gameFilter").addEventListener("change", loadGames);
 $("#gameSearch").addEventListener("input", loadGames);
@@ -257,15 +260,15 @@ async function loadUsers() {
   const q = $("#userSearch").value.trim().toLowerCase();
   const list = users.filter(u => !q || u.email.includes(q));
   $("#users").replaceChildren(...list.map(u => h("tr", { "data-user": u.email },
-    h("td", {}, u.email), h("td", {}, u.role === "admin" ? "Admin" : "Nutzer"), h("td", {}, when(u.createdAt)),
+    h("td", {}, u.email), h("td", {}, u.role === "admin" ? "Admin" : "User"), h("td", {}, when(u.createdAt)),
     h("td", {}, u.games), h("td", {}, u.reports || h("span", { class: "muted" }, "0")),
-    h("td", {}, u.blocked ? pill("blocked") : pill("active", "Aktiv"), u.blockedNote ? h("div", { class: "small" }, u.blockedNote) : null),
+    h("td", {}, u.blocked ? pill("blocked") : pill("active", "Active"), u.blockedNote ? h("div", { class: "small" }, u.blockedNote) : null),
     h("td", {}, u.blocked
-      ? h("button", { class: "btn small", onclick: () => act(() => post(`/api/admin/users/${u.id}`, { action: "unblock" })) }, "Entsperren")
+      ? h("button", { class: "btn small", onclick: () => act(() => post(`/api/admin/users/${u.id}`, { action: "unblock" })) }, "Unblock")
       : u.role === "admin" ? null : h("button", { class: "btn small danger act-block-user", onclick: () => {
-        const note = prompt(`${u.email} sperren? Alle Spiele des Accounts gehen offline. Grund:`); if (note === null) return;
+        const note = prompt(`Block ${u.email}? All their games go offline. Reason:`); if (note === null) return;
         act(() => post(`/api/admin/users/${u.id}`, { action: "block", note }));
-      } }, "Sperren")),
+      } }, "Block")),
   )));
 }
 $("#userSearch").addEventListener("input", loadUsers);
@@ -275,7 +278,7 @@ async function loadAudit() {
   const { audit } = await api("/api/admin/audit");
   $("#audit").replaceChildren(...(audit.length ? audit.map(a => h("tr", {},
     h("td", {}, when(a.at)), h("td", { class: "small" }, a.actor), h("td", {}, ACTIONS[a.action] || a.action), h("td", { class: "small mono" }, a.target), h("td", { class: "small" }, a.detail),
-  )) : [h("tr", {}, h("td", { colspan: 5, class: "muted" }, "Noch keine Einträge."))]));
+  )) : [h("tr", {}, h("td", { colspan: 5, class: "muted" }, "No entries yet."))]));
 }
 
 // ---------- Tabs ----------

@@ -41,7 +41,7 @@ const mod = createModeration({ store, log, killSwitchEnv: CONFIG.killSwitch });
 setInterval(() => store.sweep(), 10 * 60 * 1000).unref();
 
 // ---------- kleine Helfer ----------
-const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon" };
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8" };
 
 function json(res, status, obj, headers = {}) {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers });
@@ -54,7 +54,7 @@ function readBody(req, limit) {
     const chunks = []; let size = 0;
     req.on("data", (c) => {
       size += c.length;
-      if (size > limit) { reject(Object.assign(new Error("zu groß"), { status: 413 })); req.destroy(); return; }
+      if (size > limit) { reject(Object.assign(new Error("too large"), { status: 413 })); req.destroy(); return; }
       chunks.push(c);
     });
     req.on("end", () => resolve(Buffer.concat(chunks)));
@@ -109,7 +109,7 @@ function gameView(g, req) {
 
 // SDK und Artifact-Adapter in jedes hochgeladene Spiel einsetzen
 function injectRuntime(html, gameId, req) {
-  const site = { name: CONFIG.siteName, app: appUrl(req), report: `${appUrl(req)}/melden?spiel=${gameId}` };
+  const site = { name: CONFIG.siteName, app: appUrl(req), report: `${appUrl(req)}/report?game=${gameId}` };
   const tags = `<script>window.MULTIPLAYER_GAME=${JSON.stringify(gameId)};window.SPIELHAFEN=${JSON.stringify(site).replace(/</g, "\\u003c")};</script>` +
     `<script src="/multiplayer.js"></script><script src="/host.js"></script>`;
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + tags);
@@ -122,19 +122,23 @@ const GAME_CSP = "sandbox allow-scripts allow-forms allow-modals allow-popups al
 
 // Seite, die statt eines Spiels erscheint (gesperrt, in Prüfung, Notschalter)
 const OFFLINE_TEXT = {
-  kill: [503, "Kurz offline", "Die Spiele sind gerade wegen Wartung nicht erreichbar. Bitte versuch es später noch einmal."],
-  review: [503, "Wird geprüft", "Dieses Spiel ist vorübergehend offline, während wir es prüfen."],
-  blocked: [410, "Nicht verfügbar", "Dieses Spiel wurde entfernt, weil es gegen unsere Regeln verstößt."],
-  "owner-blocked": [410, "Nicht verfügbar", "Dieses Spiel ist nicht mehr verfügbar."],
+  kill: [503, "Back in a moment", "Games are offline for maintenance right now. Please try again in a little while."],
+  review: [503, "Being reviewed", "This game is offline for now while we take a look at it."],
+  blocked: [410, "Not available", "This game was removed because it broke our rules."],
+  "owner-blocked": [410, "Not available", "This game is no longer available."],
+  missing: [404, "Game not found", "This game doesn't exist (anymore). Maybe the link has a typo?"],
 };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const SAD_MASCOT = fs.readFileSync(path.join(PUBLIC_DIR, "img", "mascot-sad.svg"), "utf8").replace("<svg ", '<svg width="96" height="96" ');
 function sendOffline(req, res, reason) {
   let [status, title, text] = OFFLINE_TEXT[reason] || OFFLINE_TEXT.blocked;
   if (reason === "kill" && mod.settings().killMessage) text = mod.settings().killMessage;
   res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'", ...(status === 503 ? { "retry-after": "600" } : {}) });
-  res.end(`<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} – ${esc(CONFIG.siteName)}</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f6f5f1;color:#16181d;font:16px/1.5 system-ui,sans-serif;text-align:center;padding:20px}h1{font-size:28px;margin:0 0 8px}p{color:#646a75;max-width:420px}a{color:inherit}</style></head>
-<body><main><h1>${esc(title)}</h1><p>${esc(text)}</p><p><a href="${esc(appUrl(req))}/">${esc(CONFIG.siteName)}</a></p></main></body></html>`);
+  res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} – ${esc(CONFIG.siteName)}</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f6f5f0;color:#1c2420;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center;padding:24px}
+h1{font-size:30px;letter-spacing:-.02em;margin:18px 0 8px}p{color:#5f6a63;max-width:420px;margin:0 auto 18px}
+a{display:inline-block;color:#1c2420;font-weight:600;text-decoration:none;border:1.5px solid #cfcdc2;border-radius:10px;padding:9px 16px;background:#fff}a:hover{border-color:#1c2420}</style></head>
+<body><main>${SAD_MASCOT}<h1>${esc(title)}</h1><p>${esc(text)}</p><a href="${esc(appUrl(req))}/">Go to ${esc(CONFIG.siteName)}</a></main></body></html>`);
 }
 
 function serveStatic(req, res, rel) {
@@ -182,7 +186,7 @@ async function handleAdmin(req, res, p, admin) {
   if (p === "/api/admin/reports" && req.method === "GET") {
     return json(res, 200, { reports: store.allReports().slice(0, 500).map(r => {
       const g = store.gameById(r.gameId);
-      return { ...r, gameTitle: g ? g.title : "(gelöscht)", gameStatus: g ? (g.status || "active") : "deleted", ownerEmail: (store.userById(r.ownerId) || {}).email || "?" };
+      return { ...r, gameTitle: g ? g.title : "(deleted)", gameStatus: g ? (g.status || "active") : "deleted", ownerEmail: (store.userById(r.ownerId) || {}).email || "?" };
     }) });
   }
   if (p === "/api/admin/games" && req.method === "GET") return json(res, 200, { games: store.allGames().map(g => adminGame(g, req)) });
@@ -201,9 +205,9 @@ async function handleAdmin(req, res, p, admin) {
     const b = await readJson(req);
     const patch = {};
     const int = (v) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n >= 0 && n <= 1000 ? n : null; };
-    if (b.notifyAt !== undefined) { if (int(b.notifyAt) === null) return fail(res, 400, "Benachrichtigen-Grenze ungültig."); patch.notifyAt = int(b.notifyAt); }
-    if (b.autoHideAt !== undefined) { if (int(b.autoHideAt) === null) return fail(res, 400, "Offline-Grenze ungültig."); patch.autoHideAt = int(b.autoHideAt); }
-    if (b.scanMode !== undefined) { if (!["hold", "flag", "off"].includes(b.scanMode)) return fail(res, 400, "Prüfmodus ungültig."); patch.scanMode = b.scanMode; }
+    if (b.notifyAt !== undefined) { if (int(b.notifyAt) === null) return fail(res, 400, "Invalid notify threshold."); patch.notifyAt = int(b.notifyAt); }
+    if (b.autoHideAt !== undefined) { if (int(b.autoHideAt) === null) return fail(res, 400, "Invalid offline threshold."); patch.autoHideAt = int(b.autoHideAt); }
+    if (b.scanMode !== undefined) { if (!["hold", "flag", "off"].includes(b.scanMode)) return fail(res, 400, "Invalid check mode."); patch.scanMode = b.scanMode; }
     if (b.blockedWords !== undefined) patch.blockedWords = (Array.isArray(b.blockedWords) ? b.blockedWords : String(b.blockedWords).split(/[\n,]/))
       .map(w => String(w).trim()).filter(Boolean).slice(0, 200);
     store.updateSettings(patch);
@@ -213,18 +217,18 @@ async function handleAdmin(req, res, p, admin) {
   if (p === "/api/admin/killswitch" && req.method === "POST") {
     const b = await readJson(req);
     const on = !!b.on;
-    if (!on && CONFIG.killSwitch) return fail(res, 409, "Der Notschalter ist per KILL_SWITCH=1 gesetzt. Server ohne diese Variable neu starten.");
+    if (!on && CONFIG.killSwitch) return fail(res, 409, "The kill switch is set with KILL_SWITCH=1. Restart the server without it.");
     store.updateSettings({ killSwitch: on, killMessage: on ? String(b.message || "").trim().slice(0, 300) : "" });
-    if (on) relay.closeAll("Wartung");
-    mod.audit(actor, on ? "kill-on" : "kill-off", "alle Spiele", on ? String(b.message || "") : "");
-    if (on) mod.notify("kill", `Notschalter von ${actor} eingeschaltet: alle Spiele offline.`);
+    if (on) relay.closeAll("maintenance");
+    mod.audit(actor, on ? "kill-on" : "kill-off", "all games", on ? String(b.message || "") : "");
+    if (on) mod.notify("kill", `Kill switch turned on by ${actor}: all games offline.`);
     return json(res, 200, { settings: mod.settings() });
   }
 
   const gm = p.match(/^\/api\/admin\/games\/([a-z0-9]+)(\/source)?$/);
   if (gm) {
     const game = store.gameById(gm[1]);
-    if (!game) return fail(res, 404, "Spiel nicht gefunden.");
+    if (!game) return fail(res, 404, "Game not found.");
     if (gm[2] && req.method === "GET") { // Quelltext ansehen, ohne ihn auszuführen
       res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "content-security-policy": "sandbox", "x-content-type-options": "nosniff", "cache-control": "no-store" });
       return res.end(store.readGameHtml(game.id) || "");
@@ -246,7 +250,7 @@ async function handleAdmin(req, res, p, admin) {
         store.deleteGame(game.id);
         mod.audit(actor, "game-delete", game.id, `${game.title} · ${note}`);
         return json(res, 200, { ok: true });
-      } else return fail(res, 400, "Unbekannte Aktion.");
+      } else return fail(res, 400, "Unknown action.");
       mod.audit(actor, "game-" + b.action, game.id, `${game.title}${note ? " · " + note : ""}`);
       return json(res, 200, adminGame(store.gameById(game.id), req));
     }
@@ -255,16 +259,16 @@ async function handleAdmin(req, res, p, admin) {
   const um = p.match(/^\/api\/admin\/users\/([\w-]+)$/);
   if (um && req.method === "POST") {
     const u = store.userById(um[1]);
-    if (!u) return fail(res, 404, "Account nicht gefunden.");
+    if (!u) return fail(res, 404, "Account not found.");
     const b = await readJson(req);
     const note = String(b.note || "").trim().slice(0, 500);
     if (b.action === "block") {
-      if (u.id === admin.id) return fail(res, 400, "Du kannst dich nicht selbst sperren.");
+      if (u.id === admin.id) return fail(res, 400, "You can't block yourself.");
       store.updateUser(u.id, { blocked: true, blockedAt: Date.now(), blockedNote: note });
       for (const g of store.gamesByOwner(u.id)) relay.closeGame(g.id);
     } else if (b.action === "unblock") {
       store.updateUser(u.id, { blocked: false, blockedNote: note });
-    } else return fail(res, 400, "Unbekannte Aktion.");
+    } else return fail(res, 400, "Unknown action.");
     mod.audit(actor, "user-" + b.action, u.email, note);
     return json(res, 200, { ok: true });
   }
@@ -272,14 +276,14 @@ async function handleAdmin(req, res, p, admin) {
   const rpm = p.match(/^\/api\/admin\/reports\/(r_[a-f0-9]+)$/);
   if (rpm && req.method === "POST") {
     const r = store.reportById(rpm[1]);
-    if (!r) return fail(res, 404, "Meldung nicht gefunden.");
+    if (!r) return fail(res, 404, "Report not found.");
     const b = await readJson(req);
-    if (!["dismissed", "resolved", "open"].includes(b.status)) return fail(res, 400, "Unbekannter Status.");
+    if (!["dismissed", "resolved", "open"].includes(b.status)) return fail(res, 400, "Unknown status.");
     store.updateReport(r.id, { status: b.status, closedAt: Date.now(), closedBy: actor });
     mod.audit(actor, "report-" + b.status, r.gameId, r.id);
     return json(res, 200, { ok: true });
   }
-  return fail(res, 404, "Unbekannter Admin-Pfad.");
+  return fail(res, 404, "Unknown admin path.");
 }
 
 // ---------- Routen ----------
@@ -299,22 +303,30 @@ async function handle(req, res) {
   }
 
   // Hübsche Pfade für die Plattform-Seiten
-  const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/entdecken": "/entdecken.html", "/admin": "/admin.html", "/melden": "/melden.html", "/neu": "/neu.html" };
+  const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html" };
   if (req.method === "GET" && pages[p]) return serveStatic(req, res, pages[p]);
+  // Alte deutsche Pfade (frühere Links, Tests, Anleitung) leiten auf die englischen um
+  const OLD = { "/entdecken": "/discover", "/melden": "/report", "/neu": "/new", "/anleitung.md": "/guide.md" };
+  if (req.method === "GET" && OLD[p]) {
+    const q = new URLSearchParams(url.search);
+    if (q.has("spiel")) { q.set("game", q.get("spiel")); q.delete("spiel"); }
+    const qs = q.toString();
+    res.writeHead(301, { location: OLD[p] + (qs ? "?" + qs : "") }); return res.end();
+  }
 
   // ----- Anmeldung -----
   if (p === "/auth/login" && req.method === "POST") {
-    if (!allow("login:" + ip, CONFIG.loginsPer10Min, 10 * 60 * 1000)) return fail(res, 429, "Zu viele Versuche. Bitte in ein paar Minuten noch einmal.");
+    if (!allow("login:" + ip, CONFIG.loginsPer10Min, 10 * 60 * 1000)) return fail(res, 429, "Too many attempts. Please try again in a few minutes.");
     const { email, next } = await readJson(req);
     const e = auth.normalizeEmail(email);
-    if (!e) return fail(res, 400, "Bitte eine gültige E-Mail-Adresse eingeben.");
+    if (!e) return fail(res, 400, "Please enter a valid email address.");
     const link = await auth.requestLogin(e, baseUrl(req), safeNext(next));
     return json(res, 200, { ok: true, ...(CONFIG.devMode ? { devLink: link } : {}) });
   }
   if (p === "/auth/verify" && req.method === "GET") {
     const r = auth.verifyLogin(url.searchParams.get("token"));
-    if (!r) { res.writeHead(302, { location: "/login?abgelaufen=1" }); return res.end(); }
-    if (r.blocked) { res.writeHead(302, { location: "/login?gesperrt=1" }); return res.end(); }
+    if (!r) { res.writeHead(302, { location: "/login?expired=1" }); return res.end(); }
+    if (r.blocked) { res.writeHead(302, { location: "/login?blocked=1" }); return res.end(); }
     res.writeHead(302, { location: safeNext(url.searchParams.get("next")) || "/dashboard", "set-cookie": auth.sessionCookie(r.sid) });
     return res.end();
   }
@@ -332,7 +344,14 @@ async function handle(req, res) {
 
   // ----- Upload aus dem Chat: MCP-Connector (Streamable HTTP) und Bauanleitung für die KI -----
   if (p === "/mcp") return mcp(req, res);
-  if (p === "/anleitung.md" && req.method === "GET") {
+  // Skill zum Herunterladen: dieselbe Anleitung mit Skill-Kopf, zum Einfügen in ein KI-Projekt (Claude, ChatGPT, Gemini)
+  if ((p === "/SKILL.md" || p === "/skill.md") && req.method === "GET") {
+    const head = `---\nname: ${CONFIG.siteName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-multiplayer-games\n` +
+      `description: Build multiplayer browser games that friends can play together via one link, and put them online with ${CONFIG.siteName}. Use when the user wants to make a game to play with others or asks to put a game online.\n---\n\n`;
+    res.writeHead(200, { "content-type": "text/markdown; charset=utf-8", "content-disposition": 'attachment; filename="SKILL.md"', "cache-control": "no-cache" });
+    return res.end(head + guideText(appUrl(req)));
+  }
+  if (p === "/guide.md" && req.method === "GET") {
     res.writeHead(200, { "content-type": "text/markdown; charset=utf-8", "cache-control": "no-cache" });
     return res.end(guideText(appUrl(req)));
   }
@@ -341,16 +360,16 @@ async function handle(req, res) {
   const rm = p.match(/^\/api\/report\/([a-z0-9]+)$/);
   if (rm) {
     const game = GAME_ID_RE.test(rm[1]) && store.gameById(rm[1]);
-    if (!game) return fail(res, 404, "Dieses Spiel gibt es nicht (mehr).");
+    if (!game) return fail(res, 404, "This game doesn't exist (anymore).");
     if (req.method === "GET") return json(res, 200, { id: game.id, title: game.title, reasons: REPORT_REASONS });
     if (req.method === "POST") {
-      if (req.headers["x-requested-with"] !== "spielhafen") return fail(res, 403, "Anfrage abgelehnt.");
-      if (!allow("report:" + ip, CONFIG.reportsPerHour, 3600 * 1000)) return fail(res, 429, "Zu viele Meldungen. Bitte später noch einmal.");
+      if (req.headers["x-requested-with"] !== "spielhafen") return fail(res, 403, "Request rejected.");
+      if (!allow("report:" + ip, CONFIG.reportsPerHour, 3600 * 1000)) return fail(res, 429, "Too many reports. Please try again later.");
       const b = await readJson(req);
-      if (!REPORT_REASONS[b.reason]) return fail(res, 400, "Bitte einen Grund auswählen.");
+      if (!REPORT_REASONS[b.reason]) return fail(res, 400, "Please choose a reason.");
       const text = String(b.text || "").trim().slice(0, 2000);
       const email = b.email ? auth.normalizeEmail(b.email) : null;
-      if (b.email && !email) return fail(res, 400, "Die E-Mail-Adresse sieht nicht gültig aus.");
+      if (b.email && !email) return fail(res, 400, "That email address doesn't look right.");
       const who = auth.identify(req);
       const r = mod.report({ game, reason: b.reason, text, email, reporterKey: who ? "u:" + who.user.id : "ip:" + ip });
       if (r.hidden) relay.closeGame(game.id);
@@ -361,14 +380,14 @@ async function handle(req, res) {
   // ----- API für angemeldete Nutzer (Cookie oder API-Schlüssel) -----
   if (p.startsWith("/api/")) {
     const who = auth.identify(req);
-    if (!who) return fail(res, 401, "Nicht angemeldet.");
+    if (!who) return fail(res, 401, "Not signed in.");
     // Schutz gegen fremde Seiten, die mit dem Cookie des Nutzers Anfragen auslösen (CSRF)
-    if (who.via === "cookie" && req.method !== "GET" && req.headers["x-requested-with"] !== "spielhafen") return fail(res, 403, "Anfrage abgelehnt.");
+    if (who.via === "cookie" && req.method !== "GET" && req.headers["x-requested-with"] !== "spielhafen") return fail(res, 403, "Request rejected.");
     const user = who.user;
-    if (user.blocked) return fail(res, 403, "Dein Account ist gesperrt.");
+    if (user.blocked) return fail(res, 403, "Your account is blocked.");
 
     if (p.startsWith("/api/admin/")) {
-      if (!isAdmin(user) || who.via !== "cookie") return fail(res, 403, "Nur für Admins.");
+      if (!isAdmin(user) || who.via !== "cookie") return fail(res, 403, "Admins only.");
       return handleAdmin(req, res, p, user);
     }
 
@@ -377,14 +396,14 @@ async function handle(req, res) {
         limits: { maxGames: CONFIG.maxGamesPerUser, maxBytes: CONFIG.maxGameBytes } });
     }
     if (p === "/api/key" && req.method === "POST") {
-      if (who.via !== "cookie") return fail(res, 403, "Neue Schlüssel nur über das Dashboard.");
+      if (who.via !== "cookie") return fail(res, 403, "New keys can only be created in the dashboard.");
       return json(res, 200, { apiKey: auth.newApiKey(user.id) });
     }
     if (p === "/api/games" && req.method === "GET") {
       return json(res, 200, { games: store.gamesByOwner(user.id).map(g => gameView(g, req)) });
     }
     if ((p === "/api/games" && req.method === "POST") || (/^\/api\/games\/[a-z0-9]+$/.test(p) && req.method === "PUT")) {
-      if (mod.settings().killSwitch) return fail(res, 503, "Uploads sind gerade wegen Wartung pausiert.");
+      if (mod.settings().killSwitch) return fail(res, 503, "Uploads are paused for maintenance right now.");
     }
     if (p === "/api/games" && req.method === "POST") {
       const body = await readBody(req, CONFIG.maxGameBytes);
@@ -410,7 +429,7 @@ async function handle(req, res) {
         return json(res, 200, { ok: true });
       }
     }
-    return fail(res, 404, "Unbekannter API-Pfad.");
+    return fail(res, 404, "Unknown API path.");
   }
 
   // ----- Gehostete Spiele -----
@@ -420,7 +439,7 @@ async function handle(req, res) {
     const game = GAME_ID_RE.test(g[1]) && store.gameById(g[1]);
     if (mod.settings().killSwitch) return sendOffline(req, res, "kill");
     const html = game && store.readGameHtml(game.id);
-    if (!html) { res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }); return res.end("Dieses Spiel gibt es nicht (mehr)."); }
+    if (!html) { res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }); return res.end("This game doesn't exist (anymore)."); }
     const off = mod.offlineReason(game);
     if (off) return sendOffline(req, res, off);
     store.updateGame(game.id, { views: (game.views || 0) + 1 });
@@ -442,13 +461,13 @@ const server = http.createServer((req, res) => {
   handle(req, res).catch((e) => {
     if (!res.headersSent) {
       if (e instanceof GameError) fail(res, e.status, e.message);
-      else fail(res, e.status || 500, e.status === 413 ? `Datei zu groß (höchstens ${CONFIG.maxGameBytes / 1024 / 1024} MB).` : "Serverfehler.");
+      else fail(res, e.status || 500, e.status === 413 ? `File too large (max ${CONFIG.maxGameBytes / 1024 / 1024} MB).` : "Server error.");
     }
     if (!e.status) console.error(e);
   });
 });
 
-// Bauanleitung für die KI: eine Datei, ausgeliefert per MCP-Werkzeug und unter /anleitung.md
+// Bauanleitung für die KI: eine Datei, ausgeliefert per MCP-Werkzeug und unter /guide.md
 const GUIDE_FILE = path.join(__dirname, "docs", "ki-anleitung.md");
 const guideText = (base) => fs.readFileSync(GUIDE_FILE, "utf8").replaceAll("{{SITE_NAME}}", CONFIG.siteName).replaceAll("{{BASE_URL}}", base);
 
@@ -473,4 +492,4 @@ const relay = attachRelay(server, {
 process.on("SIGINT", () => { store.flush(); process.exit(0); });
 process.on("SIGTERM", () => { store.flush(); process.exit(0); });
 
-server.listen(CONFIG.port, () => console.log(`${CONFIG.siteName} läuft: http://localhost:${CONFIG.port}`));
+server.listen(CONFIG.port, () => console.log(`${CONFIG.siteName} running: http://localhost:${CONFIG.port}`));
