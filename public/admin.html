@@ -239,7 +239,11 @@ async function loadGames() {
   const list = games.filter(g => (f === "all" || (f === "attention" ? (g.status !== "active" || g.reportsOpen || (g.scan && g.scan.level !== "none" && g.scan.level !== "low")) : g.status === f))
     && (!q || [g.title, g.id, g.ownerEmail].some(x => x.toLowerCase().includes(q))));
   $("#games").replaceChildren(...(list.length ? list.map(g => h("tr", { "data-game": g.id },
-    h("td", {}, h("strong", {}, g.title), h("div", { class: "muted small mono" }, g.id), g.visibility === "unlisted" ? h("div", { class: "muted small" }, "link only") : null),
+    h("td", {}, h("strong", {}, g.title), h("div", { class: "muted small mono" }, g.id), g.visibility === "unlisted" ? h("div", { class: "muted small" }, "link only") : null,
+      g.files && g.files.length > 1 ? h("details", { class: "small files" }, h("summary", {}, `${g.files.length} files`),
+        ...g.files.map(f => h("div", {}, h("a", { class: "mono", href: `/api/admin/games/${g.id}/source?file=${encodeURIComponent(f.path)}`, target: "_blank", rel: "noopener" }, f.path),
+          h("span", { class: "muted" }, ` ${Math.max(1, Math.round(f.bytes / 1024))} KB`)))) : null,
+      g.scan && g.scan.unchecked ? h("div", { class: "muted small" }, `${g.scan.unchecked} images/sounds not checked`) : null),
     h("td", { class: "small" }, g.ownerEmail, g.ownerBlocked ? h("div", {}, pill("blocked", "Account blocked")) : null),
     h("td", {}, pill(g.status), g.statusBy ? h("div", { class: "muted small" }, "by " + (BY[g.statusBy] || g.statusBy)) : null, g.statusNote ? h("div", { class: "small" }, g.statusNote) : null),
     h("td", {}, g.scan && g.scan.findings.length ? g.scan.findings.map(x => h("div", { class: "find " + x.level }, x.label)) : h("span", { class: "muted small" }, g.scan ? "clean" : "–")),

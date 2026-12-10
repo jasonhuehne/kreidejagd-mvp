@@ -171,7 +171,7 @@ const textOf = (r) => r.content.map(c => c.text).join("\n");
     await page.click("#go");
     await page.waitForSelector("#done:not([hidden])");
     const pasted = await page.getAttribute("#link", "href");
-    assert.match(pasted, /\/g\/[a-z0-9]+$/);
+    assert.match(pasted, /\/g\/[a-z0-9]+\/$/);
     await shot(page, "chat-upload-neu-fertig.png");
     ok("Einfüge-Seite: Login-Umweg behält den Code, Link " + pasted);
 

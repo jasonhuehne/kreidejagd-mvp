@@ -11,6 +11,7 @@ const { attachRelay } = require("./lib/relay");
 const { createModeration, REPORT_REASONS } = require("./lib/moderation");
 const { createGames, GameError } = require("./lib/games");
 const { createMcpHandler } = require("./lib/mcp");
+const bundle = require("./lib/bundle");
 
 const CONFIG = {
   port: Number(process.env.PORT) || 8080,
@@ -24,7 +25,10 @@ const CONFIG = {
   adminEmails: (process.env.ADMIN_EMAILS || "").split(",").map(e => e.trim().toLowerCase()).filter(Boolean),
   killSwitch: process.env.KILL_SWITCH === "1", // Notschalter ohne Browser: KILL_SWITCH=1 node server.js
   devMode: process.env.NODE_ENV !== "production",  // lokal: Login-Link direkt anzeigen
-  maxGameBytes: 2 * 1024 * 1024,
+  // Ein Spiel = index.html plus beliebige Dateien (Bilder, Sounds, JS, CSS …)
+  maxGameBytes: 20 * 1024 * 1024, // alle Dateien zusammen
+  maxFileBytes: 5 * 1024 * 1024,  // pro Datei
+  maxFiles: 300,
   maxGamesPerUser: 20,
   uploadsPerHour: 30,
   loginsPer10Min: 10,
@@ -93,18 +97,33 @@ function allow(key, max, ms) {
 const games = createGames({
   store, config: CONFIG, allow,
   uploadsPaused: () => mod.settings().killSwitch,
-  checkUpload: (draft, html) => mod.checkUpload(draft, html),
+  checkUpload: (draft, files) => mod.checkUpload(draft, files),
   afterSave: (g) => { if (mod.offlineReason(g)) relay.closeGame(g.id); },
 });
 
 function gameView(g, req) {
   return {
     id: g.id, title: g.title, description: g.description, visibility: g.visibility,
-    url: `${gamesUrl(req)}/g/${g.id}`, views: g.views, bytes: g.bytes,
+    url: `${gamesUrl(req)}/g/${g.id}/`, views: g.views, bytes: g.bytes, fileCount: (g.files || []).length,
     createdAt: g.createdAt, updatedAt: g.updatedAt,
     live: relay.gameStats(g.id),
     status: g.status || "active", statusBy: g.statusBy || null,
+    ...(g.warnings && g.warnings.length ? { warnings: g.warnings } : {}),
   };
+}
+
+// Spielinhalt aus einer REST-Anfrage: HTML-Datei, ZIP oder JSON { files: [{ path, content, encoding }] }
+const MAX_REQUEST = Math.ceil(CONFIG.maxGameBytes * 1.4) + 1024 * 1024; // Base64 ist etwa 4/3 so groß
+async function readGameInput(req) {
+  const type = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+  const body = await readBody(req, type === "application/json" ? MAX_REQUEST : CONFIG.maxGameBytes);
+  if (type === "application/zip" || type === "application/x-zip-compressed" || (body.length > 4 && body.readUInt32LE(0) === 0x04034b50)) return { zip: body };
+  if (type === "application/json") {
+    let b; try { b = JSON.parse(body.toString("utf8")); } catch { throw new GameError(400, "Invalid JSON."); }
+    if (!b || (b.files === undefined && b.html === undefined)) throw new GameError(400, "Send { files: [{ path, content, encoding }] } or { html }.");
+    return { files: b.files, html: b.html, removeFiles: b.removeFiles, title: b.title, visibility: b.visibility };
+  }
+  return { html: body.toString("utf8") };
 }
 
 // SDK und Artifact-Adapter in jedes hochgeladene Spiel einsetzen
@@ -160,13 +179,13 @@ function adminGame(g, req) {
   const open = reports.filter(r => r.status === "open");
   return {
     ...gameView(g, req), ownerId: g.ownerId, ownerEmail: owner ? owner.email : "?", ownerBlocked: !!(owner && owner.blocked),
-    statusAt: g.statusAt || null, statusNote: g.statusNote || "", scan: g.scan || null,
+    statusAt: g.statusAt || null, statusNote: g.statusNote || "", scan: g.scan || null, files: g.files || [],
     reportsOpen: open.length, reporters: new Set(open.map(r => r.reporter)).size, reportsTotal: reports.length,
     offline: mod.offlineReason(g),
   };
 }
 
-async function handleAdmin(req, res, p, admin) {
+async function handleAdmin(req, res, p, admin, url) {
   const actor = admin.email;
   const s = mod.settings();
 
@@ -229,9 +248,15 @@ async function handleAdmin(req, res, p, admin) {
   if (gm) {
     const game = store.gameById(gm[1]);
     if (!game) return fail(res, 404, "Game not found.");
-    if (gm[2] && req.method === "GET") { // Quelltext ansehen, ohne ihn auszuführen
-      res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "content-security-policy": "sandbox", "x-content-type-options": "nosniff", "cache-control": "no-store" });
-      return res.end(store.readGameHtml(game.id) || "");
+    if (gm[2] && req.method === "GET") { // Quelltext ansehen, ohne ihn auszuführen (?file=pfad, Standard index.html)
+      let file = "index.html";
+      try { file = bundle.cleanPath(url.searchParams.get("file") || "index.html"); } catch { /* Standard */ }
+      const data = store.readGameFile(game.id, file);
+      if (!data) return fail(res, 404, "File not found.");
+      const text = bundle.isText(file);
+      res.writeHead(200, { "content-type": text ? "text/plain; charset=utf-8" : bundle.mimeOf(file), "content-security-policy": "sandbox", "x-content-type-options": "nosniff", "cache-control": "no-store",
+        ...(text || /^(image|audio|video)\//.test(bundle.mimeOf(file)) && !/svg/.test(file) ? {} : { "content-disposition": "attachment" }) });
+      return res.end(data);
     }
     if (req.method === "POST") {
       const b = await readJson(req);
@@ -388,12 +413,12 @@ async function handle(req, res) {
 
     if (p.startsWith("/api/admin/")) {
       if (!isAdmin(user) || who.via !== "cookie") return fail(res, 403, "Admins only.");
-      return handleAdmin(req, res, p, user);
+      return handleAdmin(req, res, p, user, url);
     }
 
     if (p === "/api/me" && req.method === "GET") {
       return json(res, 200, { email: user.email, role: user.role, isAdmin: isAdmin(user), plan: user.plan, apiKeyHint: user.apiKeyHint || null,
-        limits: { maxGames: CONFIG.maxGamesPerUser, maxBytes: CONFIG.maxGameBytes } });
+        limits: { maxGames: CONFIG.maxGamesPerUser, maxBytes: CONFIG.maxGameBytes, maxFileBytes: CONFIG.maxFileBytes, maxFiles: CONFIG.maxFiles } });
     }
     if (p === "/api/key" && req.method === "POST") {
       if (who.via !== "cookie") return fail(res, 403, "New keys can only be created in the dashboard.");
@@ -406,17 +431,20 @@ async function handle(req, res) {
       if (mod.settings().killSwitch) return fail(res, 503, "Uploads are paused for maintenance right now.");
     }
     if (p === "/api/games" && req.method === "POST") {
-      const body = await readBody(req, CONFIG.maxGameBytes);
-      const game = games.publish(user, body.toString("utf8"), { title: url.searchParams.get("title"), visibility: url.searchParams.get("visibility") });
+      const input = await readGameInput(req);
+      const game = games.publish(user, input, { title: url.searchParams.get("title") || input.title, visibility: url.searchParams.get("visibility") || input.visibility });
       return json(res, 201, gameView(game, req));
     }
     const m = p.match(/^\/api\/games\/([a-z0-9]+)$/);
     if (m) {
       const game = games.owned(user, m[1]);
-      if (req.method === "GET") return json(res, 200, gameView(game, req));
+      if (req.method === "GET") return json(res, 200, { ...gameView(game, req), files: game.files || [] });
       if (req.method === "PUT") { // neue Version hochladen, Link bleibt gleich
-        const body = await readBody(req, CONFIG.maxGameBytes);
-        const saved = games.update(user, game.id, { html: body.toString("utf8") });
+        // ZIP oder Dateiliste = das ganze Spiel. Nur eine HTML-Datei = neue index.html, andere Dateien bleiben.
+        // ?merge=1 bei einer Dateiliste: nur die gesendeten Dateien ersetzen (removeFiles löscht).
+        const input = await readGameInput(req);
+        const merge = input.html !== undefined && input.files === undefined && !input.zip || url.searchParams.get("merge") === "1";
+        const saved = games.update(user, game.id, { html: input.html, files: input.files, zip: input.zip, removeFiles: input.removeFiles, replaceAll: !merge });
         return json(res, 200, gameView(saved, req));
       }
       if (req.method === "PATCH") {
@@ -433,24 +461,45 @@ async function handle(req, res) {
   }
 
   // ----- Gehostete Spiele -----
+  // Ein Spiel liegt unter /g/<id>/ (Startseite index.html), seine Dateien darunter, z. B. /g/<id>/img/star.png.
+  // So funktionieren relative Pfade, und später passt es 1:1 auf eine eigene Subdomain pro Spiel.
   if (p === "/g/multiplayer.js") return serveStatic(req, res, "/multiplayer.js"); // falls ein Spiel das SDK relativ einbindet
-  const g = p.match(/^\/g\/([a-z0-9]+)\/?$/);
-  if (g && req.method === "GET") {
+  const g = p.match(/^\/g\/([a-z0-9]+)(\/.*)?$/);
+  if (g && (req.method === "GET" || req.method === "HEAD")) {
     const game = GAME_ID_RE.test(g[1]) && store.gameById(g[1]);
     if (mod.settings().killSwitch) return sendOffline(req, res, "kill");
-    const html = game && store.readGameHtml(game.id);
-    if (!html) { res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }); return res.end("This game doesn't exist (anymore)."); }
+    const notFound = (text = "This game doesn't exist (anymore).") => { res.writeHead(404, { "content-type": "text/plain; charset=utf-8", "access-control-allow-origin": "*" }); return res.end(text); };
+    if (!game || !game.version) return notFound();
+    // Alte Links ohne Schrägstrich am Ende: umleiten (Raum-Parameter bleiben erhalten)
+    if (!g[2]) { res.writeHead(301, { location: `/g/${game.id}/${url.search}` }); return res.end(); }
+    let rel;
+    try { rel = decodeURIComponent(g[2].slice(1)); } catch { return notFound("File not found."); }
+    if (rel === "" || rel.endsWith("/")) rel += "index.html";
+    try { rel = bundle.cleanPath(rel); } catch { return notFound("File not found."); }
     const off = mod.offlineReason(game);
-    if (off) return sendOffline(req, res, off);
-    store.updateGame(game.id, { views: (game.views || 0) + 1 });
-    res.writeHead(200, {
-      "content-type": "text/html; charset=utf-8",
+    if (off) return bundle.isHtml(rel) ? sendOffline(req, res, off) : notFound("This game is offline.");
+    let data = store.readGameFile(game.id, rel);
+    // SDK relativ eingebunden (z. B. <script src="multiplayer.js">), ohne eigene Datei dieses Namens
+    if (!data && rel === "multiplayer.js") return serveStatic(req, res, "/multiplayer.js");
+    if (!data) return notFound("File not found: " + rel);
+    const etag = `"${game.version}"`;
+    const headers = {
+      "content-type": bundle.mimeOf(rel),
       "content-security-policy": GAME_CSP,
       "x-content-type-options": "nosniff",
       "referrer-policy": "no-referrer",
+      // Das Spiel läuft in einer Sandbox ohne eigenen Origin: fetch() und <script type=module> brauchen CORS
+      "access-control-allow-origin": "*",
       "cache-control": "no-cache",
-    });
-    return res.end(injectRuntime(html, game.id, req));
+      etag,
+    };
+    if (bundle.isHtml(rel)) {
+      if (rel === "index.html") store.updateGame(game.id, { views: (game.views || 0) + 1 });
+      delete headers.etag; // HTML enthält eingesetzte Werte, immer frisch
+      data = injectRuntime(data.toString("utf8"), game.id, req);
+    } else if (req.headers["if-none-match"] === etag) { res.writeHead(304, headers); return res.end(); }
+    res.writeHead(200, headers);
+    return res.end(req.method === "HEAD" ? undefined : data);
   }
 
   if (req.method === "GET") return serveStatic(req, res, decodeURIComponent(p));
@@ -469,10 +518,11 @@ const server = http.createServer((req, res) => {
 
 // Bauanleitung für die KI: eine Datei, ausgeliefert per MCP-Werkzeug und unter /guide.md
 const GUIDE_FILE = path.join(__dirname, "docs", "ki-anleitung.md");
-const guideText = (base) => fs.readFileSync(GUIDE_FILE, "utf8").replaceAll("{{SITE_NAME}}", CONFIG.siteName).replaceAll("{{BASE_URL}}", base);
+const guideText = (base) => fs.readFileSync(GUIDE_FILE, "utf8").replaceAll("{{SITE_NAME}}", CONFIG.siteName).replaceAll("{{BASE_URL}}", base)
+  .replaceAll("{{MAX_GAME_MB}}", CONFIG.maxGameBytes / 1048576).replaceAll("{{MAX_FILE_MB}}", CONFIG.maxFileBytes / 1048576).replaceAll("{{MAX_FILES}}", CONFIG.maxFiles);
 
 const mcp = createMcpHandler({
-  auth, games, siteName: CONFIG.siteName, maxBytes: CONFIG.maxGameBytes,
+  auth, games, siteName: CONFIG.siteName, maxBytes: CONFIG.maxGameBytes, maxFileBytes: CONFIG.maxFileBytes, maxFiles: CONFIG.maxFiles,
   view: (g, req) => gameView(g, req),
   listGames: (user) => store.gamesByOwner(user.id),
   guide: (req) => guideText(appUrl(req)),

@@ -17,6 +17,9 @@
   .drop .txt { flex: 1; min-width: 200px; }
   .drop strong { display: block; }
   .drop select { font-size: 14px; padding: 7px 10px; }
+  .drop .pick { background: none; border: 0; padding: 0; font: inherit; color: var(--signal-deep); text-decoration: underline; cursor: pointer; }
+  .game.over { border-color: var(--signal-deep); background: var(--signal-soft); }
+  .notice ul { margin: 6px 0 0; padding-left: 18px; }
   .games { display: grid; gap: 12px; margin: 18px 0 32px; }
   .game { display: grid; grid-template-columns: 128px 1fr auto; gap: 18px; align-items: center; padding: 14px; }
   .game .th { width: 128px; aspect-ratio: 16 / 10; border-radius: 8px; overflow: hidden; display: block; }
@@ -63,16 +66,17 @@
     </div>
   </details>
   <details class="nerd" id="manual" style="margin-bottom:12px">
-  <summary>Upload a file yourself <span class="tag">Single-file games</span></summary>
+  <summary>Upload it yourself <span class="tag">HTML file, ZIP or folder</span></summary>
   <div class="body">
   <div class="drop" id="drop">
-    <label for="file" style="display:contents;cursor:pointer"><img src="/img/icon-paste.svg" alt="">
-    <span class="txt"><strong>Drop your game file here</strong><span class="muted small">or click to choose one · max <span id="maxMb">2</span> MB</span></span></label>
+    <img src="/img/icon-paste.svg" alt="">
+    <span class="txt"><strong>Drop your game here</strong><span class="muted small">An HTML file, a ZIP or a whole folder with an index.html · <button type="button" class="pick" id="pickFile">choose file</button> or <button type="button" class="pick" id="pickFolder">choose folder</button> · max <span id="maxMb">20</span> MB</span></span>
     <select id="vis" aria-label="Who can find it">
       <option value="public">Everyone (on Discover)</option>
       <option value="unlisted">Only people with the link</option>
     </select>
-    <input type="file" id="file" accept=".html,.htm,text/html" hidden>
+    <input type="file" id="file" accept=".html,.htm,.zip,text/html,application/zip" hidden>
+    <input type="file" id="folder" webkitdirectory multiple hidden>
   </div>
   </div>
   </details>
@@ -98,13 +102,14 @@
         <span class="pill status" hidden></span>
         <span class="pill live"></span>
         <span class="views"></span>
+        <span class="files"></span>
         <span class="when"></span>
       </div>
     </div>
     <div class="actions">
       <a class="btn small primary open" target="_blank" rel="noopener">Play</a>
       <button class="btn small copy">Copy link</button>
-      <label class="btn small">New version<input type="file" class="replace" accept=".html,.htm,text/html" hidden></label>
+      <label class="btn small" title="Choose an HTML file or a ZIP, or drop a folder onto this card">New version<input type="file" class="replace" accept=".html,.htm,.zip,text/html,application/zip" hidden></label>
       <button class="btn small ghost danger del">Delete</button>
     </div>
   </div>
@@ -178,17 +183,26 @@ function renderGame(g) {
   const vis = $(".vis", el); vis.value = g.visibility;
   vis.addEventListener("change", () => api(`/api/games/${g.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ visibility: vis.value }) }).catch(e => alert(e.message)));
   $(".views", el).textContent = UI.plural(g.views, "play", "plays");
+  $(".files", el).textContent = (g.fileCount > 1 ? `${g.fileCount} files · ` : "") + size(g.bytes);
   const st = { review: ["In review, not public yet", "warn"], blocked: ["Blocked", "bad"] }[g.status];
   if (st) { const p = $(".status", el); p.textContent = st[0]; p.classList.add(st[1]); p.hidden = false; }
   const live = $(".live", el);
   live.textContent = g.live.players ? `${g.live.players} playing` : "nobody online";
   if (!g.live.players) live.classList.remove("live");
   $(".when", el).textContent = "updated " + ago(g.updatedAt);
-  $(".replace", el).addEventListener("change", async (e) => {
-    const f = e.target.files[0]; if (!f) return;
-    try { await api(`/api/games/${g.id}`, { method: "PUT", headers: { "content-type": "text/html" }, body: f }); loadGames(); notice($("#upMsg"), `“${g.title}” updated. The link stays the same.`); }
-    catch (err) { notice($("#upMsg"), err.message, true); }
-  });
+  const replace = async (picked) => {
+    if (!picked.length) return;
+    try {
+      const saved = await send(`/api/games/${g.id}`, "PUT", picked);
+      loadGames();
+      done($("#upMsg"), `“${g.title}” updated${saved.fileCount > 1 ? ` (${saved.fileCount} files)` : ""}. The link stays the same.`, saved.warnings);
+    } catch (err) { notice($("#upMsg"), err.message, true); }
+  };
+  $(".replace", el).addEventListener("change", (e) => { replace([...e.target.files].map(f => ({ path: f.name, file: f }))); e.target.value = ""; });
+  // Neue Version per Ziehen auf die Karte (auch ganze Ordner)
+  ["dragenter", "dragover"].forEach(ev => el.addEventListener(ev, (e) => { e.preventDefault(); el.classList.add("over"); }));
+  el.addEventListener("dragleave", (e) => { if (!el.contains(e.relatedTarget)) el.classList.remove("over"); });
+  el.addEventListener("drop", async (e) => { e.preventDefault(); el.classList.remove("over"); replace(await droppedFiles(e.dataTransfer)); });
   $(".del", el).addEventListener("click", async () => {
     if (!confirm(`Delete “${g.title}”? The link will stop working.`)) return;
     try { await api(`/api/games/${g.id}`, { method: "DELETE" }); loadGames(); } catch (err) { alert(err.message); }
@@ -196,27 +210,86 @@ function renderGame(g) {
   return el;
 }
 
-async function upload(file) {
+// ---------- Hochladen: HTML-Datei, ZIP oder Ordner ----------
+const size = (b) => b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
+
+// Gezogene Dateien und Ordner einsammeln: [{ path, file }]
+async function droppedFiles(dt) {
+  const entries = [...dt.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (!entries.length) return [...dt.files].map(f => ({ path: f.name, file: f }));
+  const out = [];
+  async function walk(entry, prefix) {
+    if (entry.isFile) { out.push({ path: prefix + entry.name, file: await new Promise((res, rej) => entry.file(res, rej)) }); return; }
+    const reader = entry.createReader();
+    for (;;) { // readEntries liefert in Portionen
+      const batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+      if (!batch.length) break;
+      for (const child of batch) await walk(child, prefix + entry.name + "/");
+    }
+  }
+  for (const e of entries) await walk(e, "");
+  return out;
+}
+
+async function toBase64(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+// Eine Datei: direkt senden (HTML oder ZIP). Mehrere Dateien/Ordner: als Dateiliste (JSON).
+async function send(path, method, picked) {
+  const JUNK = /(^|\/)(__MACOSX|\.DS_Store|Thumbs\.db|desktop\.ini|\.git|node_modules)(\/|$)|(^|\/)\._/;
+  picked = picked.filter(p => !JUNK.test(p.path));
+  const total = picked.reduce((n, p) => n + p.file.size, 0);
+  if (total > limits.maxBytes) throw new Error(`That's too big (${size(total)}, max ${size(limits.maxBytes)}).`);
+  if (picked.length === 1) {
+    const f = picked[0].file;
+    const zip = /\.zip$/i.test(f.name) || /zip/.test(f.type);
+    return api(path, { method, headers: { "content-type": zip ? "application/zip" : "text/html" }, body: f });
+  }
+  if (picked.length > limits.maxFiles) throw new Error(`Too many files (${picked.length}, max ${limits.maxFiles}).`);
+  const files = [];
+  for (const p of picked) files.push({ path: p.path, content: await toBase64(p.file), encoding: "base64" });
+  return api(path, { method, headers: { "content-type": "application/json" }, body: JSON.stringify({ files }) });
+}
+
+function done(el, text, warnings, link) {
+  el.replaceChildren();
+  const n = document.createElement("div"); n.className = "notice"; n.id = "uploaded";
+  n.append(text);
+  if (link) { const a = document.createElement("a"); a.href = link; a.target = "_blank"; a.textContent = link; n.append(a); }
+  if (warnings && warnings.length) {
+    n.classList.add("warn");
+    const ul = document.createElement("ul");
+    for (const w of warnings) { const li = document.createElement("li"); li.textContent = w; ul.append(li); }
+    n.append(ul);
+  }
+  el.append(n);
+}
+
+async function upload(picked) {
   const msg = $("#upMsg");
-  if (!file) return;
-  if (file.size > limits.maxBytes) return notice(msg, `That file is too big (max ${Math.round(limits.maxBytes / 1048576)} MB).`, true);
-  notice(msg, `Uploading “${file.name}” …`);
+  if (!picked.length) return;
+  notice(msg, picked.length === 1 ? `Uploading “${picked[0].file.name}” …` : `Uploading ${picked.length} files …`);
   try {
-    const g = await api(`/api/games?visibility=${$("#vis").value}`, { method: "POST", headers: { "content-type": "text/html" }, body: file });
-    msg.replaceChildren();
-    const n = document.createElement("div"); n.className = "notice"; n.id = "uploaded";
-    n.append(g.status === "review" ? "Uploaded, but our automatic check flagged something. It goes live once a person has approved it: " : "It's online! ");
-    const a = document.createElement("a"); a.href = g.url; a.target = "_blank"; a.textContent = g.url; n.append(a);
-    msg.append(n);
+    const g = await send(`/api/games?visibility=${$("#vis").value}`, "POST", picked);
+    const files = g.fileCount > 1 ? ` (${g.fileCount} files)` : "";
+    done(msg, g.status === "review" ? `Uploaded${files}, but our automatic check flagged something. It goes live once a person has approved it: ` : `It's online${files}! `, g.warnings, g.url);
     loadGames();
   } catch (err) { notice(msg, err.message, true); }
 }
 
 const drop = $("#drop");
-$("#file").addEventListener("change", (e) => { upload(e.target.files[0]); e.target.value = ""; });
+const pickedFrom = (input) => [...input.files].map(f => ({ path: f.webkitRelativePath || f.name, file: f }));
+$("#pickFile").addEventListener("click", () => $("#file").click());
+$("#pickFolder").addEventListener("click", () => $("#folder").click());
+$("#file").addEventListener("change", (e) => { upload(pickedFrom(e.target)); e.target.value = ""; });
+$("#folder").addEventListener("change", (e) => { upload(pickedFrom(e.target)); e.target.value = ""; });
 ["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
 ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
-drop.addEventListener("drop", (e) => upload(e.dataTransfer.files[0]));
+drop.addEventListener("drop", async (e) => upload(await droppedFiles(e.dataTransfer)));
 
 $("#newKey").addEventListener("click", async () => {
   if ($("#keyHint").textContent !== "none" && !confirm("Your old key will stop working. Continue?")) return;

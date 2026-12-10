@@ -10,12 +10,17 @@
 
 ## Hard rules
 
-1. **One self-contained HTML file.** Inline all CSS and JS. No build step, no npm imports, no local files. Images as inline SVG or data: URLs. External CDNs are allowed but avoid them when you can.
-2. **Do not include any {{SITE_NAME}} script.** The platform injects its multiplayer runtime automatically.
-3. **Max 2 MB**, keep it small.
-4. **Must also run alone.** In the chat preview there is usually no multiplayer: the game must start in single-player (or "waiting for players") mode instead of crashing.
-5. **No secrets, no tracking, no login forms**, nothing that asks players for personal data. Content must be suitable for a public link.
-6. The game runs in a sandbox: no cookies, no localStorage guarantees, no access to the parent page. Use in-memory state.
+1. **Prefer one self-contained HTML file.** Inline all CSS and JS. No build step, no npm imports. Images as inline SVG or data: URLs. External CDNs are allowed but avoid them when you can. This is the simplest way and also runs in chat previews.
+2. **Several files are fine when the game needs them** (pictures, sounds, fonts, level data, or code split into files). Then the game is a folder: `index.html` is the start page, other files sit next to it or in subfolders. Rules:
+   - Reference files with **relative paths**: `img/star.png`, `./game.js`, `sounds/win.mp3`, `fetch("levels.json")`. Never start a path with `/`: it would not find the file.
+   - `<script type="module">` and `import "./util.js"` work. No npm packages, no build step: ship the final files.
+   - Allowed: HTML, JS, CSS, JSON, text, images (png, jpg, gif, webp, svg), sounds (mp3, ogg, wav, m4a), fonts (woff2, woff, ttf), wasm, glTF models. No server code (no .php, .py and so on).
+   - Binary files (images, sounds) you can't type in a chat: use inline SVG or generate sounds with the Web Audio API, or use files the user gave you.
+3. **Do not include any {{SITE_NAME}} script.** The platform injects its multiplayer runtime automatically.
+4. **Limits:** {{MAX_GAME_MB}} MB per game, {{MAX_FILE_MB}} MB per file, {{MAX_FILES}} files. Keep it small: players download everything.
+5. **Must also run alone.** In the chat preview there is usually no multiplayer: the game must start in single-player (or "waiting for players") mode instead of crashing.
+6. **No secrets, no tracking, no login forms**, nothing that asks players for personal data. Content must be suitable for a public link.
+7. The game runs in a sandbox: no cookies, no localStorage guarantees, no access to the parent page. Use in-memory state.
 
 ## The room API
 
@@ -89,6 +94,6 @@ Rules for this pattern: only the host writes `game`; clients send their answers 
 
 ## Publishing
 
-- **With the {{SITE_NAME}} connector:** when the user says to put the game online, call `publish_game` with the full HTML and give them the link. For changes later use `update_game` with the same id: the link stays the same.
+- **With the {{SITE_NAME}} connector:** when the user says to put the game online, call `publish_game` and give them the link. Single file: pass `html`. Several files: pass `files`, a list of `{ path, content, encoding }` including `index.html` (text as is, images and sounds as base64 with `encoding: "base64"`). For changes later use `update_game` with the same id: send only the files that changed (`html` replaces index.html, `remove_files` deletes files). The link stays the same.
 - **No account yet:** the first time the user wants to publish, tell them to create a free account at {{BASE_URL}}/login (one email, no password). Players never need an account.
-- **Without the connector:** after signing up, the user can connect {{SITE_NAME}} to you from the dashboard ({{BASE_URL}}/dashboard, "Connect your AI"), or upload the game file there themselves.
+- **Without the connector:** after signing up, the user can connect {{SITE_NAME}} to you from the dashboard ({{BASE_URL}}/dashboard, "Connect your AI"), or upload the game there themselves: an HTML file, a ZIP or the whole folder.
