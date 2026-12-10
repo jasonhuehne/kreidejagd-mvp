@@ -37,7 +37,7 @@
     const btn = document.getElementById("send");
     btn.disabled = true;
     const r = await fetch("/auth/login", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: document.getElementById("email").value }) });
+      body: JSON.stringify({ email: document.getElementById("email").value, next: new URLSearchParams(location.search).get("next") }) });
     const d = await r.json().catch(() => ({}));
     btn.disabled = false;
     msg.replaceChildren();

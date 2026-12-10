@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rechenduell</title>
+<meta name="description" content="Wer rechnet am schnellsten? Erste richtige Antwort holt den Punkt, wer zuerst 5 hat, gewinnt.">
+<style>
+  body { margin: 0; font: 18px/1.4 system-ui, sans-serif; background: #1d2330; color: #fff; display: grid; place-items: center; min-height: 100vh; }
+  main { width: min(520px, 92vw); text-align: center; }
+  #q { font-size: 56px; font-weight: 700; margin: 16px 0; }
+  #opts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  #opts button { font: inherit; font-size: 28px; padding: 18px; border: 0; border-radius: 14px; background: #ffd54a; color: #1d2330; cursor: pointer; }
+  #opts button:disabled { opacity: .4; }
+  ul { list-style: none; padding: 0; } li.me { color: #ffd54a; }
+  #again { font: inherit; padding: 10px 18px; border-radius: 10px; border: 0; margin-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Rechenduell</h1>
+  <div id="status">Verbinde …</div>
+  <div id="q"></div>
+  <div id="opts"></div>
+  <div id="end" hidden><h2 id="winner"></h2><button id="again">Nochmal</button></div>
+  <ul id="board"></ul>
+</main>
+<script>
+const WIN = 5;
+const me = { id: crypto.randomUUID().slice(0, 8), name: "Spieler " + Math.floor(10 + Math.random() * 90), answer: null, game: null };
+let room = null;
+
+async function getRoom() {
+  try {
+    if (window.Multiplayer) return await Multiplayer.join();
+    if (window.claude && window.claude.use) return await window.claude.use("room");
+  } catch (e) { console.warn("kein Multiplayer", e); }
+  return null;
+}
+const others = () => room ? room.peers().filter(p => !p.sameTab && (!p.kind || p.kind === "viewer") && p.presence && p.presence.id).map(p => p.presence) : [];
+const players = () => [me, ...others()].sort((a, b) => a.id.localeCompare(b.id));
+const isHost = () => players()[0].id === me.id;
+const state = () => { const h = players()[0]; return (h.id === me.id ? me.game : h.game) || null; };
+const publish = () => { if (room) room.presence(me); };
+
+function newRound(prev) {
+  const a = 2 + Math.floor(Math.random() * 12), b = 2 + Math.floor(Math.random() * 12), right = a * b;
+  const opts = new Set([right]);
+  while (opts.size < 4) opts.add(right + (Math.floor(Math.random() * 11) - 5) || right + 7);
+  return { phase: "play", round: (prev ? prev.round : 0) + 1, q: `${a} × ${b}`, right, opts: [...opts].sort(() => Math.random() - .5),
+           scores: prev && prev.phase !== "over" ? prev.scores : {}, last: null };
+}
+
+// Nur der Host entscheidet: wertet Antworten aus und startet Runden
+let wasHost = false, seen = null;
+function hostTick() {
+  if (!isHost()) { seen = state(); wasHost = false; return; }
+  if (!wasHost) { me.game = seen || me.game || newRound(null); wasHost = true; publish(); } // Host-Wechsel: letzten Stand übernehmen
+  const g = me.game;
+  if (g.phase !== "play") return;
+  const hits = players().filter(p => p.answer && p.answer.round === g.round && p.answer.value === g.right)
+                        .sort((a, b) => a.answer.at - b.answer.at);
+  if (!hits.length) return;
+  const w = hits[0];
+  const scores = { ...g.scores, [w.id]: (g.scores[w.id] || 0) + 1 };
+  me.game = scores[w.id] >= WIN ? { ...g, scores, phase: "over", winner: w.name } : { ...newRound({ ...g, scores }), last: w.name };
+  publish();
+}
+
+function render() {
+  const g = state();
+  const ps = players();
+  document.getElementById("status").textContent = room ? `${ps.length} Spieler · ${isHost() ? "du bist Host" : "Host: " + ps[0].name}` : "Allein (Link teilen zum Mitspielen)";
+  document.getElementById("board").innerHTML = ps.map(p => `<li class="${p.id === me.id ? "me" : ""}">${p.name}: ${(g && g.scores[p.id]) || 0}</li>`).join("");
+  document.getElementById("end").hidden = !(g && g.phase === "over");
+  document.getElementById("again").disabled = !isHost();
+  if (!g) return;
+  if (g.phase === "over") { document.getElementById("winner").textContent = `${g.winner} gewinnt!`; document.getElementById("q").textContent = ""; document.getElementById("opts").innerHTML = ""; return; }
+  document.getElementById("q").textContent = g.q;
+  const opts = document.getElementById("opts");
+  if (opts.dataset.key !== g.round + g.q) {
+    opts.dataset.key = g.round + g.q;
+    opts.replaceChildren(...g.opts.map(v => {
+      const b = document.createElement("button"); b.textContent = v;
+      b.onclick = () => { me.answer = { round: g.round, value: v, at: Date.now() }; opts.querySelectorAll("button").forEach(x => x.disabled = true); publish(); hostTick(); render(); };
+      return b;
+    }));
+  }
+}
+document.getElementById("again").onclick = () => { if (isHost()) { me.game = newRound(null); publish(); render(); } };
+
+(async () => {
+  room = await getRoom();
+  if (room) room.onPeers(() => { hostTick(); render(); }, () => { room = null; render(); });
+  hostTick(); publish(); render();
+  setInterval(() => { hostTick(); render(); }, 250);
+})();
+</script>
+</body>
+</html>

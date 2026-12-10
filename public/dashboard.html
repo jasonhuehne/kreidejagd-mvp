@@ -57,7 +57,8 @@
 
   <div class="card">
     <h2>Hochladen aus dem Chat</h2>
-    <p class="muted" style="margin:0">Mit deinem persönlichen Schlüssel kann eine KI oder ein Skript Spiele direkt hochladen. Später übernimmt das der Connector im Chat.</p>
+    <p class="muted" style="margin:0">Ohne Einrichtung: Lass dir von der KI den HTML-Code geben und füg ihn auf <a href="/neu">Spiel einfügen</a> ein.</p>
+    <p class="muted">Mit Connector: Verbinde die KI einmal mit {{SITE_NAME}}, dann reicht im Chat „Stell das Spiel online“. Connector-Adresse: <span class="mono" id="mcpUrl"></span>, Anmeldung mit deinem Schlüssel (<span class="mono">Authorization: Bearer …</span>). Die Bauanleitung für die KI steht unter <a href="/anleitung.md" target="_blank">/anleitung.md</a>.</p>
     <div class="row" style="margin-top:12px">
       <span>Schlüssel: <span class="mono" id="keyHint">keiner</span></span>
       <button class="btn small" id="newKey">Neuen Schlüssel erzeugen</button>
@@ -123,8 +124,9 @@ async function loadMe() {
   renderCurl(me.apiKeyHint ? "DEIN_SCHLÜSSEL" : null);
 }
 function renderCurl(key) {
+  $("#mcpUrl").textContent = location.origin + "/mcp";
   $("#curl").textContent = key
-    ? `curl -X POST "${location.origin}/api/games?title=Mein%20Spiel" \\\n  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: text/html" \\\n  --data-binary @spiel.html`
+    ? `# Claude Code:\nclaude mcp add --transport http {{SITE_NAME_LC}} ${location.origin}/mcp \\\n  --header "Authorization: Bearer ${key}"\n\n# Oder direkt per API:\ncurl -X POST "${location.origin}/api/games?title=Mein%20Spiel" \\\n  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: text/html" \\\n  --data-binary @spiel.html`
     : "Erzeuge zuerst einen Schlüssel.";
 }
 

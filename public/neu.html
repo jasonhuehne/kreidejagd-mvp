@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spiel einfügen – {{SITE_NAME}}</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  textarea { width: 100%; box-sizing: border-box; min-height: 300px; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+             padding: 12px; border: 1px solid var(--line, #ccd); border-radius: 10px; resize: vertical; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; }
+  .row input[type=text] { flex: 1; min-width: 200px; }
+  #done a.big { font-size: 20px; font-weight: 600; word-break: break-all; }
+  ol { margin: 0; padding-left: 20px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="top">
+    <a class="logo" href="/">{{SITE_NAME}}<span>.</span></a>
+    <span class="spacer"></span>
+    <a class="link" href="/entdecken">Entdecken</a>
+    <a class="link" href="/dashboard">Dashboard</a>
+  </nav>
+
+  <h1 style="font-size:32px">Spiel aus dem Chat einfügen</h1>
+  <ol class="muted">
+    <li>Bitte die KI im Chat: „Gib mir den kompletten HTML-Code des Spiels.“</li>
+    <li>Kopier den Code und füg ihn hier ein.</li>
+    <li>Auf „Veröffentlichen“ klicken und den Link mit Freunden teilen.</li>
+  </ol>
+
+  <div id="login" class="notice" hidden>Zum Veröffentlichen brauchst du einen Account. <a href="/login?next=/neu">Anmelden</a> (Mitspieler brauchen keinen).</div>
+
+  <form class="card" id="f" style="margin-top:16px">
+    <textarea id="html" placeholder="<!DOCTYPE html> …" spellcheck="false" aria-label="HTML-Code des Spiels"></textarea>
+    <div class="row">
+      <input type="text" id="title" placeholder="Titel (optional, sonst aus dem HTML)" maxlength="80" aria-label="Titel">
+      <select id="vis" aria-label="Sichtbarkeit">
+        <option value="public">Öffentlich (auf „Entdecken“)</option>
+        <option value="unlisted">Nur mit Link</option>
+      </select>
+      <button class="btn primary" id="go" type="submit">Veröffentlichen</button>
+    </div>
+    <div id="msg"></div>
+  </form>
+
+  <div id="done" class="card" hidden>
+    <h2 style="margin-top:0">Dein Spiel ist online</h2>
+    <p><a class="big" id="link" target="_blank" rel="noopener"></a></p>
+    <p class="muted" style="margin:0">Schick den Link an deine Mitspieler. Ändern oder löschen kannst du es im <a href="/dashboard">Dashboard</a>.</p>
+  </div>
+</div>
+<script>
+  const $ = (s) => document.querySelector(s);
+  // Eingefügten Code über den Login-Umweg retten
+  try { $("#html").value = localStorage.getItem("neu-html") || ""; } catch {}
+  $("#html").addEventListener("input", () => { try { localStorage.setItem("neu-html", $("#html").value); } catch {} });
+  fetch("/api/me").then((r) => { if (r.status === 401) { $("#login").hidden = false; } });
+
+  $("#f").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const html = $("#html").value.trim();
+    const msg = $("#msg");
+    msg.replaceChildren();
+    const err = (t) => { const d = document.createElement("div"); d.className = "notice err"; d.textContent = t; msg.append(d); };
+    if (!html) return err("Füg zuerst den HTML-Code ein.");
+    $("#go").disabled = true;
+    const q = new URLSearchParams({ visibility: $("#vis").value });
+    if ($("#title").value.trim()) q.set("title", $("#title").value.trim());
+    const r = await fetch("/api/games?" + q, { method: "POST", body: html,
+      headers: { "content-type": "text/html; charset=utf-8", "x-requested-with": "spielhafen" } }).catch(() => null);
+    $("#go").disabled = false;
+    if (!r) return err("Keine Verbindung zum Server.");
+    if (r.status === 401) { $("#login").hidden = false; return err("Bitte zuerst anmelden. Dein Code bleibt in diesem Browser gespeichert."); }
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return err(d.error || "Das hat nicht geklappt.");
+    $("#link").href = d.url; $("#link").textContent = d.url;
+    $("#done").hidden = false; $("#f").hidden = true;
+    try { localStorage.removeItem("neu-html"); } catch {}
+  });
+</script>
+</body>
+</html>
