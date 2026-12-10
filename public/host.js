@@ -16,7 +16,10 @@
   const origJoin = MP.join;
   MP.join = function (opts) {
     const p = origJoin.call(MP, opts);
-    p.then((room) => { joined = room; showBadge(); }, () => {});
+    p.then((room) => {
+      joined = room; showBadge();
+      if (room.onStatus) room.onStatus(showStatus);
+    }, () => {});
     return p;
   };
   MP.__hosted = true;
@@ -64,6 +67,8 @@
         a { color:#1c2420; text-decoration:none; display:inline-flex; align-items:center; gap:6px; padding:5px 8px; border-radius:7px; }
         a:hover { background:rgba(28,36,32,.07); }
         .report { color:#5f6a63; }
+        .status { padding:5px 8px; color:#8a5a00; font-weight:600; }
+        .status[hidden] { display:none; }
         svg { image-rendering:pixelated; flex:none; }
         button { font:600 12px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; border:1px solid #1c2420; border-radius:7px; padding:5px 10px; background:#a9dc76; color:#1c2420; cursor:pointer; margin-left:2px; }
         button:hover { background:#b6e486; }
@@ -80,6 +85,7 @@
       </div>
       <div class="bar">
         <a class="brand" target="_blank" rel="noopener"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" shape-rendering="crispEdges" width="14" height="14" aria-hidden="true"><rect x="1" y="0" width="2" height="1" fill="#1f2a22"/><rect x="5" y="0" width="2" height="1" fill="#1f2a22"/><rect x="0" y="1" width="1" height="1" fill="#1f2a22"/><rect x="1" y="1" width="2" height="1" fill="#a9dc76"/><rect x="3" y="1" width="2" height="1" fill="#1f2a22"/><rect x="5" y="1" width="2" height="1" fill="#a9dc76"/><rect x="7" y="1" width="1" height="1" fill="#1f2a22"/><rect x="1" y="2" width="2" height="1" fill="#1f2a22"/><rect x="3" y="2" width="2" height="1" fill="#a9dc76"/><rect x="5" y="2" width="2" height="1" fill="#1f2a22"/><rect x="3" y="3" width="2" height="1" fill="#1f2a22"/><rect x="0" y="4" width="8" height="1" fill="#1f2a22"/><rect x="0" y="5" width="1" height="1" fill="#1f2a22"/><rect x="1" y="5" width="1" height="1" fill="#a9dc76"/><rect x="2" y="5" width="1" height="1" fill="#ffffff"/><rect x="3" y="5" width="2" height="1" fill="#a9dc76"/><rect x="5" y="5" width="1" height="1" fill="#ffffff"/><rect x="6" y="5" width="1" height="1" fill="#a9dc76"/><rect x="7" y="5" width="1" height="1" fill="#1f2a22"/><rect x="0" y="6" width="1" height="1" fill="#1f2a22"/><rect x="1" y="6" width="6" height="1" fill="#a9dc76"/><rect x="7" y="6" width="1" height="1" fill="#1f2a22"/><rect x="0" y="7" width="8" height="1" fill="#1f2a22"/></svg><span></span></a>
+        <span class="status" role="status" hidden></span>
         <a class="report" target="_blank" rel="noopener">Report</a>
         <button type="button" hidden>Invite players</button>
       </div>`;
@@ -107,6 +113,15 @@
   function showBadge() {
     showBar();
     if (root) root.querySelector("button").hidden = false;
+  }
+  // Verbindung kurz weg: dezent anzeigen, das SDK verbindet selbst neu
+  function showStatus(s) {
+    showBar();
+    if (!root) return;
+    const el = root.querySelector(".status");
+    el.textContent = s === "reconnecting" ? "Reconnecting…" : s === "closed" ? "Offline" : "";
+    el.hidden = s === "connected";
+    root.querySelector(".bar").style.opacity = s === "connected" ? "" : "1";
   }
   showBar();
 })(window);

@@ -44,7 +44,7 @@ Use only this portable subset, so the same file runs everywhere:
 | --- | --- |
 | `room.presence(obj)` | Publish **your** current state (small JSON, under ~2 KB) to everyone. Send the full state each time; the latest value wins. Throttled to 20 per second automatically. Players who join later see it immediately. |
 | `room.peers()` | Array of the **other** players: `[{ peer, presence }]`. `presence` is their last published object or `undefined`. |
-| `room.onPeers(onChange, onClose)` | `onChange(peers)` runs when someone joins, leaves or updates presence. `onClose()` runs if the connection drops: keep the game playable alone. |
+| `room.onPeers(onChange, onClose)` | `onChange(peers)` runs when someone joins, leaves or updates presence. `onClose()` runs if the connection is lost for good: keep the game playable alone. On {{SITE_NAME}} short drops (phone screen off, Wi-Fi switch) are bridged automatically: the player keeps their place and the others see no leave. |
 
 Extra calls that exist only on {{SITE_NAME}} (check before use, e.g. `if (room.send)`):
 

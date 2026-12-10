@@ -22,12 +22,14 @@ const ok = (m) => console.log("✓", m);
 const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, name) });
 const H = { "x-requested-with": "spielhafen", "content-type": "application/json" };
 
+// Login-Link einlösen wie die Bestätigungsseite (/auth/verify zeigt nur einen Knopf, erst der POST meldet an)
+const redeem = (link) => { const u = new URL(link); return fetch(u.origin + "/auth/verify", { method: "POST", headers: { "content-type": "application/json", "x-requested-with": "spielhafen" }, body: JSON.stringify({ token: u.searchParams.get("token"), next: u.searchParams.get("next") }) }); };
 async function login(email) {
   const r = await fetch(APP + "/auth/login", { method: "POST", headers: H, body: JSON.stringify({ email }) });
   const { devLink } = await r.json();
-  const v = await fetch(devLink, { redirect: "manual" });
+  const v = await redeem(devLink);
   const c = v.headers.get("set-cookie");
-  return { cookie: c ? c.split(";")[0] : null, location: v.headers.get("location"), devLink };
+  return { cookie: c ? c.split(";")[0] : null, status: v.status, devLink };
 }
 const as = (cookie) => ({ ...H, cookie });
 const upload = (key, body, title) => fetch(`${APP}/api/games?title=${encodeURIComponent(title)}`, { method: "POST", headers: { authorization: "Bearer " + key, "content-type": "text/html" }, body });
@@ -45,6 +47,7 @@ const admin = (cookie, p, body, method = "POST") => fetch(APP + "/api/admin/" + 
     const boss = await login("jason@example.com");
     const dev = await login("dev@example.com");
     const anna = await login("anna@example.com");
+    const carl = await login("carl@example.com");
     const key = (await (await fetch(APP + "/api/key", { method: "POST", headers: as(dev.cookie) })).json()).apiKey;
     assert.equal((await admin(anna.cookie, "overview")).status, 403);
     ok("Nur Admins kommen in /api/admin");
@@ -102,9 +105,11 @@ const admin = (cookie, p, body, method = "POST") => fetch(APP + "/api/admin/" + 
     assert.equal((await fetch(clean.url)).status, 200);
     ok("Nach 2 Meldungen: Benachrichtigung, Spiel noch online");
     assert.equal((await report(clean.id, "other", boss.cookie)).status, 201);
+    assert.equal((await fetch(clean.url)).status, 200, "anonym zählt nur halb: 2,5 Punkte reichen nicht");
+    assert.equal((await report(clean.id, "other", carl.cookie)).status, 201);
     assert.equal((await fetch(clean.url)).status, 503);
     await player.waitForFunction(() => /allein spielbar/.test(document.getElementById("status").textContent), null, { timeout: 5000 });
-    ok("Nach 3 Meldungen: automatisch offline, Spieler getrennt");
+    ok("Anonyme Meldung zählt halb; nach 3,5 Punkten automatisch offline, Spieler getrennt");
 
     // 5. Admin-Bereich im Browser: freigeben, dann sperren
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: SHOTS ? 2 : 1 });
@@ -114,12 +119,12 @@ const admin = (cookie, p, body, method = "POST") => fetch(APP + "/api/admin/" + 
     page.on("dialog", (d) => d.accept(promptAnswer));
     await ctx.addCookies([{ name: "sid", value: boss.cookie.split("=")[1], url: APP }]);
     await page.goto(APP + "/admin");
-    await page.waitForFunction(() => document.getElementById("nReports").textContent === "3");
+    await page.waitForFunction(() => document.getElementById("nReports").textContent === "4");
     await page.waitForSelector("#notifs .notif");
     await shot(page, "moderation-3-admin-uebersicht.png");
     await page.click('#tabs button[data-tab="reports"]');
     await page.waitForSelector(`#reports tr[data-report]`);
-    assert.equal(await page.locator("#reports tr[data-report]").count(), 3);
+    assert.equal(await page.locator("#reports tr[data-report]").count(), 4);
     await shot(page, "moderation-4-admin-meldungen.png");
     await page.locator("#reports tr[data-report]").first().locator(".act-approve").click();
     await page.waitForFunction(() => !document.querySelector("#reports tr[data-report]"));
@@ -144,7 +149,7 @@ const admin = (cookie, p, body, method = "POST") => fetch(APP + "/api/admin/" + 
     assert.equal((await fetch(phish.url)).status, 410);
     const again = await login("dev@example.com");
     assert.equal(again.cookie, null);
-    assert.equal(again.location, "/login?blocked=1");
+    assert.equal(again.status, 403);
     ok("Account gesperrt: kein Login, kein API-Zugriff, Spiele offline");
     await admin(boss.cookie, `users/${(await admin(boss.cookie, "users")).users.find(u => u.email === "dev@example.com").id}`, { action: "unblock" });
     await admin(boss.cookie, `games/${clean.id}`, { action: "approve" });

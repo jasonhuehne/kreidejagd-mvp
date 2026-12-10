@@ -12,19 +12,21 @@ const { createModeration, REPORT_REASONS } = require("./lib/moderation");
 const { createGames, GameError } = require("./lib/games");
 const { createMcpHandler } = require("./lib/mcp");
 const bundle = require("./lib/bundle");
+const { parseTrustProxy, createClientInfo, APP_SECURITY_HEADERS } = require("./lib/net");
 
 const CONFIG = {
   port: Number(process.env.PORT) || 8080,
   siteName: process.env.SITE_NAME || "Spielhafen", // Platzhalter, bis es einen echten Namen gibt
   dataDir: process.env.DATA_DIR || path.join(__dirname, "data"),
-  baseUrl: process.env.BASE_URL || "",             // leer: aus dem Host-Header ableiten
+  baseUrl: (process.env.BASE_URL || "").replace(/\/$/, ""), // lokal leer: aus dem Host-Header ableiten; in Produktion Pflicht
   // Später zwei Domains: App/Login/Admin (z. B. https://spielhafen.com) und Spiele (z. B. https://spielhafen-games.net).
   // Leer lassen = alles auf einem Host (lokal). Ist GAMES_ORIGIN gesetzt, liefert dieser Host nur noch Spiele aus.
   appOrigin: (process.env.APP_ORIGIN || "").replace(/\/$/, ""),
   gamesOrigin: (process.env.GAMES_ORIGIN || "").replace(/\/$/, ""),
   adminEmails: (process.env.ADMIN_EMAILS || "").split(",").map(e => e.trim().toLowerCase()).filter(Boolean),
   killSwitch: process.env.KILL_SWITCH === "1", // Notschalter ohne Browser: KILL_SWITCH=1 node server.js
-  devMode: process.env.NODE_ENV !== "production",  // lokal: Login-Link direkt anzeigen
+  devMode: process.env.NODE_ENV !== "production",  // lokal: Login-Link direkt anzeigen, erster Account wird Admin
+  trustProxy: parseTrustProxy(process.env.TRUST_PROXY), // Proxy/CDN davor? Dann echte Client-IP aus dessen Header (lib/net.js)
   // Ein Spiel = index.html plus beliebige Dateien (Bilder, Sounds, JS, CSS …)
   maxGameBytes: 20 * 1024 * 1024, // alle Dateien zusammen
   maxFileBytes: 5 * 1024 * 1024,  // pro Datei
@@ -33,13 +35,24 @@ const CONFIG = {
   uploadsPerHour: 30,
   loginsPer10Min: 10,
   reportsPerHour: 10,
+  wsPerIp: Number(process.env.WS_PER_IP) || 40,       // gleichzeitige Spiel-Verbindungen pro IP (eine Familie/Schule teilt sich eine IP)
+  wsConnectsPerMin: Number(process.env.WS_CONNECTS_PER_MIN) || 120, // neue Verbindungen pro IP und Minute
 };
+
+// In Produktion darf die eigene Adresse nie aus dem Host-Header der Anfrage kommen: sonst ließen sich
+// Login-Links auf fremde Domains umbiegen (Account-Übernahme).
+if (!CONFIG.devMode && !CONFIG.baseUrl && !CONFIG.appOrigin) {
+  console.error("NODE_ENV=production braucht BASE_URL (oder APP_ORIGIN), z. B. BASE_URL=https://spielhafen.example");
+  process.exit(1);
+}
+if (!CONFIG.devMode && !CONFIG.adminEmails.length) console.warn("Hinweis: ADMIN_EMAILS ist leer, in Produktion gibt es dann keinen Admin.");
 const PUBLIC_DIR = path.join(__dirname, "public");
 const GAME_ID_RE = /^[a-z0-9]{6,16}$/;
 
 const store = createStore(CONFIG.dataDir);
 const mailer = createDevMailer();
-const auth = createAuth({ store, mailer, secureCookies: !CONFIG.devMode });
+const auth = createAuth({ store, mailer, secureCookies: !CONFIG.devMode, firstUserAdmin: CONFIG.devMode });
+const client = createClientInfo(CONFIG.trustProxy);
 const log = (s) => { if (!process.env.QUIET) console.log(new Date().toISOString().slice(11, 19), s); };
 const mod = createModeration({ store, log, killSwitchEnv: CONFIG.killSwitch });
 setInterval(() => store.sweep(), 10 * 60 * 1000).unref();
@@ -48,7 +61,7 @@ setInterval(() => store.sweep(), 10 * 60 * 1000).unref();
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8" };
 
 function json(res, status, obj, headers = {}) {
-  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers });
+  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...APP_SECURITY_HEADERS, ...headers });
   res.end(JSON.stringify(obj));
 }
 const fail = (res, status, error) => json(res, status, { error });
@@ -70,16 +83,17 @@ async function readJson(req) {
 }
 
 function baseUrl(req) {
-  if (CONFIG.baseUrl) return CONFIG.baseUrl.replace(/\/$/, "");
-  const proto = req.headers["x-forwarded-proto"] || (req.socket.encrypted ? "https" : "http");
-  return `${proto}://${req.headers.host}`;
+  if (CONFIG.baseUrl) return CONFIG.baseUrl;
+  if (!CONFIG.devMode) return CONFIG.appOrigin; // nie dem Host-Header glauben (siehe Startprüfung)
+  return `${client.proto(req)}://${req.headers.host}`;
 }
 const appUrl = (req) => CONFIG.appOrigin || baseUrl(req);
 const gamesUrl = (req) => CONFIG.gamesOrigin || baseUrl(req);
 const hostOf = (o) => { try { return o ? new URL(o).host : null; } catch { return null; } };
 const GAMES_HOST = hostOf(CONFIG.gamesOrigin);
 
-const isAdmin = (user) => user.role === "admin" || CONFIG.adminEmails.includes(user.email);
+// Admin: in Produktion nur über ADMIN_EMAILS. Lokal zusätzlich der erste Account (role "admin").
+const isAdmin = (user) => !!user && (CONFIG.adminEmails.includes(user.email) || (CONFIG.devMode && user.role === "admin"));
 
 // Nach dem Login zurück zur Seite, von der man kam (nur eigene Seiten, z. B. /neu)
 const safeNext = (n) => (typeof n === "string" && /^\/[a-z0-9-]*$/.test(n) ? n : null);
@@ -92,10 +106,15 @@ function allow(key, max, ms) {
   if (w.length >= max) { windows.set(key, w); return false; }
   w.push(now); windows.set(key, w); return true;
 }
+// Alte Zählfenster aufräumen, damit die Map nicht endlos wächst
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, w] of windows) if (!w.length || now - w[w.length - 1] > 3600 * 1000) windows.delete(k);
+}, 10 * 60 * 1000).unref();
 
 // Anlegen/Aktualisieren gemeinsam für REST-API und MCP-Connector, inklusive Prüfung (Moderation)
 const games = createGames({
-  store, config: CONFIG, allow,
+  store, config: CONFIG, allow, isAdmin,
   uploadsPaused: () => mod.settings().killSwitch,
   checkUpload: (draft, files) => mod.checkUpload(draft, files),
   afterSave: (g) => { if (mod.offlineReason(g)) relay.closeGame(g.id); },
@@ -167,7 +186,7 @@ function serveStatic(req, res, rel) {
     if (err) { res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }); return res.end("Nicht gefunden"); }
     const ext = path.extname(file);
     if (ext === ".html") data = data.toString("utf8").replaceAll("{{SITE_NAME_LC}}", CONFIG.siteName.toLowerCase()).replaceAll("{{SITE_NAME}}", CONFIG.siteName);
-    res.writeHead(200, { "content-type": MIME[ext] || "application/octet-stream", "cache-control": "no-cache" });
+    res.writeHead(200, { "content-type": MIME[ext] || "application/octet-stream", "cache-control": "no-cache", ...APP_SECURITY_HEADERS });
     res.end(data);
   });
 }
@@ -313,9 +332,11 @@ async function handleAdmin(req, res, p, admin, url) {
 
 // ---------- Routen ----------
 async function handle(req, res) {
-  const url = new URL(req.url, "http://x");
-  const p = url.pathname;
-  const ip = req.socket.remoteAddress || "?";
+  let url, p;
+  // Kaputte Prozent-Kodierung (z. B. /%E0%A4%A) ist ein Fehler des Aufrufers: 400 statt 500
+  try { url = new URL(req.url, "http://x"); p = url.pathname; decodeURIComponent(p); }
+  catch { res.writeHead(400, { "content-type": "text/plain; charset=utf-8" }); return res.end("Bad request"); }
+  const ip = client.ip(req);
 
   if (p === "/health") return json(res, 200, { ok: true, ...relay.stats() });
 
@@ -341,21 +362,29 @@ async function handle(req, res) {
 
   // ----- Anmeldung -----
   if (p === "/auth/login" && req.method === "POST") {
+    // Nur JSON (wie unsere Login-Seite es schickt): ein Formular einer fremden Seite kann das nicht und löst keine Mails aus
+    if (!/^application\/json\b/i.test(String(req.headers["content-type"] || ""))) return fail(res, 415, "Send JSON.");
     if (!allow("login:" + ip, CONFIG.loginsPer10Min, 10 * 60 * 1000)) return fail(res, 429, "Too many attempts. Please try again in a few minutes.");
     const { email, next } = await readJson(req);
     const e = auth.normalizeEmail(email);
     if (!e) return fail(res, 400, "Please enter a valid email address.");
-    const link = await auth.requestLogin(e, baseUrl(req), safeNext(next));
+    const link = await auth.requestLogin(e, appUrl(req), safeNext(next));
     return json(res, 200, { ok: true, ...(CONFIG.devMode ? { devLink: link } : {}) });
   }
-  if (p === "/auth/verify" && req.method === "GET") {
-    const r = auth.verifyLogin(url.searchParams.get("token"));
-    if (!r) { res.writeHead(302, { location: "/login?expired=1" }); return res.end(); }
-    if (r.blocked) { res.writeHead(302, { location: "/login?blocked=1" }); return res.end(); }
-    res.writeHead(302, { location: safeNext(url.searchParams.get("next")) || "/dashboard", "set-cookie": auth.sessionCookie(r.sid) });
-    return res.end();
+  // Login-Link: GET zeigt nur eine Seite mit „Sign in“-Knopf, der Link wird erst beim Klick eingelöst.
+  // So verbrauchen Mail-Scanner (Outlook Safe Links, Firmen-Gmail), die Links vorab öffnen, ihn nicht.
+  if (p === "/auth/verify" && req.method === "GET") return serveStatic(req, res, "/verify.html");
+  if (p === "/auth/verify" && req.method === "POST") {
+    // Nur unsere eigene Seite (eigener Header): eine fremde Seite kann niemanden in ihr Konto einloggen (Login-CSRF)
+    if (req.headers["x-requested-with"] !== "spielhafen") return fail(res, 403, "Request rejected.");
+    const b = await readJson(req);
+    const r = auth.verifyLogin(b.token);
+    if (!r) return fail(res, 410, "expired");
+    if (r.blocked) return fail(res, 403, "blocked");
+    return json(res, 200, { ok: true, next: safeNext(b.next) || "/dashboard" }, { "set-cookie": auth.sessionCookie(r.sid) });
   }
   if (p === "/auth/logout" && req.method === "POST") {
+    if (req.headers["x-requested-with"] !== "spielhafen") return fail(res, 403, "Request rejected.");
     auth.logout(req);
     return json(res, 200, { ok: true }, { "set-cookie": auth.clearCookie() });
   }
@@ -502,7 +531,7 @@ async function handle(req, res) {
     return res.end(req.method === "HEAD" ? undefined : data);
   }
 
-  if (req.method === "GET") return serveStatic(req, res, decodeURIComponent(p));
+  if (req.method === "GET") return serveStatic(req, res, decodeURIComponent(p)); // p ist oben schon auf gültige Kodierung geprüft
   res.writeHead(405); res.end();
 }
 
@@ -532,10 +561,24 @@ const mcp = createMcpHandler({
 const relay = attachRelay(server, {
   gameExists: (id) => {
     if (mod.settings().killSwitch) return false;
-    if (id === "_lokal") return true;
+    if (id === "_lokal") return CONFIG.devMode; // offener Test-Raum ohne Spiel (alte Demo /kreidejagd.html) nur lokal
     const game = store.gameById(id);
     return !!game && !mod.offlineReason(game);
   },
+  ipOf: (req) => client.ip(req),
+  // Woher darf eine Spiel-Verbindung kommen? Spiele laufen in der Sandbox ohne eigenen Origin (Browser schickt "null"),
+  // dazu die eigenen Domains. Fremde Webseiten (z. B. https://irgendwas.example) werden abgewiesen.
+  originAllowed: (origin, req) => {
+    if (!origin || origin === "null") return true; // Sandbox-Spiele; Programme ohne Browser schicken keinen Origin
+    const own = [CONFIG.appOrigin, CONFIG.gamesOrigin, CONFIG.baseUrl].filter(Boolean);
+    if (!own.length || CONFIG.devMode) own.push(`${client.proto(req)}://${req.headers.host}`);
+    const o = origin.replace(/\/$/, "");
+    if (own.includes(o)) return true;
+    // später eine Subdomain pro Spiel (<id>.spielhafen-games.example)
+    const gh = hostOf(CONFIG.gamesOrigin), oh = hostOf(o);
+    return !!(gh && oh && oh.endsWith("." + gh));
+  },
+  limits: { maxPerIp: CONFIG.wsPerIp, connectsPerMin: CONFIG.wsConnectsPerMin, graceMs: Number(process.env.RELAY_GRACE_MS) || undefined },
   log,
 });
 

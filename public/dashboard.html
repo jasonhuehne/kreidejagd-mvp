@@ -299,7 +299,7 @@ $("#newKey").addEventListener("click", async () => {
   $("#keyOut").firstChild.classList.add("mono");
   renderCurl(apiKey);
 });
-$("#logout").addEventListener("click", async () => { await fetch("/auth/logout", { method: "POST" }); location.href = "/"; });
+$("#logout").addEventListener("click", async () => { await fetch("/auth/logout", { method: "POST", headers: { "x-requested-with": "spielhafen" } }); location.href = "/"; });
 
 loadMe().then(loadGames).catch(() => {});
 setInterval(() => loadGames().catch(() => {}), 5000); // Live-Spielerzahlen

@@ -27,14 +27,22 @@ Voraussetzung: Node.js 18 oder neuer.
     npm install
     node server.js
 
-Dann http://localhost:8080 öffnen, auf „Spiel hochladen“ klicken und eine E-Mail eingeben. Lokal wird **keine echte Mail verschickt**: Der Login-Link steht im Terminal und direkt auf der Seite. Der erste Account wird Admin.
+Dann http://localhost:8080 öffnen, auf „Spiel hochladen“ klicken und eine E-Mail eingeben. Lokal wird **keine echte Mail verschickt**: Der Login-Link steht im Terminal und direkt auf der Seite. Er öffnet eine Seite mit „Sign in“-Knopf; erst der Klick meldet an (Mail-Scanner, die Links vorab öffnen, verbrauchen ihn so nicht). Lokal wird der erste Account Admin.
 
-Einstellungen über Umgebungsvariablen: `PORT`, `SITE_NAME` (Platzhalter „Spielhafen“), `DATA_DIR`, `BASE_URL`, `NODE_ENV=production` (zeigt den Login-Link nicht mehr an, setzt `Secure`-Cookies), `ADMIN_EMAILS` (kommagetrennt, zusätzlich zum ersten Account), `APP_ORIGIN` und `GAMES_ORIGIN` (zwei Domains, siehe unten), `KILL_SWITCH=1` (Notschalter beim Start, ohne Browser).
+Einstellungen über Umgebungsvariablen: `PORT`, `SITE_NAME` (Platzhalter „Spielhafen“), `DATA_DIR`, `BASE_URL`, `NODE_ENV=production` (zeigt den Login-Link nicht mehr an, setzt `Secure`-Cookies), `ADMIN_EMAILS` (kommagetrennt; lokal zusätzlich zum ersten Account), `APP_ORIGIN` und `GAMES_ORIGIN` (zwei Domains, siehe unten), `KILL_SWITCH=1` (Notschalter beim Start, ohne Browser), `TRUST_PROXY`, `WS_PER_IP`, `WS_CONNECTS_PER_MIN`.
+
+### Online betreiben (`NODE_ENV=production`)
+
+- **`BASE_URL` ist Pflicht** (oder `APP_ORIGIN`), sonst startet der Server nicht. Login-Links werden nie aus dem Host-Header einer Anfrage gebaut (sonst ließen sie sich auf fremde Domains umbiegen).
+- **Admin nur über `ADMIN_EMAILS`**. Der erste Account wird online kein Admin.
+- **`TRUST_PROXY`**, sobald ein Proxy oder CDN davor steht, damit Ratenlimits und Melder die echte Client-IP sehen: `cloudflare` (liest `CF-Connecting-IP`) oder die Anzahl eigener Proxys, meist `1` (liest `X-Forwarded-For` von rechts). Ohne Proxy leer lassen, sonst kann jeder seine IP fälschen.
+- Plattform-Seiten und API senden `X-Frame-Options: DENY` und `frame-ancestors 'none'` (kein Einbetten, Clickjacking). Login-Mails nur per JSON, Einlösen und Abmelden nur mit eigenem Header (CSRF).
+- Relay: höchstens `WS_PER_IP` (40) gleichzeitige und `WS_CONNECTS_PER_MIN` (120) neue Verbindungen pro IP. Fremde Webseiten (Origin) werden abgewiesen, Spiele aus der Sandbox (Origin `null`) und die eigenen Domains sind erlaubt. Der offene Test-Raum ohne Spiel (`/kreidejagd.html`) gibt es nur lokal.
 
 ## Melden, Admin und Notschalter
 
 - **Leiste im Spiel**: unten rechts „Hosted with Spielhafen · Report · Invite players“. „Report“ öffnet `/report?game=<id>` auf der App-Domain (Grund, Details, optional E-Mail, kein Account nötig, 10 Meldungen pro Stunde und IP).
-- **Grenzen** (im Admin unter „Regeln“ einstellbar, Start: 3 und 3): ab *Benachrichtigen ab* verschiedenen Meldern kommt eine Benachrichtigung, ab *Automatisch offline ab* geht das Spiel vorläufig offline („Wird geprüft“), bis ein Admin freigibt oder sperrt. 0 schaltet die jeweilige Stufe ab.
+- **Grenzen** (im Admin unter „Regeln“ einstellbar, Start: 3 und 5): ab *Benachrichtigen ab* verschiedenen Meldern kommt eine Benachrichtigung, ab *Automatisch offline ab* Punkten (angemeldeter Melder 1, anonymer ½, damit ein paar wechselnde Handy-IPs nicht reichen) geht das Spiel vorläufig offline („Wird geprüft“), bis ein Admin freigibt oder sperrt. 0 schaltet die jeweilige Stufe ab.
 - **Automatische Prüfung** beim Upload und bei jeder neuen Version: lokale Regeln für Phishing (Passwort-, Karten-, Bankfelder, Formulare an fremde Adressen, Marken plus Login), Krypto-Miner, Weiterleitungen, verschleierten Code, fremde Frames/Skripte und eigene Begriffe. Modus „Verdächtiges erst nach Freigabe“ (Standard), „Nur markieren“ oder „Aus“. Später lassen sich in `lib/moderation.js` externe Dienste ergänzen (z. B. Safe Browsing, KI-Moderation, Hash-Abgleich).
 - **Sperren**: Spiel gesperrt = Link zeigt „Nicht verfügbar“ (410). Account gesperrt = kein Login, kein API-Zugriff, alle Spiele offline.
 - **Notschalter**: alle Spiele sofort offline (503 mit eigenem Text), alle Spieler getrennt, Uploads pausiert. Login, Dashboard und Admin laufen weiter.
@@ -80,20 +88,24 @@ Die **Bauanleitung für die KI** steht in `docs/ki-anleitung.md` (Englisch, dami
 
 ## Tests
 
-    npm install playwright
+    npm install               # Playwright ist Dev-Abhängigkeit; einmal: npx playwright install chromium
+    npm test                  # alle Suites (läuft auch per GitHub Actions bei jedem Push/PR)
     node test/hosting.js      # anmelden, Original-Artifact hochladen, zwei Tabs bis zum Sieg, Entdecken, API, Löschen
     node test/moderation.js   # Prüfung, Melden, Grenzen, Admin, Sperren, Notschalter, getrennte Domains
     node test/multi-file.js   # mehrere Dateien: ZIP, Ordner, JSON, Connector, Sandbox-Auslieferung, Limits, Pfad-Tricks, Prüfung, alte Spiele
     node test/chat-upload.js  # MCP: Anleitung, veröffentlichen, ändern, Rechte; Rechenduell mit 3 Spielern und Host-Wechsel; /neu
+    node test/security.js     # Betrieb: BASE_URL-Pflicht, Admin, Proxy-IP, Login-Bestätigung, CSRF, Header, Relay-Limits/Origin, Reconnect
     node test/zwei-tabs.js    # alter Relay-Test mit /kreidejagd.html (Server muss auf 8080 laufen)
 
 `SHOTS=1 node test/hosting.js` schreibt Screenshots nach `screenshots/`.
 
 ## Protokoll (JSON über `/ws?room=<id>&game=<id>`)
 
-Client an Server: `{t:"presence", d}` · `{t:"msg", type, d, to?}`
-Server an Client: `{t:"welcome", id, peers:[{peer,presence}]}` · `{t:"join", peer}` · `{t:"leave", peer}` · `{t:"presence", peer, d}` · `{t:"msg", from, type, d}`
+Client an Server: `{t:"presence", d}` · `{t:"msg", type, d, to?}` · `{t:"bye"}` (bewusst gehen)
+Server an Client: `{t:"welcome", id, key, resumed, peers:[{peer,presence}]}` · `{t:"join", peer}` · `{t:"leave", peer}` · `{t:"presence", peer, d}` · `{t:"msg", from, type, d}`
+
+**Reconnect:** Reißt die Verbindung ab (Handy-Bildschirm aus, WLAN-Wechsel), hält der Relay den Platz 20 Sekunden frei (mit Presence, die anderen sehen kein `leave`). Das SDK verbindet selbst neu mit `&peer=<id>&key=<key>` aus dem `welcome` und behält so seine ID; Nachrichten aus der Pause werden nachgesendet (höchstens 100). Danach gibt es einen neuen Platz mit neuer ID. Wer den Tab schließt oder `leave()` aufruft, schickt `bye` und ist sofort weg. `room.status`/`room.onStatus` melden `connected`, `reconnecting`, `closed`; die Leiste im Spiel zeigt „Reconnecting…“. `onClose` kommt erst, wenn es nach etwa 2 Minuten nicht klappt oder das Spiel offline genommen wurde.
 
 ## Bewusst noch nicht dabei
 
-E-Mail-Benachrichtigung an den Admin (lokal: im Admin-Bereich und im Terminal), externe Prüfdienste (auch für Bilder und Sounds in Spielen aus mehreren Dateien; lokal werden nur Textdateien geprüft), Einspruch für Uploader, Pläne (Free/Pro), Testlink ohne Account, echter Mailversand und Google-Login, Deployment, Reconnect, Schutz gegen Schummeln, OAuth für den MCP-Connector.
+E-Mail-Benachrichtigung an den Admin (lokal: im Admin-Bereich und im Terminal), externe Prüfdienste (auch für Bilder und Sounds in Spielen aus mehreren Dateien; lokal werden nur Textdateien geprüft), Einspruch für Uploader, Pläne (Free/Pro), Testlink ohne Account, echter Mailversand und Google-Login, Deployment, Schutz gegen Schummeln, OAuth für den MCP-Connector.
