@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard – {{SITE_NAME}}</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  .drop { display: block; border: 2px dashed var(--line); border-radius: 14px; padding: 28px; text-align: center; transition: .15s; cursor: pointer; }
+  .drop.over { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 8%, transparent); }
+  .drop strong { display: block; font-size: 18px; margin-bottom: 4px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .grid { display: grid; gap: 14px; margin: 16px 0 28px; }
+  .game { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; align-items: start; }
+  .game .t { font-weight: 700; font-size: 18px; border: 0; background: transparent; padding: 0; color: inherit; font-family: inherit; width: 100%; border-bottom: 1px dashed transparent; }
+  .game .t:hover, .game .t:focus { border-bottom-color: var(--line); outline: none; }
+  .game .link { font-family: ui-monospace, monospace; font-size: 14px; word-break: break-all; }
+  .game .stats { display: flex; gap: 8px; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
+  .game .actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; grid-row: span 3; }
+  @media (max-width: 640px) { .game { grid-template-columns: 1fr; } .game .actions { justify-content: flex-start; grid-row: auto; } }
+  .head { display: flex; align-items: baseline; gap: 12px; margin: 28px 0 0; }
+  .head h2 { margin: 0; }
+  .empty { text-align: center; color: var(--muted); padding: 24px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="top">
+    <a class="logo" href="/">{{SITE_NAME}}<span>.</span></a>
+    <span class="spacer"></span>
+    <a class="link" href="/entdecken">Entdecken</a>
+    <a class="link on" href="/dashboard">Dashboard</a>
+    <span class="muted" id="who"></span>
+    <button class="btn small" id="logout">Abmelden</button>
+  </nav>
+
+  <h1 style="font-size:32px">Deine Spiele</h1>
+
+  <div class="card">
+    <label class="drop" id="drop">
+      <strong>HTML-Datei hierher ziehen</strong>
+      <span class="muted">oder klicken zum Auswählen · eine Datei, höchstens <span id="maxMb">2</span> MB</span>
+      <input type="file" id="file" accept=".html,.htm,text/html" hidden>
+    </label>
+    <div class="row" style="margin-top:12px">
+      <label for="vis" class="muted">Sichtbarkeit beim Hochladen:</label>
+      <select id="vis">
+        <option value="public">Öffentlich (auf „Entdecken“)</option>
+        <option value="unlisted">Nur mit Link</option>
+      </select>
+    </div>
+    <div id="upMsg"></div>
+  </div>
+
+  <div class="head"><h2>Online</h2><span class="muted" id="count"></span></div>
+  <div class="grid" id="games"></div>
+
+  <div class="card">
+    <h2>Hochladen aus dem Chat</h2>
+    <p class="muted" style="margin:0">Mit deinem persönlichen Schlüssel kann eine KI oder ein Skript Spiele direkt hochladen. Später übernimmt das der Connector im Chat.</p>
+    <div class="row" style="margin-top:12px">
+      <span>Schlüssel: <span class="mono" id="keyHint">keiner</span></span>
+      <button class="btn small" id="newKey">Neuen Schlüssel erzeugen</button>
+    </div>
+    <div id="keyOut"></div>
+    <pre id="curl"></pre>
+  </div>
+
+  <footer>Free-Plan · Spiele sind standardmäßig öffentlich.</footer>
+</div>
+
+<template id="tpl">
+  <div class="card game">
+    <input class="t" aria-label="Titel">
+    <div class="actions">
+      <a class="btn small primary open" target="_blank" rel="noopener">Spielen</a>
+      <button class="btn small copy">Link kopieren</button>
+      <label class="btn small">Neue Version<input type="file" class="replace" accept=".html,.htm,text/html" hidden></label>
+      <button class="btn small danger del">Löschen</button>
+    </div>
+    <div class="link"></div>
+    <div class="stats">
+      <select class="vis small" aria-label="Sichtbarkeit">
+        <option value="public">Öffentlich</option>
+        <option value="unlisted">Nur mit Link</option>
+      </select>
+      <span class="pill views"></span>
+      <span class="pill live"></span>
+      <span class="when"></span>
+    </div>
+  </div>
+</template>
+
+<script>
+const H = { "x-requested-with": "spielhafen" };
+const $ = (s, el = document) => el.querySelector(s);
+let limits = { maxBytes: 2 * 1024 * 1024 };
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { ...H, ...(opts.headers || {}) } });
+  if (r.status === 401) { location.href = "/login"; throw new Error("nicht angemeldet"); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "Das hat nicht geklappt.");
+  return d;
+}
+function notice(el, text, err) {
+  el.replaceChildren();
+  if (!text) return;
+  const n = document.createElement("div"); n.className = "notice" + (err ? " err" : ""); n.textContent = text; el.append(n);
+}
+const ago = (t) => {
+  const s = Math.round((Date.now() - t) / 1000);
+  if (s < 60) return "gerade eben"; if (s < 3600) return `vor ${Math.round(s / 60)} Min.`;
+  if (s < 86400) return `vor ${Math.round(s / 3600)} Std.`; return new Date(t).toLocaleDateString("de-DE");
+};
+
+async function loadMe() {
+  const me = await api("/api/me");
+  $("#who").textContent = me.email;
+  limits = me.limits;
+  $("#maxMb").textContent = Math.round(limits.maxBytes / 1048576);
+  $("#keyHint").textContent = me.apiKeyHint || "keiner";
+  renderCurl(me.apiKeyHint ? "DEIN_SCHLÜSSEL" : null);
+}
+function renderCurl(key) {
+  $("#curl").textContent = key
+    ? `curl -X POST "${location.origin}/api/games?title=Mein%20Spiel" \\\n  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: text/html" \\\n  --data-binary @spiel.html`
+    : "Erzeuge zuerst einen Schlüssel.";
+}
+
+async function loadGames() {
+  const { games } = await api("/api/games");
+  $("#count").textContent = games.length ? `${games.length} von ${limits.maxGames}` : "";
+  const list = $("#games");
+  if (!games.length) { list.innerHTML = '<div class="card empty">Noch keine Spiele. Zieh oben eine HTML-Datei hinein.</div>'; return; }
+  // Nur neu aufbauen, wenn der Nutzer gerade nichts bearbeitet
+  if (list.contains(document.activeElement) && document.activeElement.matches("input.t")) return;
+  list.replaceChildren(...games.map(renderGame));
+}
+
+function renderGame(g) {
+  const el = $("#tpl").content.firstElementChild.cloneNode(true);
+  el.dataset.id = g.id;
+  const t = $(".t", el); t.value = g.title;
+  t.addEventListener("change", () => api(`/api/games/${g.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: t.value }) }).catch(e => alert(e.message)));
+  t.addEventListener("keydown", (e) => { if (e.key === "Enter") t.blur(); });
+  $(".open", el).href = g.url;
+  $(".link", el).textContent = g.url;
+  $(".copy", el).addEventListener("click", async (e) => {
+    await navigator.clipboard.writeText(g.url).catch(() => {});
+    e.target.textContent = "Kopiert!"; setTimeout(() => { e.target.textContent = "Link kopieren"; }, 1500);
+  });
+  const vis = $(".vis", el); vis.value = g.visibility;
+  vis.addEventListener("change", () => api(`/api/games/${g.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ visibility: vis.value }) }).catch(e => alert(e.message)));
+  $(".views", el).textContent = `${g.views} Aufrufe`;
+  const live = $(".live", el);
+  live.textContent = g.live.players ? `● ${g.live.players} spielen gerade` : "niemand online";
+  if (!g.live.players) live.classList.remove("live");
+  $(".when", el).textContent = "aktualisiert " + ago(g.updatedAt);
+  $(".replace", el).addEventListener("change", async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try { await api(`/api/games/${g.id}`, { method: "PUT", headers: { "content-type": "text/html" }, body: f }); loadGames(); notice($("#upMsg"), `„${g.title}“ aktualisiert. Der Link bleibt gleich.`); }
+    catch (err) { notice($("#upMsg"), err.message, true); }
+  });
+  $(".del", el).addEventListener("click", async () => {
+    if (!confirm(`„${g.title}“ wirklich löschen? Der Link funktioniert danach nicht mehr.`)) return;
+    try { await api(`/api/games/${g.id}`, { method: "DELETE" }); loadGames(); } catch (err) { alert(err.message); }
+  });
+  return el;
+}
+
+async function upload(file) {
+  const msg = $("#upMsg");
+  if (!file) return;
+  if (file.size > limits.maxBytes) return notice(msg, `Die Datei ist zu groß (höchstens ${Math.round(limits.maxBytes / 1048576)} MB).`, true);
+  notice(msg, `Lade „${file.name}“ hoch …`);
+  try {
+    const g = await api(`/api/games?visibility=${$("#vis").value}`, { method: "POST", headers: { "content-type": "text/html" }, body: file });
+    msg.replaceChildren();
+    const n = document.createElement("div"); n.className = "notice"; n.id = "uploaded";
+    n.append("Online! ");
+    const a = document.createElement("a"); a.href = g.url; a.target = "_blank"; a.textContent = g.url; n.append(a);
+    msg.append(n);
+    loadGames();
+  } catch (err) { notice(msg, err.message, true); }
+}
+
+const drop = $("#drop");
+$("#file").addEventListener("change", (e) => { upload(e.target.files[0]); e.target.value = ""; });
+["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", (e) => upload(e.dataTransfer.files[0]));
+
+$("#newKey").addEventListener("click", async () => {
+  if ($("#keyHint").textContent !== "keiner" && !confirm("Der alte Schlüssel funktioniert danach nicht mehr. Weiter?")) return;
+  const { apiKey } = await api("/api/key", { method: "POST" });
+  $("#keyHint").textContent = apiKey.slice(0, 7) + "…" + apiKey.slice(-4);
+  notice($("#keyOut"), `Dein neuer Schlüssel (wird nur jetzt angezeigt): ${apiKey}`);
+  $("#keyOut").firstChild.classList.add("mono");
+  renderCurl(apiKey);
+});
+$("#logout").addEventListener("click", async () => { await fetch("/auth/logout", { method: "POST" }); location.href = "/"; });
+
+loadMe().then(loadGames).catch(() => {});
+setInterval(() => loadGames().catch(() => {}), 5000); // Live-Spielerzahlen
+</script>
+</body>
+</html>

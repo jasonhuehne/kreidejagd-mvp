@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anmelden – {{SITE_NAME}}</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  .box { max-width: 440px; margin: 48px auto; }
+  form { display: flex; gap: 8px; margin-top: 16px; }
+  form input { flex: 1; min-width: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="top">
+    <a class="logo" href="/">{{SITE_NAME}}<span>.</span></a>
+    <span class="spacer"></span>
+    <a class="link" href="/entdecken">Entdecken</a>
+  </nav>
+  <div class="card box">
+    <h2>Anmelden oder registrieren</h2>
+    <p class="muted" style="margin:0">Wir schicken dir einen Login-Link per E-Mail. Ein Passwort brauchst du nicht. Mitspieler brauchen keinen Account.</p>
+    <form id="f">
+      <input type="email" id="email" required placeholder="du@example.com" autocomplete="email" aria-label="E-Mail-Adresse">
+      <button class="btn primary" id="send">Link senden</button>
+    </form>
+    <div id="msg"></div>
+  </div>
+</div>
+<script>
+  const msg = document.getElementById("msg");
+  if (new URLSearchParams(location.search).has("abgelaufen"))
+    msg.innerHTML = '<div class="notice err">Dieser Login-Link ist abgelaufen oder wurde schon benutzt. Fordere einfach einen neuen an.</div>';
+  document.getElementById("f").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("send");
+    btn.disabled = true;
+    const r = await fetch("/auth/login", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: document.getElementById("email").value }) });
+    const d = await r.json().catch(() => ({}));
+    btn.disabled = false;
+    msg.replaceChildren();
+    const box = document.createElement("div");
+    box.className = "notice" + (r.ok ? "" : " err");
+    if (!r.ok) box.textContent = d.error || "Das hat nicht geklappt.";
+    else {
+      box.textContent = "Schau in dein Postfach und klick auf den Link. Er gilt 15 Minuten.";
+      if (d.devLink) { // nur in der lokalen Demo: es wird keine echte Mail verschickt
+        const p = document.createElement("p"); p.style.margin = "10px 0 0";
+        p.innerHTML = '<span class="pill">Lokaler Modus</span> Keine echte Mail. ';
+        const a = document.createElement("a"); a.href = d.devLink; a.id = "devLink"; a.textContent = "Login-Link öffnen";
+        p.append(a); box.append(p);
+      }
+    }
+    msg.append(box);
+  });
+</script>
+</body>
+</html>

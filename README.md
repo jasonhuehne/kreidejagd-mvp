@@ -1,10 +1,14 @@
-# Kreidejagd-MVP: Relay, SDK und Testspiel
+# Spielhafen (Arbeitsname): Multiplayer-Spiele aus dem Chat online stellen
 
-Drei Teile:
+Lokale Demo. Ein Node-Prozess enthält alles:
 
-- `server.js`: generischer WebSocket-Relay. Kennt keine Spiele, nur Räume. Liefert außerdem die Dateien aus `public/` aus.
-- `public/multiplayer.js`: Browser-SDK (`Multiplayer.join()`, `presence`, `peers`, `onPeers`, `send`, `on`, `inviteLink`).
-- `public/kreidejagd.html`: Jasons Kreidejagd, portiert vom Artifact. Geänderte Stellen sind mit `PORT:` markiert.
+- **Plattform-Seiten**: Startseite `/`, Anmeldung `/login`, Dashboard `/dashboard`, Entdecken `/entdecken`.
+- **Hosting**: hochgeladene Spiele unter `/g/<id>`. SDK (`multiplayer.js`) und Artifact-Adapter (`host.js`) werden automatisch eingesetzt, Claude-Artifacts mit `window.claude.use("room")` laufen also unverändert. Das Spiel läuft in einer Sandbox (CSP `sandbox`) und kommt nicht an das Login-Cookie.
+- **Relay** (`lib/relay.js`): generischer WebSocket-Relay, Räume gehören immer zu einem Spiel.
+- **Anmeldung** (`lib/auth.js`): Login-Link per E-Mail, kein Passwort. Mitspieler brauchen keinen Account.
+- **Speicher** (`lib/store.js`): `data/db.json` plus `data/games/<id>.html`.
+
+Anmeldung, Speicher und Relay sind eigene Module, damit man sie beim Online-Gehen austauschen kann (z. B. Supabase Auth/Postgres, ein Objektspeicher, Supabase Realtime oder Cloudflare).
 
 ## Lokal starten
 
@@ -13,22 +17,34 @@ Voraussetzung: Node.js 18 oder neuer.
     npm install
     node server.js
 
-Dann http://localhost:8080 öffnen. Die Adresszeile bekommt automatisch `?room=…`. Diesen Link (oder den Knopf „Einladungslink kopieren“) in einem zweiten Tab öffnen, dann spielen beide zusammen.
+Dann http://localhost:8080 öffnen, auf „Spiel hochladen“ klicken und eine E-Mail eingeben. Lokal wird **keine echte Mail verschickt**: Der Login-Link steht im Terminal und direkt auf der Seite. Der erste Account wird Admin.
 
-## Protokoll (JSON über `/ws?room=<id>`)
+Einstellungen über Umgebungsvariablen: `PORT`, `SITE_NAME` (Platzhalter „Spielhafen“), `DATA_DIR`, `BASE_URL`, `NODE_ENV=production` (zeigt den Login-Link nicht mehr an, setzt `Secure`-Cookies).
+
+## Upload per API (Grundlage für den Chat-Connector)
+
+Im Dashboard einen Schlüssel erzeugen, dann:
+
+    curl -X POST "http://localhost:8080/api/games?title=Mein%20Spiel&visibility=public" \
+      -H "Authorization: Bearer sk_…" -H "Content-Type: text/html" --data-binary @spiel.html
+
+Antwort: `{ id, url, title, visibility, … }`. Weitere Endpunkte: `GET /api/games`, `PUT /api/games/<id>` (neue Version, gleicher Link), `PATCH /api/games/<id>` (`title`, `visibility`: `public` oder `unlisted`), `DELETE /api/games/<id>`, `GET /api/discover`.
+
+Grenzen: 2 MB pro Datei, 20 Spiele pro Account, 30 Uploads pro Stunde, 10 Login-Anfragen pro 10 Minuten und IP.
+
+## Tests
+
+    npm install playwright
+    node test/hosting.js      # anmelden, Original-Artifact hochladen, zwei Tabs bis zum Sieg, Entdecken, API, Löschen
+    node test/zwei-tabs.js    # alter Relay-Test mit /kreidejagd.html (Server muss auf 8080 laufen)
+
+`SHOTS=1 node test/hosting.js` schreibt Screenshots nach `screenshots/`.
+
+## Protokoll (JSON über `/ws?room=<id>&game=<id>`)
 
 Client an Server: `{t:"presence", d}` · `{t:"msg", type, d, to?}`
 Server an Client: `{t:"welcome", id, peers:[{peer,presence}]}` · `{t:"join", peer}` · `{t:"leave", peer}` · `{t:"presence", peer, d}` · `{t:"msg", from, type, d}`
 
-Grenzen: 16 KB pro Nachricht, 16 Spieler pro Raum, 60 Nachrichten/s pro Verbindung. Das SDK schickt Presence höchstens 20-mal pro Sekunde und nur bei Änderung.
-
-## Automatischer Test
-
-    npm install playwright && npx playwright install chromium
-    node test/zwei-tabs.js
-
-Öffnet zwei Tabs, lässt Tab A zehn Sterne sammeln und prüft in Tab B Punktestand, Siegmeldung, Revanche und Abmeldung.
-
 ## Bewusst noch nicht dabei
 
-Hosting/Upload, Reconnect nach Verbindungsabbruch, Schutz gegen Schummeln, Skill und MCP-Connector.
+Melden und Admin-Sperre, Pläne (Free/Pro), Testlink ohne Account, echter Mailversand und Google-Login, Deployment, Reconnect, Schutz gegen Schummeln, MCP-Connector.

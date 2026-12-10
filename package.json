@@ -2,8 +2,13 @@
   "name": "kreidejagd-mvp",
   "version": "0.1.0",
   "private": true,
-  "description": "Generischer Multiplayer-Relay, Browser-SDK und Testspiel Kreidejagd",
+  "description": "Hosting für Multiplayer-Browserspiele: Upload, öffentlicher Link, Relay und SDK",
   "main": "server.js",
-  "scripts": { "start": "node server.js" },
-  "dependencies": { "ws": "^8.18.0" }
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/hosting.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
 }

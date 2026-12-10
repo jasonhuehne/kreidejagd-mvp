@@ -1,3 +1,47 @@
-<!doctype html><meta charset="utf-8"><title>Spiele</title>
-<script>location.replace("kreidejagd.html" + location.search);</script>
-<a href="kreidejagd.html">Kreidejagd</a>
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{SITE_NAME}} – Multiplayer-Spiele aus dem Chat online stellen</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  .hero { padding: 40px 0 24px; max-width: 720px; }
+  .hero h1 { font-size: 52px; }
+  .hero p { font-size: 19px; color: var(--muted); margin: 0 0 24px; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 32px 0; }
+  @media (max-width: 720px) { .steps { grid-template-columns: 1fr; } .hero h1 { font-size: 38px; } }
+  .steps .n { font-weight: 800; color: var(--brand); font-size: 14px; }
+  .steps h3 { margin: 4px 0 6px; }
+  .steps p { margin: 0; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="top">
+    <a class="logo" href="/">{{SITE_NAME}}<span>.</span></a>
+    <span class="spacer"></span>
+    <a class="link" href="/entdecken">Entdecken</a>
+    <a class="link" href="/dashboard" id="navDash">Anmelden</a>
+  </nav>
+
+  <section class="hero">
+    <h1>Dein Multiplayer-Spiel aus dem Chat, mit einem Klick online.</h1>
+    <p>Du hast mit Claude, ChatGPT oder Gemini ein Browserspiel gebaut? Lade die HTML-Datei hoch und bekomm sofort einen Link. Deine Freunde spielen live mit, ohne Anmeldung und ohne Installation.</p>
+    <a class="btn primary" href="/dashboard">Spiel hochladen</a>
+    <a class="btn" href="/entdecken">Spiele entdecken</a>
+  </section>
+
+  <section class="steps">
+    <div class="card"><div class="n">1</div><h3>Im Chat bauen</h3><p>Lass dir ein Spiel bauen. Artifacts aus Claude mit Mehrspieler-Raum laufen ohne Änderung.</p></div>
+    <div class="card"><div class="n">2</div><h3>Hochladen</h3><p>Datei ins Dashboard ziehen oder direkt aus dem Chat hochladen lassen.</p></div>
+    <div class="card"><div class="n">3</div><h3>Link teilen</h3><p>Jeder Link öffnet einen eigenen Raum. Einfach schicken und zusammen spielen.</p></div>
+  </section>
+
+  <footer>Lokale Demo. Ein Beispiel ohne Upload: <a href="/kreidejagd.html">Kreidejagd</a>.</footer>
+</div>
+<script>
+  fetch("/api/me").then(r => { if (r.ok) document.getElementById("navDash").textContent = "Dashboard"; });
+</script>
+</body>
+</html>
