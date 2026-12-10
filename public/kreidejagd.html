@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Kreidejagd</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&display=swap" rel="stylesheet">
+<!-- PORT: Multiplayer-SDK statt Artifact-Room-API -->
+<script src="multiplayer.js"></script>
+<style>
+:root {
+  --page: #d9e0dc;
+  --ink: #1f2b26;
+  --muted: #55655d;
+  --board: #2e4a3f;
+  --board-edge: #8a6a45;
+  --chalk: #f1eee4;
+  --star: #f3d36b;
+  color-scheme: light;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #151d19;
+    --ink: #e6ebe7;
+    --muted: #9aaba2;
+    --board: #24392f;
+    --board-edge: #6b5236;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --page: #151d19;
+  --ink: #e6ebe7;
+  --muted: #9aaba2;
+  --board: #24392f;
+  --board-edge: #6b5236;
+  color-scheme: dark;
+}
+html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font-family: "Gaegu", "Comic Sans MS", "Segoe Print", cursive, sans-serif;
+  font-size: 20px;
+  line-height: 1.35;
+}
+/* PORT: claude-header gibt es nur in Artifacts, hier ein normales header-Element */
+header.top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 10px 16px;
+}
+header.top h1 { margin: 0; font-size: 30px; font-weight: 700; flex: 1; }
+main {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 0 16px 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 18px;
+}
+@media (max-width: 720px) { main { grid-template-columns: 1fr; } }
+.frame {
+  background: var(--board-edge);
+  padding: 10px;
+  border-radius: 6px;
+}
+canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: var(--board);
+  border-radius: 2px;
+  touch-action: none;
+  cursor: crosshair;
+}
+canvas:focus-visible { outline: 3px solid var(--star); outline-offset: 3px; }
+aside h2 { font-size: 24px; margin: 4px 0 8px; }
+#status { color: var(--muted); margin: 0 0 14px; }
+ol { list-style: none; padding: 0; margin: 0 0 18px; }
+li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+li .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; }
+li .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+li.me .name { font-weight: 700; }
+li .pts { font-weight: 700; }
+label { display: block; color: var(--muted); font-size: 18px; margin-bottom: 4px; }
+input {
+  font: inherit;
+  width: 100%;
+  padding: 4px 8px;
+  border: 2px solid var(--muted);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+}
+.hint { color: var(--muted); font-size: 18px; margin-top: 14px; }
+button#invite {
+  font: inherit;
+  font-weight: 700;
+  padding: 4px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+button#invite[hidden] { display: none; }
+</style>
+</head>
+<body>
+<header class="top"><h1>Kreidejagd</h1><button id="invite" hidden>Einladungslink kopieren</button></header>
+<main>
+  <div class="frame"><canvas id="c" tabindex="0" aria-label="Spielfeld: bewege deinen Punkt zu den Sternen"></canvas></div>
+  <aside>
+    <h2>Punkte</h2>
+    <p id="status">Verbinde …</p>
+    <ol id="board"></ol>
+    <label for="nick">Dein Name</label>
+    <input id="nick" maxlength="16" autocomplete="off">
+    <p class="hint">Fahr mit Maus oder Finger über die Tafel, oder nutz die Pfeiltasten. Wer zuerst 10 Sterne hat, gewinnt die Runde.</p>
+  </aside>
+</main>
+<script>
+(() => {
+  const WIN = 10, SPEED = 0.55, R = 0.028, STAR_R = 0.03;
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+  const boardEl = document.getElementById("board");
+  const statusEl = document.getElementById("status");
+  const nickEl = document.getElementById("nick");
+
+  const animals = ["Fuchs", "Dachs", "Otter", "Elster", "Igel", "Luchs", "Möwe", "Biber", "Hase", "Eule"];
+  const me = {
+    x: 0.5, y: 0.5,
+    score: 0, taken: -1, round: 0,
+    hue: Math.floor(Math.random() * 360),
+    nick: animals[Math.floor(Math.random() * animals.length)] + " " + (10 + Math.floor(Math.random() * 90))
+  };
+  nickEl.value = me.nick;
+
+  let room = null;
+  let pending = true;
+  let target = null;
+  const keys = new Set();
+  const smooth = new Map();
+  let winTimer = null;
+
+  function rnd(i, s) {
+    let t = (Math.imul(i + 1, 2654435761) ^ Math.imul(s + 7, 1013904223)) >>> 0;
+    t ^= t >>> 15; t = Math.imul(t, 2246822507) >>> 0;
+    t ^= t >>> 13; t = Math.imul(t, 3266489909) >>> 0;
+    t ^= t >>> 16;
+    return (t >>> 0) / 4294967296;
+  }
+  const starAt = i => ({ x: 0.08 + rnd(i, 1) * 0.84, y: 0.1 + rnd(i, 2) * 0.8 });
+
+  const num = (v, d, lo, hi) => (typeof v === "number" && isFinite(v)) ? Math.min(hi, Math.max(lo, v)) : d;
+  const str = (v, d) => (typeof v === "string" && v.trim()) ? v.trim().slice(0, 16) : d;
+
+  function others() {
+    if (!room) return [];
+    // PORT: der Relay liefert nur echte Mitspieler, kein Filter auf sameTab/kind nötig
+    return room.peers().filter(p => p.presence).map(p => {
+      const s = p.presence || {};
+      return {
+        peer: p.peer,
+        x: num(s.x, 0.5, 0, 1), y: num(s.y, 0.5, 0, 1),
+        score: Math.floor(num(s.score, 0, 0, 99)),
+        taken: Math.floor(num(s.taken, -1, -1, 1e6)),
+        round: Math.floor(num(s.round, 0, 0, 1e6)),
+        hue: num(s.hue, 200, 0, 360),
+        nick: str(s.nick, "Jemand")
+      };
+    });
+  }
+
+  function share() {
+    if (room) room.presence({ x: +me.x.toFixed(4), y: +me.y.toFixed(4), score: me.score, taken: me.taken, round: me.round, hue: me.hue, nick: me.nick }).catch(() => {});
+  }
+
+  nickEl.addEventListener("input", () => { me.nick = str(nickEl.value, me.nick); share(); renderBoard(); });
+
+  function pointerToTarget(e) {
+    const r = canvas.getBoundingClientRect();
+    target = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+  }
+  canvas.addEventListener("pointermove", pointerToTarget);
+  canvas.addEventListener("pointerdown", e => { canvas.focus(); pointerToTarget(e); });
+  canvas.addEventListener("pointerleave", e => { if (e.pointerType !== "mouse") target = null; });
+  const KEYMAP = { ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, w: 1, a: 1, s: 1, d: 1 };
+  window.addEventListener("keydown", e => {
+    if (document.activeElement === nickEl) return;
+    if (KEYMAP[e.key]) { keys.add(e.key); target = null; e.preventDefault(); }
+  });
+  window.addEventListener("keyup", e => keys.delete(e.key));
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  new ResizeObserver(resize).observe(canvas);
+
+  function step(dt) {
+    let vx = 0, vy = 0;
+    if (keys.has("ArrowLeft") || keys.has("a")) vx -= 1;
+    if (keys.has("ArrowRight") || keys.has("d")) vx += 1;
+    if (keys.has("ArrowUp") || keys.has("w")) vy -= 1;
+    if (keys.has("ArrowDown") || keys.has("s")) vy += 1;
+    if (vx || vy) {
+      const l = Math.hypot(vx, vy); me.x += vx / l * SPEED * dt; me.y += vy / l * SPEED * dt;
+    } else if (target) {
+      const dx = target.x - me.x, dy = target.y - me.y, l = Math.hypot(dx, dy);
+      if (l > 0.003) { const m = Math.min(l, SPEED * dt); me.x += dx / l * m; me.y += dy / l * m; }
+    }
+    me.x = Math.min(1, Math.max(0, me.x)); me.y = Math.min(1, Math.max(0, me.y));
+
+    const peers = others();
+    const maxRound = Math.max(me.round, ...peers.map(p => p.round));
+    if (maxRound > me.round) { me.round = maxRound; me.score = 0; clearTimeout(winTimer); winTimer = null; }
+
+    const leader = [me, ...peers.filter(p => p.round === me.round)].find(p => p.score >= WIN);
+    const idx = Math.max(me.taken, ...peers.map(p => p.taken)) + 1;
+    if (!leader) {
+      const st = starAt(idx);
+      if (Math.hypot(st.x - me.x, (st.y - me.y) * 0.75) < R + STAR_R) {
+        me.taken = idx; me.score += 1;
+        if (me.score >= WIN && !winTimer) {
+          winTimer = setTimeout(() => { me.round += 1; me.score = 0; winTimer = null; share(); }, 3000);
+        }
+      }
+    }
+    share();
+    return { peers, idx, leader };
+  }
+
+  function drawDot(x, y, hue, label, isMe, W, H) {
+    const px = x * W, py = y * H, r = R * W;
+    ctx.fillStyle = `hsl(${hue} 70% 72%)`;
+    ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+    if (isMe) { ctx.strokeStyle = "#f1eee4"; ctx.lineWidth = 3; ctx.stroke(); }
+    ctx.fillStyle = "#f1eee4";
+    ctx.font = `700 ${Math.max(14, W * 0.026)}px Gaegu, cursive`;
+    ctx.textAlign = "center";
+    ctx.fillText(label, px, py - r - 6);
+  }
+
+  function drawStar(x, y, W, H, t) {
+    const px = x * W, py = y * H, r = STAR_R * W * (1 + 0.08 * Math.sin(t / 180));
+    ctx.fillStyle = "#f3d36b";
+    ctx.beginPath();
+    for (let k = 0; k < 10; k++) {
+      const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.45 : r;
+      ctx.lineTo(px + Math.cos(a) * rr, py + Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fill();
+  }
+
+  function draw(state, t) {
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = "rgba(241,238,228,0.07)"; ctx.lineWidth = 1;
+    for (let gx = 1; gx < 8; gx++) { ctx.beginPath(); ctx.moveTo(gx * W / 8, 0); ctx.lineTo(gx * W / 8, H); ctx.stroke(); }
+    for (let gy = 1; gy < 6; gy++) { ctx.beginPath(); ctx.moveTo(0, gy * H / 6); ctx.lineTo(W, gy * H / 6); ctx.stroke(); }
+
+    if (!state.leader) { const st = starAt(state.idx); drawStar(st.x, st.y, W, H, t); }
+
+    const seen = new Set();
+    for (const p of state.peers) {
+      seen.add(p.peer);
+      const s = smooth.get(p.peer) || { x: p.x, y: p.y };
+      s.x += (p.x - s.x) * 0.35; s.y += (p.y - s.y) * 0.35;
+      smooth.set(p.peer, s);
+      drawDot(s.x, s.y, p.hue, p.nick, false, W, H);
+    }
+    for (const k of smooth.keys()) if (!seen.has(k)) smooth.delete(k);
+    drawDot(me.x, me.y, me.hue, me.nick, true, W, H);
+
+    if (state.leader) {
+      ctx.fillStyle = "rgba(20,30,25,0.6)"; ctx.fillRect(0, H * 0.38, W, H * 0.24);
+      ctx.fillStyle = "#f3d36b"; ctx.textAlign = "center";
+      ctx.font = `700 ${Math.max(26, W * 0.06)}px Gaegu, cursive`;
+      ctx.fillText(`${state.leader === me ? "Du gewinnst" : state.leader.nick + " gewinnt"}!`, W / 2, H * 0.5);
+      ctx.font = `400 ${Math.max(16, W * 0.03)}px Gaegu, cursive`;
+      ctx.fillStyle = "#f1eee4";
+      ctx.fillText("Gleich startet die nächste Runde …", W / 2, H * 0.57);
+    }
+  }
+
+  let lastBoard = "";
+  function renderBoard(peers = others()) {
+    const rows = [{ ...me, isMe: true }, ...peers.filter(p => p.round === me.round)].sort((a, b) => b.score - a.score);
+    const key = rows.map(r => `${r.nick}|${r.score}|${r.hue}|${r.isMe ? 1 : 0}`).join(";") + "|" + !!room + pending;
+    if (key === lastBoard) return;
+    lastBoard = key;
+    boardEl.replaceChildren(...rows.map(r => {
+      const li = document.createElement("li");
+      if (r.isMe) li.className = "me";
+      const dot = document.createElement("span"); dot.className = "dot"; dot.style.background = `hsl(${r.hue} 70% 62%)`;
+      const name = document.createElement("span"); name.className = "name"; name.textContent = r.isMe ? r.nick + " (du)" : r.nick;
+      const pts = document.createElement("span"); pts.className = "pts"; pts.textContent = String(r.score);
+      li.append(dot, name, pts);
+      return li;
+    }));
+    statusEl.textContent = !room
+      ? (pending ? "Verbinde …" : "Gerade nur allein spielbar.")
+      : peers.length === 0
+        ? "Du bist allein. Teile den Link, dann kann jemand mitspielen."
+        : `${peers.length + 1} Spieler auf der Tafel.`;
+  }
+
+  let last = performance.now();
+  function frame(t) {
+    const dt = Math.min(0.05, (t - last) / 1000); last = t;
+    const state = step(dt);
+    draw(state, t);
+    renderBoard(state.peers);
+    requestAnimationFrame(frame);
+  }
+  resize();
+  renderBoard();
+  requestAnimationFrame(frame);
+
+  // PORT: Multiplayer.join() statt window.claude.use("room")
+  const inviteBtn = document.getElementById("invite");
+  Multiplayer.join().then(r => {
+    pending = false; lastBoard = "";
+    room = r;
+    share();
+    inviteBtn.hidden = false;
+    inviteBtn.onclick = () => {
+      navigator.clipboard.writeText(room.inviteLink()).then(() => {
+        inviteBtn.textContent = "Kopiert!";
+        setTimeout(() => { inviteBtn.textContent = "Einladungslink kopieren"; }, 1500);
+      }).catch(() => prompt("Diesen Link teilen:", room.inviteLink()));
+    };
+    room.onPeers(() => {}, () => { room = null; inviteBtn.hidden = true; lastBoard = ""; renderBoard(); });
+  }).catch(() => { pending = false; lastBoard = ""; renderBoard(); });
+})();
+</script>
+</body>
+</html>
