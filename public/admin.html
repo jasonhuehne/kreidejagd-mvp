@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin – {{SITE_NAME}}</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  .wrap { max-width: 1180px; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 18px; }
+  .tabs button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--muted); padding: 7px 14px; border-radius: 999px; cursor: pointer; }
+  .tabs button.on { color: var(--ink); border-color: var(--ink); font-weight: 600; }
+  .tabs .n { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 12px; text-align: center; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .stat b { display: block; font-size: 28px; line-height: 1.1; }
+  .stat span { color: var(--muted); font-size: 14px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 860px) { .cols { grid-template-columns: 1fr; } }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; }
+  td .btn { margin: 0 4px 4px 0; }
+  .st-active { color: var(--ok); border-color: var(--ok); }
+  .st-review { color: #a15c00; border-color: #a15c00; }
+  .st-blocked, .st-deleted { color: var(--danger); border-color: var(--danger); }
+  .kill { border: 2px solid var(--danger); }
+  .kill.on { background: color-mix(in srgb, var(--danger) 10%, var(--card)); }
+  .kill h2 { color: var(--danger); }
+  .notif { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .notif.unread { font-weight: 600; }
+  .set { display: grid; grid-template-columns: 1fr 230px; gap: 10px 14px; align-items: center; }
+  .set input[type=number] { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; width: 100%; }
+  .set textarea, .kill textarea { grid-column: 1 / -1; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 60px; width: 100%; }
+  .small { font-size: 13px; }
+  .filters { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  [hidden] { display: none !important; }
+  .find { font-size: 12px; color: var(--muted); }
+  .find.high { color: var(--danger); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="top">
+    <a class="logo" href="/">{{SITE_NAME}}<span>.</span></a>
+    <span class="pill">Admin</span>
+    <span class="spacer"></span>
+    <a class="link" href="/entdecken">Entdecken</a>
+    <a class="link" href="/dashboard">Dashboard</a>
+    <span class="muted" id="who"></span>
+  </nav>
+
+  <div id="denied" class="card" hidden>Dieser Bereich ist nur für Admins.</div>
+
+  <div id="app" hidden>
+    <div class="tabs" id="tabs">
+      <button data-tab="overview" class="on">Übersicht</button>
+      <button data-tab="reports">Meldungen <span class="n" id="nReports" hidden></span></button>
+      <button data-tab="games">Spiele <span class="n" id="nReview" hidden></span></button>
+      <button data-tab="users">Accounts</button>
+      <button data-tab="audit">Protokoll</button>
+    </div>
+
+    <section data-panel="overview">
+      <div class="stats" id="stats"></div>
+      <div class="cols">
+        <div style="display:grid;gap:16px;align-content:start">
+          <div class="card kill" id="kill">
+            <h2>Notschalter</h2>
+            <p class="muted small" id="killText" style="margin-top:0"></p>
+            <textarea id="killMsg" placeholder="Text für Besucher (optional), z. B. „Wir sind gleich wieder da.“"></textarea>
+            <div style="margin-top:10px"><button class="btn danger" id="killBtn"></button></div>
+          </div>
+          <div class="card">
+            <h2>Regeln</h2>
+            <div class="set">
+              <label for="notifyAt">Benachrichtigen ab … Meldungen<br><span class="muted small">0 = nie</span></label>
+              <input type="number" id="notifyAt" min="0" max="1000">
+              <label for="autoHideAt">Automatisch offline ab … Meldungen<br><span class="muted small">0 = nie, nur Benachrichtigung</span></label>
+              <input type="number" id="autoHideAt" min="0" max="1000">
+              <label for="scanMode">Automatische Prüfung beim Upload</label>
+              <select id="scanMode">
+                <option value="hold">Verdächtiges erst nach Freigabe</option>
+                <option value="flag">Nur markieren</option>
+                <option value="off">Aus</option>
+              </select>
+              <label for="words" style="grid-column:1/-1">Eigene Begriffe, die beim Upload auffallen sollen <span class="muted small">(einer pro Zeile)</span></label>
+              <textarea id="words"></textarea>
+            </div>
+            <div style="margin-top:10px;display:flex;gap:10px;align-items:center"><button class="btn primary" id="saveSettings">Speichern</button><span class="muted small" id="saved"></span></div>
+          </div>
+        </div>
+        <div class="card">
+          <div style="display:flex;align-items:baseline;gap:10px"><h2 style="margin:0">Benachrichtigungen</h2><span class="spacer" style="flex:1"></span><button class="btn small" id="markRead">Alle gelesen</button></div>
+          <div id="notifs" style="margin-top:8px"></div>
+          <p class="muted small" id="origins"></p>
+        </div>
+      </div>
+    </section>
+
+    <section data-panel="reports" hidden>
+      <div class="filters"><select id="repFilter"><option value="open">Offen</option><option value="all">Alle</option></select></div>
+      <div class="card"><table><thead><tr><th>Wann</th><th>Spiel</th><th>Grund</th><th>Details</th><th>Status</th><th></th></tr></thead><tbody id="reports"></tbody></table></div>
+    </section>
+
+    <section data-panel="games" hidden>
+      <div class="filters">
+        <select id="gameFilter"><option value="all">Alle Spiele</option><option value="attention">Braucht Aufmerksamkeit</option><option value="review">In Prüfung</option><option value="blocked">Gesperrt</option></select>
+        <input type="text" id="gameSearch" placeholder="Titel, ID oder E-Mail">
+      </div>
+      <div class="card"><table><thead><tr><th>Spiel</th><th>Besitzer</th><th>Status</th><th>Prüfung</th><th>Meldungen</th><th>Aufrufe</th><th></th></tr></thead><tbody id="games"></tbody></table></div>
+    </section>
+
+    <section data-panel="users" hidden>
+      <div class="filters"><input type="text" id="userSearch" placeholder="E-Mail"></div>
+      <div class="card"><table><thead><tr><th>E-Mail</th><th>Rolle</th><th>Seit</th><th>Spiele</th><th>Meldungen</th><th>Status</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
+    </section>
+
+    <section data-panel="audit" hidden>
+      <div class="card"><table><thead><tr><th>Wann</th><th>Wer</th><th>Aktion</th><th>Ziel</th><th>Details</th></tr></thead><tbody id="audit"></tbody></table></div>
+    </section>
+  </div>
+</div>
+
+<script>
+const H = { "x-requested-with": "spielhafen" };
+const $ = (s, el = document) => el.querySelector(s);
+const STATUS = { active: "Online", review: "In Prüfung", blocked: "Gesperrt", deleted: "Gelöscht", open: "Offen", dismissed: "Abgewiesen", resolved: "Erledigt" };
+const BY = { scan: "automatische Prüfung", reports: "Meldungen" };
+const ACTIONS = { report: "Meldung", "auto-hide": "Automatisch offline", "scan-hold": "Prüfung hält zurück", "scan-flag": "Prüfung markiert",
+  "game-block": "Spiel gesperrt", "game-approve": "Spiel freigegeben", "game-delete": "Spiel gelöscht", "user-block": "Account gesperrt",
+  "user-unblock": "Account entsperrt", "report-dismissed": "Meldung abgewiesen", "report-resolved": "Meldung erledigt", "report-open": "Meldung wieder offen",
+  settings: "Regeln geändert", "kill-on": "Notschalter AN", "kill-off": "Notschalter AUS" };
+let reasons = {}, overview = null, tab = "overview";
+
+// Kleiner DOM-Helfer: Texte immer per textContent, damit Titel/Meldungen keinen Code einschleusen
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v); else if (k === "class") el.className = v; else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
+  return el;
+}
+const when = (t) => t ? new Date(t).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "–";
+const pill = (status, text) => h("span", { class: "pill st-" + status }, text || STATUS[status] || status);
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { ...H, ...(opts.body ? { "content-type": "application/json" } : {}), ...(opts.headers || {}) } });
+  if (r.status === 401) { location.href = "/login"; throw new Error("nicht angemeldet"); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "Das hat nicht geklappt.");
+  return d;
+}
+const post = (path, body, method = "POST") => api(path, { method, body: JSON.stringify(body) });
+async function act(fn) { try { await fn(); } catch (e) { alert(e.message); } await refresh(); }
+
+// ---------- Übersicht ----------
+async function loadOverview() {
+  overview = await api("/api/admin/overview");
+  reasons = overview.reasons;
+  const c = overview.counts, s = overview.settings;
+  $("#stats").replaceChildren(...[
+    [c.openReports, "offene Meldungen"], [c.review, "Spiele in Prüfung"], [c.games, "Spiele"], [c.blocked, "gesperrte Spiele"],
+    [c.users, "Accounts"], [c.blockedUsers, "gesperrte Accounts"], [c.players, "spielen gerade"],
+  ].map(([n, l]) => h("div", { class: "card stat" }, h("b", {}, n), h("span", {}, l))));
+  const badge = (el, n) => { el.textContent = n; el.hidden = !n; };
+  badge($("#nReports"), c.openReports); badge($("#nReview"), c.review);
+
+  const kill = $("#kill");
+  kill.classList.toggle("on", s.killSwitch);
+  $("#killText").textContent = s.killSwitch
+    ? (overview.killSwitchForced ? "AN (per KILL_SWITCH=1 beim Start gesetzt). Alle Spiele sind offline, Uploads pausiert." : "AN: Alle Spiele sind offline, Uploads pausiert. Login, Dashboard und Admin laufen weiter.")
+    : "Nimmt sofort alle gehosteten Spiele offline und trennt alle Spieler, bis du ihn wieder ausschaltest. Login, Dashboard und Admin laufen weiter.";
+  $("#killBtn").textContent = s.killSwitch ? "Spiele wieder online nehmen" : "Alle Spiele offline nehmen";
+  $("#killBtn").disabled = s.killSwitch && overview.killSwitchForced;
+  $("#killMsg").hidden = s.killSwitch;
+
+  if (document.activeElement.closest(".set") == null) {
+    $("#notifyAt").value = s.notifyAt; $("#autoHideAt").value = s.autoHideAt; $("#scanMode").value = s.scanMode;
+    $("#words").value = (s.blockedWords || []).join("\n");
+  }
+  $("#origins").textContent = overview.origins.separate
+    ? `App: ${overview.origins.app} · Spiele: ${overview.origins.games}`
+    : `Lokal laufen App und Spiele auf demselben Host (${overview.origins.app}). Online: APP_ORIGIN und GAMES_ORIGIN setzen.`;
+
+  const { notifications } = await api("/api/admin/notifications");
+  $("#notifs").replaceChildren(...(notifications.length ? notifications.slice(0, 30).map(n =>
+    h("div", { class: "notif" + (n.read ? "" : " unread") }, h("span", { class: "muted small" }, when(n.at) + " · "), n.text)) : [h("p", { class: "muted" }, "Noch nichts.")]));
+}
+$("#killBtn").addEventListener("click", () => {
+  const on = !overview.settings.killSwitch;
+  if (on && !confirm("Wirklich ALLE Spiele sofort offline nehmen?")) return;
+  act(() => post("/api/admin/killswitch", { on, message: $("#killMsg").value }));
+});
+$("#saveSettings").addEventListener("click", () => act(async () => {
+  await post("/api/admin/settings", { notifyAt: $("#notifyAt").value, autoHideAt: $("#autoHideAt").value, scanMode: $("#scanMode").value, blockedWords: $("#words").value }, "PUT");
+  $("#saved").textContent = "Gespeichert."; setTimeout(() => { $("#saved").textContent = ""; }, 2000);
+}));
+$("#markRead").addEventListener("click", () => act(() => post("/api/admin/notifications/read", {})));
+
+// ---------- Meldungen ----------
+async function loadReports() {
+  const { reports } = await api("/api/admin/reports");
+  const list = $("#repFilter").value === "open" ? reports.filter(r => r.status === "open") : reports;
+  $("#reports").replaceChildren(...(list.length ? list.map(r => h("tr", { "data-report": r.id },
+    h("td", {}, when(r.createdAt)),
+    h("td", {}, h("strong", {}, r.gameTitle), h("div", { class: "muted small mono" }, r.gameId), h("div", { class: "small" }, pill(r.gameStatus)), h("div", { class: "muted small" }, r.ownerEmail)),
+    h("td", {}, reasons[r.reason] || r.reason),
+    h("td", { class: "small" }, r.text || h("span", { class: "muted" }, "–"), r.email ? h("div", { class: "muted" }, "Kontakt: " + r.email) : null),
+    h("td", {}, pill(r.status)),
+    h("td", {}, gameButtons({ id: r.gameId, title: r.gameTitle, status: r.gameStatus }),
+      r.status === "open" ? h("button", { class: "btn small", onclick: () => act(() => post(`/api/admin/reports/${r.id}`, { status: "dismissed" })) }, "Abweisen") : null),
+  )) : [h("tr", {}, h("td", { colspan: 6, class: "muted" }, "Keine Meldungen."))]));
+}
+$("#repFilter").addEventListener("change", loadReports);
+
+function gameButtons(g) {
+  if (g.status === "deleted") return [];
+  const out = [];
+  if (g.url) out.push(h("a", { class: "btn small", href: g.url, target: "_blank", rel: "noopener" }, "Öffnen"));
+  out.push(h("a", { class: "btn small", href: `/api/admin/games/${g.id}/source`, target: "_blank", rel: "noopener" }, "Quelltext"));
+  if (g.status !== "blocked") out.push(h("button", { class: "btn small danger act-block", onclick: () => {
+    const note = prompt(`„${g.title}“ sperren. Grund (für das Protokoll):`); if (note === null) return;
+    act(() => post(`/api/admin/games/${g.id}`, { action: "block", note }));
+  } }, "Sperren"));
+  if (g.status !== "active") out.push(h("button", { class: "btn small act-approve", onclick: () => act(() => post(`/api/admin/games/${g.id}`, { action: "approve" })) }, "Freigeben"));
+  return out;
+}
+
+// ---------- Spiele ----------
+async function loadGames() {
+  const { games } = await api("/api/admin/games");
+  const f = $("#gameFilter").value, q = $("#gameSearch").value.trim().toLowerCase();
+  const list = games.filter(g => (f === "all" || (f === "attention" ? (g.status !== "active" || g.reportsOpen || (g.scan && g.scan.level !== "none" && g.scan.level !== "low")) : g.status === f))
+    && (!q || [g.title, g.id, g.ownerEmail].some(x => x.toLowerCase().includes(q))));
+  $("#games").replaceChildren(...(list.length ? list.map(g => h("tr", { "data-game": g.id },
+    h("td", {}, h("strong", {}, g.title), h("div", { class: "muted small mono" }, g.id), g.visibility === "unlisted" ? h("div", { class: "muted small" }, "nur mit Link") : null),
+    h("td", { class: "small" }, g.ownerEmail, g.ownerBlocked ? h("div", {}, pill("blocked", "Account gesperrt")) : null),
+    h("td", {}, pill(g.status), g.statusBy ? h("div", { class: "muted small" }, "durch " + (BY[g.statusBy] || g.statusBy)) : null, g.statusNote ? h("div", { class: "small" }, g.statusNote) : null),
+    h("td", {}, g.scan && g.scan.findings.length ? g.scan.findings.map(x => h("div", { class: "find " + x.level }, x.label)) : h("span", { class: "muted small" }, g.scan ? "unauffällig" : "–")),
+    h("td", {}, g.reportsOpen ? h("strong", {}, `${g.reportsOpen} offen`) : h("span", { class: "muted" }, "0"), g.reportsTotal > g.reportsOpen ? h("div", { class: "muted small" }, `${g.reportsTotal} gesamt`) : null),
+    h("td", {}, g.views, g.live.players ? h("div", { class: "small", style: "color:var(--ok)" }, `● ${g.live.players} live`) : null),
+    h("td", {}, gameButtons(g), h("button", { class: "btn small danger", onclick: () => {
+      if (!confirm(`„${g.title}“ endgültig löschen?`)) return;
+      act(() => post(`/api/admin/games/${g.id}`, { action: "delete" }));
+    } }, "Löschen")),
+  )) : [h("tr", {}, h("td", { colspan: 7, class: "muted" }, "Keine Spiele."))]));
+}
+$("#gameFilter").addEventListener("change", loadGames);
+$("#gameSearch").addEventListener("input", loadGames);
+
+// ---------- Accounts ----------
+async function loadUsers() {
+  const { users } = await api("/api/admin/users");
+  const q = $("#userSearch").value.trim().toLowerCase();
+  const list = users.filter(u => !q || u.email.includes(q));
+  $("#users").replaceChildren(...list.map(u => h("tr", { "data-user": u.email },
+    h("td", {}, u.email), h("td", {}, u.role === "admin" ? "Admin" : "Nutzer"), h("td", {}, when(u.createdAt)),
+    h("td", {}, u.games), h("td", {}, u.reports || h("span", { class: "muted" }, "0")),
+    h("td", {}, u.blocked ? pill("blocked") : pill("active", "Aktiv"), u.blockedNote ? h("div", { class: "small" }, u.blockedNote) : null),
+    h("td", {}, u.blocked
+      ? h("button", { class: "btn small", onclick: () => act(() => post(`/api/admin/users/${u.id}`, { action: "unblock" })) }, "Entsperren")
+      : u.role === "admin" ? null : h("button", { class: "btn small danger act-block-user", onclick: () => {
+        const note = prompt(`${u.email} sperren? Alle Spiele des Accounts gehen offline. Grund:`); if (note === null) return;
+        act(() => post(`/api/admin/users/${u.id}`, { action: "block", note }));
+      } }, "Sperren")),
+  )));
+}
+$("#userSearch").addEventListener("input", loadUsers);
+
+// ---------- Protokoll ----------
+async function loadAudit() {
+  const { audit } = await api("/api/admin/audit");
+  $("#audit").replaceChildren(...(audit.length ? audit.map(a => h("tr", {},
+    h("td", {}, when(a.at)), h("td", { class: "small" }, a.actor), h("td", {}, ACTIONS[a.action] || a.action), h("td", { class: "small mono" }, a.target), h("td", { class: "small" }, a.detail),
+  )) : [h("tr", {}, h("td", { colspan: 5, class: "muted" }, "Noch keine Einträge."))]));
+}
+
+// ---------- Tabs ----------
+const loaders = { overview: loadOverview, reports: loadReports, games: loadGames, users: loadUsers, audit: loadAudit };
+async function refresh() {
+  await loadOverview().catch(() => {});
+  if (tab !== "overview") await loaders[tab]().catch((e) => console.warn(e));
+}
+$("#tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-tab]"); if (!b) return;
+  tab = b.dataset.tab;
+  for (const x of document.querySelectorAll("#tabs button")) x.classList.toggle("on", x === b);
+  for (const p of document.querySelectorAll("[data-panel]")) p.hidden = p.dataset.panel !== tab;
+  history.replaceState(null, "", "#" + tab);
+  refresh();
+});
+
+(async () => {
+  const me = await api("/api/me").catch(() => null);
+  if (!me) return;
+  $("#who").textContent = me.email;
+  if (!me.isAdmin) { $("#denied").hidden = false; return; }
+  $("#app").hidden = false;
+  const start = location.hash.slice(1);
+  if (loaders[start]) $(`#tabs button[data-tab="${start}"]`).click(); else refresh();
+  setInterval(() => { if (!document.activeElement || !document.activeElement.matches("input,textarea,select")) refresh(); }, 10000);
+})();
+</script>
+</body>
+</html>

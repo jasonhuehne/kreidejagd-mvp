@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Spiel melden – {{SITE_NAME}}</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  form { display: grid; gap: 14px; max-width: 560px; }
+  fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+  legend { font-weight: 600; margin-bottom: 6px; }
+  label.r { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  textarea { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; min-height: 110px; resize: vertical; width: 100%; }
+  input[type=email] { width: 100%; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="top">
+    <a class="logo" href="/">{{SITE_NAME}}<span>.</span></a>
+  </nav>
+  <h1 style="font-size:32px">Spiel melden</h1>
+  <p class="muted" id="intro">Danke, dass du hilfst, die Plattform sicher zu halten. Wir prüfen jede Meldung.</p>
+  <div class="card" id="box">
+    <form id="f">
+      <div><strong id="title">…</strong> <span class="muted mono" id="gid"></span></div>
+      <fieldset id="reasons"><legend>Was ist das Problem?</legend></fieldset>
+      <div>
+        <label for="text"><strong>Details</strong> <span class="muted">(optional)</span></label>
+        <textarea id="text" maxlength="2000" placeholder="Was hast du gesehen? Bei Urheberrecht: Welches Werk ist betroffen und wem gehört es?"></textarea>
+      </div>
+      <div>
+        <label for="email"><strong>Deine E-Mail</strong> <span class="muted">(optional, nur für Rückfragen)</span></label>
+        <input type="email" id="email" autocomplete="email">
+      </div>
+      <div><button class="btn primary" id="send" type="submit">Meldung absenden</button></div>
+      <div id="msg"></div>
+    </form>
+  </div>
+</div>
+<script>
+const id = new URLSearchParams(location.search).get("spiel") || "";
+const $ = (s) => document.querySelector(s);
+const box = $("#box");
+function done(text, err) {
+  box.innerHTML = "";
+  const n = document.createElement("div"); n.className = "notice" + (err ? " err" : ""); n.textContent = text; n.id = "result";
+  box.append(n);
+}
+fetch("/api/report/" + encodeURIComponent(id)).then(async (r) => {
+  const d = await r.json();
+  if (!r.ok) return done(d.error || "Dieses Spiel gibt es nicht (mehr).", true);
+  $("#title").textContent = d.title;
+  $("#gid").textContent = d.id;
+  for (const [k, label] of Object.entries(d.reasons)) {
+    const l = document.createElement("label"); l.className = "r";
+    const i = document.createElement("input"); i.type = "radio"; i.name = "reason"; i.value = k; i.required = true;
+    l.append(i, label); $("#reasons").append(l);
+  }
+}).catch(() => done("Das hat nicht geklappt. Bitte später noch einmal.", true));
+
+$("#f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const reason = (document.querySelector("input[name=reason]:checked") || {}).value;
+  $("#send").disabled = true;
+  try {
+    const r = await fetch("/api/report/" + encodeURIComponent(id), {
+      method: "POST", headers: { "content-type": "application/json", "x-requested-with": "spielhafen" },
+      body: JSON.stringify({ reason, text: $("#text").value, email: $("#email").value }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "Das hat nicht geklappt.");
+    done("Danke! Deine Meldung ist angekommen und wird geprüft.");
+  } catch (err) {
+    $("#send").disabled = false;
+    $("#msg").innerHTML = ""; const n = document.createElement("div"); n.className = "notice err"; n.textContent = err.message; $("#msg").append(n);
+  }
+});
+</script>
+</body>
+</html>
