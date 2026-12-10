@@ -3,7 +3,8 @@
  *
  * 1. Adapter für die Room-API von Claude-Artifacts: window.claude.use("room").
  *    Spiele, die im Claude-Chat als Artifact gebaut wurden, laufen dadurch ohne Änderung.
- * 2. Ein kleiner Knopf „Mitspieler einladen“, sobald das Spiel einem Raum beigetreten ist.
+ * 2. Dezente Leiste unten rechts: „Hosted with …“ (Link zur Plattform), „Melden“ und, sobald das Spiel
+ *    einem Raum beigetreten ist, „Mitspieler einladen“. Kein Wrapper: das Spiel bleibt vollflächig.
  */
 (function (global) {
   "use strict";
@@ -42,22 +43,27 @@
     global.claude.use = (name) => Promise.resolve(name === "room" ? artifactRoom() : null);
   }
 
-  // ---------- Einladen-Knopf ----------
-  const site = (global.SPIELHAFEN && global.SPIELHAFEN.name) || "Spielhafen";
-  function showBadge() {
-    if (!document.body) { document.addEventListener("DOMContentLoaded", showBadge, { once: true }); return; }
+  // ---------- Leiste: Hosted with … · Melden · Mitspieler einladen ----------
+  const cfg = global.SPIELHAFEN || {};
+  const site = cfg.name || "Spielhafen";
+  let root = null;
+  function showBar() {
+    if (!document.body) { document.addEventListener("DOMContentLoaded", showBar, { once: true }); return; }
     if (document.getElementById("__spielhafen")) return;
     const host = document.createElement("div");
     host.id = "__spielhafen";
     host.style.cssText = "position:fixed;right:12px;bottom:12px;z-index:2147483647";
-    const root = host.attachShadow({ mode: "open" });
+    root = host.attachShadow({ mode: "open" });
     root.innerHTML = `
       <style>
         :host { all: initial; font: 14px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; }
-        .bar { display:flex; align-items:center; gap:8px; background:#14171f; color:#fff; border-radius:999px;
-               padding:6px 6px 6px 12px; box-shadow:0 4px 14px rgba(0,0,0,.25); }
-        .brand { opacity:.7; font-size:12px; }
+        .bar { display:flex; align-items:center; gap:8px; background:rgba(20,23,31,.88); color:#fff; border-radius:999px;
+               padding:5px 6px 5px 12px; box-shadow:0 4px 14px rgba(0,0,0,.25); }
+        a { color:#fff; text-decoration:none; font-size:12px; opacity:.75; }
+        a:hover { opacity:1; text-decoration:underline; }
+        .dot { opacity:.4; font-size:12px; }
         button { font:inherit; border:0; border-radius:999px; padding:6px 12px; background:#ffd54a; color:#14171f; font-weight:600; cursor:pointer; }
+        button[hidden] { display:none; }
         .pop { display:none; position:absolute; right:0; bottom:46px; width:300px; background:#fff; color:#14171f;
                border-radius:12px; padding:12px; box-shadow:0 8px 24px rgba(0,0,0,.25); }
         .pop.open { display:block; }
@@ -68,7 +74,15 @@
         <p>Schick diesen Link an deine Mitspieler:</p>
         <input readonly>
       </div>
-      <div class="bar"><span class="brand">${site}</span><button type="button">Mitspieler einladen</button></div>`;
+      <div class="bar">
+        <a class="brand" target="_blank" rel="noopener"></a><span class="dot">·</span>
+        <a class="report" target="_blank" rel="noopener">Melden</a>
+        <button type="button" hidden>Mitspieler einladen</button>
+      </div>`;
+    const brand = root.querySelector(".brand");
+    brand.textContent = "Hosted with " + site;
+    brand.href = (cfg.app || "") + "/";
+    root.querySelector(".report").href = cfg.report || "/melden";
     const btn = root.querySelector("button"), pop = root.querySelector(".pop"), input = root.querySelector("input");
     btn.addEventListener("click", async () => {
       const link = joined ? joined.inviteLink() : location.href;
@@ -84,5 +98,11 @@
       }
     });
     document.body.appendChild(host);
+    if (joined) btn.hidden = false;
   }
+  function showBadge() {
+    showBar();
+    if (root) root.querySelector("button").hidden = false;
+  }
+  showBar();
 })(window);

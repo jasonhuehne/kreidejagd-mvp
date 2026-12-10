@@ -7,6 +7,8 @@ Lokale Demo. Ein Node-Prozess enthält alles:
 - **Relay** (`lib/relay.js`): generischer WebSocket-Relay, Räume gehören immer zu einem Spiel.
 - **Anmeldung** (`lib/auth.js`): Login-Link per E-Mail, kein Passwort. Mitspieler brauchen keinen Account.
 - **Speicher** (`lib/store.js`): `data/db.json` plus `data/games/<id>.html`.
+- **Missbrauchsschutz** (`lib/moderation.js`): automatische Prüfung beim Upload, Meldungen, Benachrichtigungen, Protokoll.
+- **Admin-Bereich** `/admin`: Übersicht, Meldungen, alle Spiele und Accounts, Sperren, Notschalter, Regeln, Protokoll.
 
 Anmeldung, Speicher und Relay sind eigene Module, damit man sie beim Online-Gehen austauschen kann (z. B. Supabase Auth/Postgres, ein Objektspeicher, Supabase Realtime oder Cloudflare).
 
@@ -19,7 +21,24 @@ Voraussetzung: Node.js 18 oder neuer.
 
 Dann http://localhost:8080 öffnen, auf „Spiel hochladen“ klicken und eine E-Mail eingeben. Lokal wird **keine echte Mail verschickt**: Der Login-Link steht im Terminal und direkt auf der Seite. Der erste Account wird Admin.
 
-Einstellungen über Umgebungsvariablen: `PORT`, `SITE_NAME` (Platzhalter „Spielhafen“), `DATA_DIR`, `BASE_URL`, `NODE_ENV=production` (zeigt den Login-Link nicht mehr an, setzt `Secure`-Cookies).
+Einstellungen über Umgebungsvariablen: `PORT`, `SITE_NAME` (Platzhalter „Spielhafen“), `DATA_DIR`, `BASE_URL`, `NODE_ENV=production` (zeigt den Login-Link nicht mehr an, setzt `Secure`-Cookies), `ADMIN_EMAILS` (kommagetrennt, zusätzlich zum ersten Account), `APP_ORIGIN` und `GAMES_ORIGIN` (zwei Domains, siehe unten), `KILL_SWITCH=1` (Notschalter beim Start, ohne Browser).
+
+## Melden, Admin und Notschalter
+
+- **Leiste im Spiel**: unten rechts „Hosted with Spielhafen · Melden · Mitspieler einladen“. „Melden“ öffnet `/melden?spiel=<id>` auf der App-Domain (Grund, Details, optional E-Mail, kein Account nötig, 10 Meldungen pro Stunde und IP).
+- **Grenzen** (im Admin unter „Regeln“ einstellbar, Start: 3 und 3): ab *Benachrichtigen ab* verschiedenen Meldern kommt eine Benachrichtigung, ab *Automatisch offline ab* geht das Spiel vorläufig offline („Wird geprüft“), bis ein Admin freigibt oder sperrt. 0 schaltet die jeweilige Stufe ab.
+- **Automatische Prüfung** beim Upload und bei jeder neuen Version: lokale Regeln für Phishing (Passwort-, Karten-, Bankfelder, Formulare an fremde Adressen, Marken plus Login), Krypto-Miner, Weiterleitungen, verschleierten Code, fremde Frames/Skripte und eigene Begriffe. Modus „Verdächtiges erst nach Freigabe“ (Standard), „Nur markieren“ oder „Aus“. Später lassen sich in `lib/moderation.js` externe Dienste ergänzen (z. B. Safe Browsing, KI-Moderation, Hash-Abgleich).
+- **Sperren**: Spiel gesperrt = Link zeigt „Nicht verfügbar“ (410). Account gesperrt = kein Login, kein API-Zugriff, alle Spiele offline.
+- **Notschalter**: alle Spiele sofort offline (503 mit eigenem Text), alle Spieler getrennt, Uploads pausiert. Login, Dashboard und Admin laufen weiter.
+- **Protokoll**: jede Meldung und jede Admin- oder Systemaktion mit Zeit und Urheber (Nachweis für Takedowns). Melder werden nur als Hash gespeichert, keine IP.
+
+## Zwei Domains
+
+Online sollen Spiele auf einer eigenen Domain laufen (eigene eTLD+1), getrennt von Login, Dashboard und Admin:
+
+    APP_ORIGIN=https://spielhafen.example GAMES_ORIGIN=https://spielhafen-games.example node server.js
+
+Der Spiele-Host liefert dann nur `/g/<id>`, `multiplayer.js` und `host.js` aus, alles andere gibt 404. `/g/…` auf der App-Domain leitet auf die Spiele-Domain um. Lokal ohne diese Variablen läuft alles auf einem Host; der Test nutzt `localhost` als App und `127.0.0.1` als Spiele-Host.
 
 ## Upload per API (Grundlage für den Chat-Connector)
 
@@ -36,6 +55,7 @@ Grenzen: 2 MB pro Datei, 20 Spiele pro Account, 30 Uploads pro Stunde, 10 Login-
 
     npm install playwright
     node test/hosting.js      # anmelden, Original-Artifact hochladen, zwei Tabs bis zum Sieg, Entdecken, API, Löschen
+    node test/moderation.js   # Prüfung, Melden, Grenzen, Admin, Sperren, Notschalter, getrennte Domains
     node test/zwei-tabs.js    # alter Relay-Test mit /kreidejagd.html (Server muss auf 8080 laufen)
 
 `SHOTS=1 node test/hosting.js` schreibt Screenshots nach `screenshots/`.
@@ -47,4 +67,4 @@ Server an Client: `{t:"welcome", id, peers:[{peer,presence}]}` · `{t:"join", pe
 
 ## Bewusst noch nicht dabei
 
-Melden und Admin-Sperre, Pläne (Free/Pro), Testlink ohne Account, echter Mailversand und Google-Login, Deployment, Reconnect, Schutz gegen Schummeln, MCP-Connector.
+E-Mail-Benachrichtigung an den Admin (lokal: im Admin-Bereich und im Terminal), externe Prüfdienste, Einspruch für Uploader, Pläne (Free/Pro), Testlink ohne Account, echter Mailversand und Google-Login, Deployment, Reconnect, Schutz gegen Schummeln, MCP-Connector.
