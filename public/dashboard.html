@@ -237,7 +237,7 @@
           <span class="btn small open">Upload</span></summary>
         <div class="body">
           <div class="drop" id="drop">
-            <span class="txt"><strong>Drop your game here</strong><span class="muted small"><button type="button" class="pick" id="pickFile">choose file</button> or <button type="button" class="pick" id="pickFolder">choose folder</button> · max <span id="maxMb">20</span> MB</span></span>
+            <span class="txt"><strong>Drop your game here</strong><span class="muted small"><button type="button" class="pick" id="pickFile">choose file</button> or <button type="button" class="pick" id="pickFolder">choose folder</button> · max <span id="maxMb">20 MB</span></span></span>
             <select id="vis" aria-label="Who can find it">
               <option value="public">Everyone (on Discover)</option>
               <option value="unlisted">Only people with the link</option>
@@ -342,7 +342,7 @@ function notice(el, text, err) {
 async function loadMe() {
   const me = await api("/api/me");
   limits = me.limits;
-  $("#maxMb").textContent = Math.round(limits.maxBytes / MB);
+  $("#maxMb").textContent = `${Math.round(limits.maxBytes / MB)} MB multiplayer, ${Math.round((limits.spMaxBytes || limits.maxBytes) / MB)} MB singleplayer`;
   $("#keyHint").textContent = me.apiKeyHint || "none";
   renderCurl(me.apiKeyHint ? "YOUR_KEY" : null);
   renderPlan();
@@ -363,7 +363,7 @@ function renderPlan() {
   const btn = $("#comparePlans");
   btn.textContent = pro ? "Compare plans" : "See Pro · $9/month";
   btn.classList.toggle("primary", !pro);
-  $("#stRules").textContent = `max. ${size(l.maxBytes)} per game · ${size(l.maxFileBytes)} per file`;
+  $("#stRules").textContent = `max. ${size(l.maxBytes)} per multiplayer game · ${size(l.spMaxBytes || l.maxBytes)} per singleplayer game`;
   renderPlansTable();
 }
 
@@ -373,7 +373,8 @@ function renderPlansTable() {
     ["Price", "Free", "$9/month"],
     ["Games", num(p.free.maxGames), num(p.pro.maxGames)],
     ["Storage", big(p.free.maxAccountBytes), big(p.pro.maxAccountBytes)],
-    ["Size per game", size(p.free.maxGameBytes), size(p.pro.maxGameBytes)],
+    ["Size per multiplayer game", size(p.free.maxGameBytes), size(p.pro.maxGameBytes)],
+    ["Size per singleplayer game", size(p.free.spMaxGameBytes), size(p.pro.spMaxGameBytes)],
     ["Lobbies per game at once", p.free.maxRoomsPerGame, p.pro.maxRoomsPerGame],
     ["Players per lobby", p.free.maxPlayersPerRoom, p.pro.maxPlayersPerRoom],
     ["Leaderboards per game", p.free.leaderboards, p.pro.leaderboards],
@@ -556,6 +557,7 @@ function renderGame(g, detailsOpen) {
     .then(() => { UI.toast(vis.value === "public" ? `“${g.title}” is now listed on Discover` : `“${g.title}” is now only for people with the link`); return loadGames(); })
     .catch(e => { vis.value = g.visibility; UI.fail(null, e.message); }));
   const blocks = g.blocks || [];
+  $(".tags", el).append(UI.el("span", { class: "tag2", title: g.type === "singleplayer" ? "No multiplayer found in the code: more space allowed per game" : "Uses multiplayer rooms: smaller size limit so lobbies start fast", textContent: g.type === "singleplayer" ? "Singleplayer" : "Multiplayer" }));
   $(".tags", el).append(...blocks.map(b => UI.el("span", { class: "tag2", title: "Building block found in the game's code", textContent: NAMES[b] || b })));
   // Customize nur für Spiele, die eine fertige Lobby, Chat oder Bestenliste nutzen (beim Upload erkannt)
   const custom = $(".customize", el);
@@ -563,9 +565,10 @@ function renderGame(g, detailsOpen) {
   else custom.remove();
   // Zahlen: live, Aufrufe, Speicher gegen die Grenze pro Spiel
   updateLive(el, g);
-  const share = g.bytes / limits.maxBytes;
+  const gameMax = g.type === "singleplayer" ? (limits.spMaxBytes || limits.maxBytes) : limits.maxBytes; // Grenze hängt vom Spieltyp ab
+  const share = g.bytes / gameMax;
   $(".files b", el).textContent = size(g.bytes);
-  $(".files .of", el).textContent = `${UI.plural(g.fileCount || 1, "file", "files")} · of ${size(limits.maxBytes)}`;
+  $(".files .of", el).textContent = `${UI.plural(g.fileCount || 1, "file", "files")} · of ${size(gameMax)}`;
   $(".files .mini i", el).style.width = Math.max(1, Math.min(100, share * 100)) + "%";
   $(".files .mini", el).classList.toggle("warn", share >= 0.8);
   // Details (für Nerds): Dateien, Adresse, Bestenliste, Versionen
@@ -720,13 +723,15 @@ async function send(path, method, picked) {
   const JUNK = /(^|\/)(__MACOSX|\.DS_Store|Thumbs\.db|desktop\.ini|\.git|node_modules)(\/|$)|(^|\/)\._/;
   picked = picked.filter(p => !JUNK.test(p.path));
   const total = picked.reduce((n, p) => n + p.file.size, 0);
-  if (total > limits.maxBytes) throw new Error(`That's too big (${size(total)}, max ${size(limits.maxBytes)}).`);
+  const most = limits.spMaxBytes || limits.maxBytes; // genaue Grenze je Spieltyp prüft der Server
+  if (total > most) throw new Error(`That's too big (${size(total)}, max ${size(most)} for a singleplayer game, ${size(limits.maxBytes)} for multiplayer).`);
   if (picked.length === 1) {
     const f = picked[0].file;
     const zip = /\.zip$/i.test(f.name) || /zip/.test(f.type);
     return api(path, { method, headers: { "content-type": zip ? "application/zip" : "text/html" }, body: f });
   }
-  if (picked.length > limits.maxFiles) throw new Error(`Too many files (${picked.length}, max ${limits.maxFiles}).`);
+  const mostFiles = limits.spMaxFiles || limits.maxFiles;
+  if (picked.length > mostFiles) throw new Error(`Too many files (${picked.length}, max ${mostFiles}).`);
   const files = [];
   for (const p of picked) files.push({ path: p.path, content: await toBase64(p.file), encoding: "base64" });
   return api(path, { method, headers: { "content-type": "application/json" }, body: JSON.stringify({ files }) });

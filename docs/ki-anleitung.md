@@ -19,7 +19,7 @@ _Guide version {{VERSION}}. If you read an older copy of this guide earlier (or 
    - Allowed: HTML, JS, CSS, JSON, text, images (png, jpg, gif, webp, svg), sounds (mp3, ogg, wav, m4a), fonts (woff2, woff, ttf), wasm, glTF models. No server code (no .php, .py and so on).
    - Binary files (images, sounds) you can't type in a chat: use inline SVG or generate sounds with the Web Audio API, or use files the user gave you.
 3. **Do not include any {{SITE_NAME}} script.** The platform injects its multiplayer runtime automatically.
-4. **Limits:** {{MAX_GAME_MB}} MB per game, {{MAX_FILE_MB}} MB per file, {{MAX_FILES}} files. Keep it small: players download everything.
+4. **Limits:** multiplayer games up to {{MAX_GAME_MB}} MB, {{MAX_FILE_MB}} MB per file, {{MAX_FILES}} files. Singleplayer games (no room, no lobby; a leaderboard is fine) up to {{SP_GAME_MB}} MB, {{SP_FILE_MB}} MB per file, {{SP_FILES}} files. The platform detects the type from the code. Keep it small: players download everything.
 5. **Multiplayer limits:** at most {{MAX_PLAYERS}} players per room, messages up to {{MAX_MESSAGE_KB}} KB, at most {{MSGS_PER_SECOND}} messages per second per player. Send moves and state changes, never every frame or mouse move; messages over the limit are dropped.
 6. **Must also run alone.** In the chat preview there is usually no multiplayer: the game must start in single-player (or "waiting for players") mode instead of crashing.
 7. **No secrets, no tracking, no login forms**, nothing that asks players for personal data. Content must be suitable for a public link.
