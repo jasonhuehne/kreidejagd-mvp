@@ -69,7 +69,6 @@
   const CODE_NAMES = { 4000: "bad_room", 4001: "full", 4002: "locked", 4003: "origin", 4004: "gone", 4008: "idle", 4010: "kicked",
     4011: "game_full", 4012: "rooms_full", 4013: "server_full", 4014: "singleplayer", 4029: "too_many", 4503: "maintenance" };
   // Erklärungen für Ersteller in der Browser-Konsole: welche Grenze gegriffen hat und warum (Transparenz)
-  const LIMITS_URL = "/limits";
   const DEV_HINTS = {
     singleplayer: "This game was uploaded as singleplayer: no Multiplayer.join(), lobby, chat or shared state was found in its code, so it doesn't get a room. Singleplayer games may be bigger; multiplayer games get rooms. To add multiplayer, upload a version that calls Multiplayer.join() or Multiplayer.lobby() in its own files.",
     full: "The room has reached its player limit for this plan.",
@@ -86,7 +85,7 @@
   };
   function devHint(code, m = {}) {
     const h = DEV_HINTS[code];
-    if (h) console.warn(`[Multiplayer] ${code}: ${typeof h === "function" ? h(m) : h} All limits: ${LIMITS_URL}`);
+    if (h) console.warn(`[Multiplayer] ${code}: ${typeof h === "function" ? h(m) : h}`);
   }
   const RETRY_FOR_MS = 2 * 60 * 1000; // so lange wird nach einem Abbruch versucht, wieder reinzukommen
   const QUEUE_MAX = 100;              // Nachrichten, die während eines Abbruchs gesendet werden, warten hier

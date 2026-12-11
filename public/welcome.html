@@ -333,7 +333,7 @@ STEPS.plan = () => {
       el("div", { class: "tile" }, el("i"), el("b", { textContent: String(l.maxPlayersPerRoom) }), el("span", { textContent: `players per lobby` })),
       el("div", { class: "tile" }, el("i"), el("b", { textContent: String(l.leaderboards) }), el("span", { textContent: l.leaderboards === 1 ? "leaderboard per game" : "leaderboards per game" }))),
     el("p", { class: "muted" }, pro ? "" : `Free games are public and show a small “Hosted with ${SITE}” bar. Pro gives you more lobbies, bigger games, private games and your own address. `,
-      el("a", { href: "/#pricing", textContent: "Compare plans" }), " · ", el("a", { href: "/limits", textContent: "All limits" })),
+      el("a", { href: "/#pricing", textContent: "Compare plans" })),
     newsletterBox(),
     nav("Go to my dashboard", finish, { later: false }));
 };

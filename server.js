@@ -280,14 +280,6 @@ function userLimits(user) {
     plans: planOverview() };
 }
 
-// Alle Grenzen für die öffentliche Seite /limits, direkt aus lib/limits.js (nichts doppelt gepflegt)
-function publicLimits() {
-  const plans = {};
-  for (const name of Object.keys(PLANS)) { const l = limitsFor(name); plans[name] = { relay: l.relay, state: l.state, chat: l.chat, names: l.names, leaderboard: l.leaderboard, hosting: l.hosting }; }
-  return { plans, server: { maxPerIp: SERVER_LIMITS.maxPerIp, connectsPerMin: SERVER_LIMITS.connectsPerMin, graceMs: SERVER_LIMITS.graceMs,
-    loginsPer10Min: SERVER_LIMITS.loginsPer10Min, reportsPerHour: SERVER_LIMITS.reportsPerHour, addressChangesPerDay: SERVER_LIMITS.addressChangesPerDay }, community: COMMUNITY };
-}
-
 // Admin sieht sich gerade als Test-Nutzer um? Dann zeigt jede Seite ein Banner mit "Back to admin".
 function viewAsOf(req, user) {
   if (!user.test) return null;
@@ -783,8 +775,7 @@ async function handle(req, res) {
   }
 
   // Hübsche Pfade für die Plattform-Seiten
-  if (p === "/api/limits" && req.method === "GET") return json(res, 200, publicLimits()); // alle Grenzen öffentlich (Transparenz)
-  const pages = { "/limits": "/limits.html", "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html", "/connect": "/connect.html", "/customize": "/customize.html", "/welcome": "/welcome.html" };
+  const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html", "/connect": "/connect.html", "/customize": "/customize.html", "/welcome": "/welcome.html" };
   if (req.method === "GET" && pages[p]) return serveStatic(req, res, pages[p]);
   if (req.method === "GET" && /^\/games\/[a-z0-9-]+\/?$/.test(p)) return serveStatic(req, res, "/game-page.html");
   if (req.method === "GET" && /^\/u\/[A-Za-z0-9_]{1,40}\/?$/.test(p)) return serveStatic(req, res, "/profile.html");
