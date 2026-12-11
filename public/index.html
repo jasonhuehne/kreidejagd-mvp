@@ -200,6 +200,7 @@ room.send("star", { id: 3 });</pre>
       row("Players per lobby", String(f.maxPlayersPerRoom), String(x.maxPlayersPerRoom), "Depends on your code"),
       row("Lobbies per game at once", String(f.maxRoomsPerGame), String(x.maxRoomsPerGame), "Build it yourself"),
       row("Storage", size(f.maxAccountBytes), size(x.maxAccountBytes), "Pay per GB"),
+      row("Size per game (multiplayer / solo)", `${size(f.maxGameBytes)} / ${size(f.spMaxGameBytes)}`, `${size(x.maxGameBytes)} / ${size(x.spMaxGameBytes)}`, "Up to your server"),
       row("Lobby, chat, leaderboard", "✓", "✓", "Build it yourself"),
       row("Reports and moderation", "✓", "✓", "Build it yourself"),
       row("Own game address", f.customAddress ? "✓" : "–", x.customAddress ? "✓" : "–", "Buy and set up a domain"),
