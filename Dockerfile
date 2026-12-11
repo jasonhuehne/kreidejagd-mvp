@@ -7,6 +7,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY server.js ./
 COPY lib ./lib
 COPY public ./public
+COPY views ./views
 COPY docs ./docs
 # Läuft als root, weil das Fly-Volume (/data) root gehört; der Container enthält nur diesen einen Prozess.
 EXPOSE 8080

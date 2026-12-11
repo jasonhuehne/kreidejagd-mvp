@@ -13,14 +13,9 @@
 </style>
 </head>
 <body>
+{{HEADER}}
+<main class="page" id="main">
 <div class="wrap">
-  <nav class="top">
-    <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
-    <span class="spacer"></span>
-    <a class="link on" href="/discover">Discover</a>
-    <a class="link" href="/login" data-auth-link>Sign in</a>
-    <a class="btn small primary" href="/dashboard">Get started</a>
-  </nav>
   <div class="head">
     <div>
       <span class="eyebrow">Discover</span>
@@ -29,8 +24,9 @@
     </div>
   </div>
   <div class="ggrid" id="grid"></div>
-  <footer class="site"><span>{{SITE_NAME}}</span><a href="/">How it works</a><a href="/guide.md">Guide for AIs</a></footer>
 </div>
+</main>
+{{FOOTER}}
 <script src="/ui.js"></script>
 <script>
 fetch("/api/discover").then((r) => r.json()).then(({ games }) => {

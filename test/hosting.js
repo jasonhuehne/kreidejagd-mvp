@@ -118,11 +118,11 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     ok("Upload per API-Schlüssel, falscher Schlüssel abgelehnt");
 
     // 7. Löschen trennt die Spieler und der Link ist weg
-    page.on("dialog", (d) => d.accept());
     await page.reload();
     await page.waitForSelector(`.game[data-id="${link.split("/").filter(Boolean).pop()}"]`);
     await page.click(`.game[data-id="${link.split("/").filter(Boolean).pop()}"] .menu summary`); // ⋯-Menü
     await page.click(`.game[data-id="${link.split("/").filter(Boolean).pop()}"] .del`);
+    await page.click("#uiOk"); // eigener Bestätigungsdialog
     await a.waitForFunction(() => /allein spielbar/.test(document.getElementById("status").textContent), null, { timeout: 5000 });
     assert.equal((await fetch(link)).status, 404);
     ok("Löschen: Link gibt 404, Spieler getrennt");

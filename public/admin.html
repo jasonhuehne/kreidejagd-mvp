@@ -8,14 +8,13 @@
 <link rel="icon" href="/img/mark.svg">
 <link rel="stylesheet" href="/style.css">
 <style>
-  .wrap { max-width: 1180px; }
   .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 18px; }
   .tabs { border-bottom: 1px solid var(--line); gap: 2px; }
   .tabs button { font: 500 15px var(--font); border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); padding: 10px 14px; cursor: pointer; margin-bottom: -1px; }
   .tabs button:hover { color: var(--ink); }
   .tabs button.on { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
   .tabs .n { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 12px; text-align: center; }
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin-bottom: 18px; }
   .stat { padding: 16px 18px; }
   .stat b { display: block; font: 700 30px/1.1 var(--display); }
   .stat span { color: var(--muted); font-size: 14px; }
@@ -43,15 +42,9 @@
 </style>
 </head>
 <body>
+{{HEADER}}
+<main class="page" id="main">
 <div class="wrap">
-  <nav class="top">
-    <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
-    <span class="pill warn">Admin</span>
-    <span class="spacer"></span>
-    <a class="link" href="/discover">Discover</a>
-    <a class="link" href="/dashboard">Dashboard</a>
-    <span class="who" id="who"></span>
-  </nav>
 
   <div id="denied" class="card" hidden>This area is for admins only.</div>
 
@@ -124,7 +117,9 @@
     </section>
   </div>
 </div>
-
+</main>
+{{FOOTER}}
+<script src="/ui.js"></script>
 <script>
 const H = { "x-requested-with": "app" };
 const $ = (s, el = document) => el.querySelector(s);
@@ -157,7 +152,8 @@ async function api(path, opts = {}) {
   return d;
 }
 const post = (path, body, method = "POST") => api(path, { method, body: JSON.stringify(body) });
-async function act(fn) { try { await fn(); } catch (e) { alert(e.message); } await refresh(); }
+// Every admin action answers: green toast on success, red toast on error
+async function act(fn, msg) { try { await fn(); if (msg) UI.toast(msg); } catch (e) { UI.fail(null, e.message); } await refresh(); }
 
 // ---------- Übersicht ----------
 async function loadOverview() {
@@ -194,14 +190,16 @@ async function loadOverview() {
 }
 $("#killBtn").addEventListener("click", () => {
   const on = !overview.settings.killSwitch;
-  if (on && !confirm("Really take ALL games offline right now?")) return;
-  act(() => post("/api/admin/killswitch", { on, message: $("#killMsg").value }));
+  (async () => {
+    if (on && !await UI.confirm("Really take ALL games offline right now? Every player is disconnected.", { ok: "Take all games offline", danger: true })) return;
+    act(() => post("/api/admin/killswitch", { on, message: $("#killMsg").value }), on ? "Kill switch is ON. All games are offline." : "Kill switch is off. Games are back online.");
+  })();
 });
-$("#saveSettings").addEventListener("click", () => act(async () => {
+$("#saveSettings").addEventListener("click", (e) => { const b = e.currentTarget; act(async () => {
   await post("/api/admin/settings", { notifyAt: $("#notifyAt").value, autoHideAt: $("#autoHideAt").value, scanMode: $("#scanMode").value, blockedWords: $("#words").value }, "PUT");
-  $("#saved").textContent = "Saved."; setTimeout(() => { $("#saved").textContent = ""; }, 2000);
-}));
-$("#markRead").addEventListener("click", () => act(() => post("/api/admin/notifications/read", {})));
+  UI.done(b);
+}, "Rules saved"); });
+$("#markRead").addEventListener("click", () => act(() => post("/api/admin/notifications/read", {}), "All notifications marked as read"));
 
 // ---------- Meldungen ----------
 async function loadReports() {
@@ -214,7 +212,7 @@ async function loadReports() {
     h("td", { class: "small" }, r.text || h("span", { class: "muted" }, "–"), r.email ? h("div", { class: "muted" }, "Contact: " + r.email) : null),
     h("td", {}, pill(r.status)),
     h("td", {}, gameButtons({ id: r.gameId, title: r.gameTitle, status: r.gameStatus }),
-      r.status === "open" ? h("button", { class: "btn small", onclick: () => act(() => post(`/api/admin/reports/${r.id}`, { status: "dismissed" })) }, "Dismiss") : null),
+      r.status === "open" ? h("button", { class: "btn small", onclick: () => act(() => post(`/api/admin/reports/${r.id}`, { status: "dismissed" }), "Report dismissed") }, "Dismiss") : null),
   )) : [h("tr", {}, h("td", { colspan: 6, class: "muted" }, "No reports."))]));
 }
 $("#repFilter").addEventListener("change", loadReports);
@@ -224,19 +222,19 @@ function gameButtons(g) {
   const out = [];
   if (g.url) out.push(h("a", { class: "btn small", href: g.url, target: "_blank", rel: "noopener" }, "Open"));
   out.push(h("a", { class: "btn small", href: `/api/admin/games/${g.id}/source`, target: "_blank", rel: "noopener" }, "Source"));
-  if (g.status !== "blocked") out.push(h("button", { class: "btn small danger act-block", onclick: () => {
-    const note = prompt(`Block “${g.title}”. Reason (for the audit log):`); if (note === null) return;
-    act(() => post(`/api/admin/games/${g.id}`, { action: "block", note }));
+  if (g.status !== "blocked") out.push(h("button", { class: "btn small danger act-block", onclick: async () => {
+    const note = await UI.ask(`Block “${g.title}”. Reason (for the audit log):`, { ok: "Block game", placeholder: "e.g. phishing" }); if (note === null) return;
+    act(() => post(`/api/admin/games/${g.id}`, { action: "block", note }), `“${g.title}” blocked`);
   } }, "Block"));
-  if (g.address) out.push(h("button", { class: "btn small", title: "Back to the random link. The name stays reserved for this game and old links redirect.", onclick: () => {
-    const note = prompt(`Reset the address “${g.address}” of “${g.title}”. Reason (for the audit log):`); if (note === null) return;
-    act(() => post(`/api/admin/games/${g.id}`, { action: "reset-address", note }));
+  if (g.address) out.push(h("button", { class: "btn small", title: "Back to the random link. The name stays reserved for this game and old links redirect.", onclick: async () => {
+    const note = await UI.ask(`Reset the address “${g.address}” of “${g.title}”. Reason (for the audit log):`, { ok: "Reset address" }); if (note === null) return;
+    act(() => post(`/api/admin/games/${g.id}`, { action: "reset-address", note }), "Address reset");
   } }, "Reset address"));
-  if (g.oldAddresses && g.oldAddresses.length && !g.address) out.push(h("button", { class: "btn small", title: "Free the old names for others. Old links stop working.", onclick: () => {
-    if (!confirm(`Release ${g.oldAddresses.join(", ")}? Others can then take these names and old links stop working.`)) return;
-    act(() => post(`/api/admin/games/${g.id}`, { action: "release-address" }));
+  if (g.oldAddresses && g.oldAddresses.length && !g.address) out.push(h("button", { class: "btn small", title: "Free the old names for others. Old links stop working.", onclick: async () => {
+    if (!await UI.confirm(`Release ${g.oldAddresses.join(", ")}? Others can then take these names and old links stop working.`, { ok: "Release names", danger: true })) return;
+    act(() => post(`/api/admin/games/${g.id}`, { action: "release-address" }), "Old names released");
   } }, "Release old names"));
-  if (g.status !== "active") out.push(h("button", { class: "btn small act-approve", onclick: () => act(() => post(`/api/admin/games/${g.id}`, { action: "approve" })) }, "Approve"));
+  if (g.status !== "active") out.push(h("button", { class: "btn small act-approve", onclick: () => act(() => post(`/api/admin/games/${g.id}`, { action: "approve" }), `“${g.title}” approved and online`) }, "Approve"));
   return out;
 }
 
@@ -257,9 +255,9 @@ async function loadGames() {
     h("td", {}, g.scan && g.scan.findings.length ? g.scan.findings.map(x => h("div", { class: "find " + x.level }, x.label)) : h("span", { class: "muted small" }, g.scan ? "clean" : "–")),
     h("td", {}, g.reportsOpen ? h("strong", {}, `${g.reportsOpen} open`) : h("span", { class: "muted" }, "0"), g.reportsTotal > g.reportsOpen ? h("div", { class: "muted small" }, `${g.reportsTotal} total`) : null),
     h("td", {}, g.views, g.live.players ? h("div", { class: "small", style: "color:var(--ok)" }, `${g.live.players} live`) : null),
-    h("td", {}, gameButtons(g), h("button", { class: "btn small danger", onclick: () => {
-      if (!confirm(`Delete “${g.title}” for good?`)) return;
-      act(() => post(`/api/admin/games/${g.id}`, { action: "delete" }));
+    h("td", {}, gameButtons(g), h("button", { class: "btn small danger", onclick: async () => {
+      if (!await UI.confirm(`Delete “${g.title}” for good?`, { ok: "Delete game", danger: true })) return;
+      act(() => post(`/api/admin/games/${g.id}`, { action: "delete" }), `“${g.title}” deleted`);
     } }, "Delete")),
   )) : [h("tr", {}, h("td", { colspan: 7, class: "muted" }, "No games."))]));
 }
@@ -273,14 +271,14 @@ async function loadUsers() {
   const list = users.filter(u => !q || u.email.includes(q));
   $("#users").replaceChildren(...list.map(u => h("tr", { "data-user": u.email },
     h("td", {}, u.email), h("td", {}, u.role === "admin" ? "Admin" : "User", " · ", u.plan === "pro" ? "Pro" : "Free", " ",
-      h("button", { class: "btn small ghost", title: "Set the plan by hand (no billing yet)", onclick: () => act(() => post(`/api/admin/users/${u.id}`, { action: "plan", plan: u.plan === "pro" ? "free" : "pro" })) }, u.plan === "pro" ? "Make Free" : "Make Pro")), h("td", {}, when(u.createdAt)),
+      h("button", { class: "btn small ghost", title: "Set the plan by hand (no billing yet)", onclick: () => act(() => post(`/api/admin/users/${u.id}`, { action: "plan", plan: u.plan === "pro" ? "free" : "pro" }), `${u.email} is now on ${u.plan === "pro" ? "Free" : "Pro"}`) }, u.plan === "pro" ? "Make Free" : "Make Pro")), h("td", {}, when(u.createdAt)),
     h("td", {}, u.games), h("td", {}, u.reports || h("span", { class: "muted" }, "0")),
     h("td", {}, u.blocked ? pill("blocked") : pill("active", "Active"), u.blockedNote ? h("div", { class: "small" }, u.blockedNote) : null),
     h("td", {}, u.blocked
-      ? h("button", { class: "btn small", onclick: () => act(() => post(`/api/admin/users/${u.id}`, { action: "unblock" })) }, "Unblock")
-      : u.role === "admin" ? null : h("button", { class: "btn small danger act-block-user", onclick: () => {
-        const note = prompt(`Block ${u.email}? All their games go offline. Reason:`); if (note === null) return;
-        act(() => post(`/api/admin/users/${u.id}`, { action: "block", note }));
+      ? h("button", { class: "btn small", onclick: () => act(() => post(`/api/admin/users/${u.id}`, { action: "unblock" }), `${u.email} unblocked`) }, "Unblock")
+      : u.role === "admin" ? null : h("button", { class: "btn small danger act-block-user", onclick: async () => {
+        const note = await UI.ask(`Block ${u.email}? All their games go offline. Reason:`, { ok: "Block account" }); if (note === null) return;
+        act(() => post(`/api/admin/users/${u.id}`, { action: "block", note }), `${u.email} blocked`);
       } }, "Block")),
   )));
 }
@@ -312,7 +310,6 @@ $("#tabs").addEventListener("click", (e) => {
 (async () => {
   const me = await api("/api/me").catch(() => null);
   if (!me) return;
-  $("#who").textContent = me.email;
   if (!me.isAdmin) { $("#denied").hidden = false; return; }
   $("#app").hidden = false;
   const start = location.hash.slice(1);

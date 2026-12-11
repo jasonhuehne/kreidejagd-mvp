@@ -23,10 +23,9 @@
 </style>
 </head>
 <body>
+{{HEADER}}
+<main class="page" id="main">
 <div class="wrap narrow">
-  <nav class="top">
-    <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
-  </nav>
   <h1>Report a game</h1>
   <p class="muted" id="intro">Thanks for helping keep {{SITE_NAME}} safe. A person looks at every report.</p>
   <div class="card" id="box">
@@ -44,6 +43,8 @@
     </form>
   </div>
 </div>
+</main>
+{{FOOTER}}
 <script src="/ui.js"></script>
 <script>
 const id = new URLSearchParams(location.search).get("game") || new URLSearchParams(location.search).get("spiel") || "";
@@ -57,6 +58,21 @@ function done(text, err) {
     UI.el("img", { src: err ? "/img/mascot-sad.svg" : "/img/mascot-cheer.svg", alt: "", style: "width:80px;height:80px;image-rendering:pixelated" }),
     UI.el("p", { class: err ? "notice err" : "", style: "margin:14px 0 0", textContent: text })));
 }
+// Opened without a game (e.g. from the footer): ask for the game's link first
+if (!id) {
+  const input = UI.el("input", { type: "text", id: "gameLink", placeholder: "Paste the game's link", style: "flex:1;min-width:220px" });
+  const go = UI.el("button", { class: "btn primary", type: "submit", textContent: "Continue" });
+  const form = UI.el("form", { style: "display:flex;gap:10px;flex-wrap:wrap" }, input, go);
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    let v = input.value.trim(), gid = "";
+    try { const u = new URL(v, location.origin); gid = (u.pathname.match(/\/g\/([a-z0-9-]+)/i) || [])[1] || (u.hostname.split(".").length > 2 ? u.hostname.split(".")[0] : ""); } catch {}
+    if (!gid && /^[a-z0-9-]{3,40}$/i.test(v)) gid = v;
+    if (!gid) return UI.toast("That doesn't look like a game link. Copy it from the address bar of the game.", "err");
+    location.search = "?game=" + encodeURIComponent(gid.toLowerCase());
+  });
+  box.replaceChildren(UI.el("p", { class: "muted", style: "margin-top:0", textContent: "Which game do you want to report? You can also use “Report” in the small bar at the bottom of every game." }), form);
+} else
 fetch("/api/report/" + encodeURIComponent(id)).then(async (r) => {
   const d = await r.json();
   if (!r.ok) return done(d.error || "This game doesn't exist (anymore).", true);
@@ -69,7 +85,7 @@ fetch("/api/report/" + encodeURIComponent(id)).then(async (r) => {
   }
 }).catch(() => done("That didn't work. Please try again later.", true));
 
-$("#f").addEventListener("submit", async (e) => {
+if (id) $("#f").addEventListener("submit", async (e) => {
   e.preventDefault();
   const reason = (document.querySelector("input[name=reason]:checked") || {}).value;
   $("#send").disabled = true;
@@ -81,9 +97,11 @@ $("#f").addEventListener("submit", async (e) => {
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || "That didn't work. Please try again.");
     done("Thank you! We got your report and will look into it.");
+    UI.toast("Report sent. Thank you!");
   } catch (err) {
     $("#send").disabled = false;
     $("#msg").replaceChildren(UI.el("div", { class: "notice err", textContent: err.message }));
+    UI.fail($("#send"), err.message);
   }
 });
 </script>

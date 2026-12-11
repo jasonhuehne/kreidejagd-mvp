@@ -106,7 +106,7 @@ const ok = (m) => console.log("✓", m);
     await cz.selectOption("#opt-scope", "both");
     assert.ok(await cz.evaluate(() => /All time/.test(document.querySelector("#stage #__mp_lb").shadowRoot.textContent)), "Vorschau mit Reitern");
     await cz.click("#reset");
-    await cz.waitForFunction(() => /default settings/.test(document.getElementById("msg").textContent));
+    await cz.waitForFunction(() => /default settings/.test(document.getElementById("toasts").textContent)); // Rückmeldung als Toast
     const after = await (await fetch(`${B}/api/games/${game.id}`, { headers: H })).json();
     assert.equal(after.ui, null);
     ok("Konfigurator: nur Schalter, Vorschau mit Beispieldaten folgt den Schaltern, Zurücksetzen");

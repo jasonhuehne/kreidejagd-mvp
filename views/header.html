@@ -1,0 +1,19 @@
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="wrap">
+    <nav class="top" aria-label="Main">
+      <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
+      <div class="links">
+        <a class="link" href="/discover" data-nav="/discover">Discover</a>
+        <a class="link" href="/developers" data-nav="/developers">Developers</a>
+        <a class="link" href="/#pricing" data-nav="/#pricing">Pricing</a>
+        <a class="link admin-tab" href="/admin" data-nav="/admin" data-admin hidden>Admin</a>
+      </div>
+      <span class="spacer"></span>
+      <span class="who" id="who" data-signed-in hidden></span>
+      <a class="link" href="/login" data-auth-link data-signed-out>Sign in</a>
+      <a class="btn small primary" href="/dashboard" data-nav="/dashboard" id="navDash"><span data-signed-out>Get started</span><span data-signed-in hidden>Dashboard</span></a>
+      <button class="btn small ghost" type="button" id="logout" data-signed-in hidden>Sign out</button>
+    </nav>
+  </div>
+</header>

@@ -115,8 +115,8 @@ const admin = (cookie, p, body, method = "POST") => fetch(APP + "/api/admin/" + 
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: SHOTS ? 2 : 1 });
     const page = await ctx.newPage();
     page.on("pageerror", (e) => errors.push(e.message));
-    let promptAnswer = "";
-    page.on("dialog", (d) => d.accept(promptAnswer));
+    // Eigene Dialoge (UI.ask/UI.confirm) statt prompt()/confirm(): Grund eintragen und bestätigen
+    const answer = async (text) => { await page.waitForSelector("dialog.ui-dlg[open]"); if (text != null) await page.fill("#uiInput", text); await page.click("#uiOk"); };
     await ctx.addCookies([{ name: "sid", value: boss.cookie.split("=")[1], url: APP }]);
     await page.goto(APP + "/admin");
     await page.waitForFunction(() => document.getElementById("nReports").textContent === "4");
@@ -132,9 +132,9 @@ const admin = (cookie, p, body, method = "POST") => fetch(APP + "/api/admin/" + 
     ok("Admin gibt Spiel frei: wieder online, Meldungen abgewiesen");
 
     await page.click('#tabs button[data-tab="games"]');
-    promptAnswer = "Test-Sperre";
     await page.locator(`#games tr[data-game="${phish.id}"] .act-approve`).waitFor();
     await page.locator(`#games tr[data-game="${clean.id}"] .act-block`).click();
+    await answer("Test-Sperre");
     await page.waitForFunction((id) => document.querySelector(`#games tr[data-game="${id}"]`)?.textContent.includes("Blocked"), clean.id);
     assert.equal((await fetch(clean.url)).status, 410);
     await shot(page, "moderation-5-admin-spiele.png");
@@ -142,8 +142,8 @@ const admin = (cookie, p, body, method = "POST") => fetch(APP + "/api/admin/" + 
 
     // 6. Account sperren: Login, API und alle Spiele weg
     await page.click('#tabs button[data-tab="users"]');
-    promptAnswer = "Phishing";
     await page.locator(`#users tr[data-user="dev@example.com"] .act-block-user`).click();
+    await answer("Phishing");
     await page.waitForFunction(() => document.querySelector('#users tr[data-user="dev@example.com"]')?.textContent.includes("Blocked"));
     assert.equal((await fetch(APP + "/api/games", { headers: { authorization: "Bearer " + key } })).status, 403);
     assert.equal((await fetch(phish.url)).status, 410);
@@ -161,6 +161,7 @@ const admin = (cookie, p, body, method = "POST") => fetch(APP + "/api/admin/" + 
     await page.click('#tabs button[data-tab="overview"]');
     await page.fill("#killMsg", "Wir sind gleich wieder da.");
     await page.click("#killBtn");
+    await answer(null);
     await page.waitForFunction(() => document.getElementById("kill").classList.contains("on"));
     const down = await fetch(clean.url);
     assert.equal(down.status, 503);

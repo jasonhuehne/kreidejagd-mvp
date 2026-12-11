@@ -34,13 +34,9 @@
 </style>
 </head>
 <body>
+{{HEADER}}
+<main class="page" id="main">
 <div class="wrap narrow">
-  <nav class="top">
-    <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
-    <span class="spacer"></span>
-    <a class="link hide-sm" href="/discover">Discover</a>
-    <a class="link" href="/login" data-auth-link>Sign in</a>
-  </nav>
 
   <div class="intro">
     <div class="buddy">
@@ -108,8 +104,9 @@
       <a class="btn ghost" href="/new" id="another">Publish another</a>
     </div>
   </div>
-  <footer class="site"><span>{{SITE_NAME}}</span><a href="/discover">Discover</a><a href="/guide.md">Guide for AIs</a></footer>
 </div>
+</main>
+{{FOOTER}}
 <script src="/ui.js"></script>
 <script>
   const $ = (s) => document.querySelector(s);
@@ -118,11 +115,7 @@
   try { $("#html").value = localStorage.getItem(KEY) || localStorage.getItem("neu-html") || ""; } catch {}
   fetch("/api/me").then((r) => { if (r.status === 401) $("#login").hidden = false; });
 
-  async function copy(text, btn, label) {
-    try { await navigator.clipboard.writeText(text); btn.textContent = "Copied!"; } catch { btn.textContent = "Select and copy"; }
-    setTimeout(() => { btn.textContent = label; }, 1500);
-  }
-  $("#copyAsk").addEventListener("click", (e) => copy($("#ask").textContent, e.target, "Copy"));
+  $("#copyAsk").addEventListener("click", (e) => UI.copy($("#ask").textContent, e.currentTarget, "Sentence"));
 
   // Friendly live check of what was pasted
   function check() {
@@ -145,7 +138,7 @@
     const html = $("#html").value.trim();
     const msg = $("#msg");
     msg.replaceChildren();
-    const err = (t) => msg.append(UI.el("div", { class: "notice err", textContent: t }));
+    const err = (t) => { msg.append(UI.el("div", { class: "notice err", textContent: t })); UI.toast(t, "err"); };
     if (!html) { $("#html").focus(); return err("Paste your game's code in step 2 first."); }
     $("#go").disabled = true; $("#go").textContent = "Publishing…";
     const q = new URLSearchParams({ visibility: $("#vis").value });
@@ -159,7 +152,9 @@
     if (!r.ok) return err(d.error || "That didn't work. Please try again.");
     $("#link").href = d.url; $("#link").textContent = d.url.replace(/^https?:\/\//, "");
     $("#play").href = d.url;
-    $("#copyLink").addEventListener("click", (e) => copy(d.url, e.target, "Copy link"));
+    $("#copyLink").addEventListener("click", (e) => UI.copy(d.url, e.currentTarget, "Link"));
+    if (d.status === "review") UI.toast("Uploaded. It goes live after a quick check.", "info");
+    else UI.toast(`“${d.title}” is online!`);
     if (d.status === "review") $("#done p").textContent = "Our automatic check flagged something, so a person will look at it first. The link starts working once it's approved.";
     $("#done").hidden = false; $("#f").hidden = true; $("#login").hidden = true;
     document.querySelector(".intro").hidden = true;

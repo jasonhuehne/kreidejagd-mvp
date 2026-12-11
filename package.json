@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/limits.js && node test/hosting.js && node test/moderation.js && node test/chat-upload.js && node test/multi-file.js && node test/security.js && node test/oauth.js && node test/bausteine.js && node test/leaderboard.js && node test/configurator.js && node test/address.js && node test/vorlage.js"
+    "test": "node test/limits.js && node test/hosting.js && node test/moderation.js && node test/chat-upload.js && node test/multi-file.js && node test/security.js && node test/oauth.js && node test/bausteine.js && node test/leaderboard.js && node test/configurator.js && node test/address.js && node test/vorlage.js && node test/ui.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

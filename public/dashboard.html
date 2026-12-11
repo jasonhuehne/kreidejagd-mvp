@@ -13,11 +13,11 @@
   .hello h1 { margin: 0; font-size: 34px; }
   .hello p { margin: 2px 0 0; }
   .hello .spacer { flex: 1; }
-  .subnav { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 26px; overflow-x: auto; position: sticky; top: 0; background: var(--bg); z-index: 5; }
+  .subnav { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 26px; overflow-x: auto; position: sticky; top: 66px; background: var(--bg); z-index: 5; }
   .subnav a { text-decoration: none; color: var(--muted); font-weight: 500; font-size: 15px; padding: 10px 14px; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
   .subnav a:hover, .subnav a.on { color: var(--ink); border-bottom-color: var(--ink); }
   .subnav .n { font-size: 12px; color: var(--faint); margin-left: 4px; }
-  section { margin-bottom: 44px; scroll-margin-top: 56px; }
+  section { margin-bottom: 44px; scroll-margin-top: 128px; }
   .sh { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
   .sh h2 { margin: 0; font-size: 24px; }
   .sh .spacer { flex: 1; }
@@ -156,16 +156,9 @@
 </style>
 </head>
 <body>
+{{HEADER}}
+<main class="page" id="main">
 <div class="wrap">
-  <nav class="top">
-    <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
-    <span class="spacer"></span>
-    <a class="link hide-sm" href="/discover">Discover</a>
-    <a class="link on" href="/dashboard">Dashboard</a>
-    <a class="link" href="/admin" id="adminLink" hidden>Admin</a>
-    <span class="who hide-sm" id="who"></span>
-    <button class="btn small ghost" id="logout">Sign out</button>
-  </nav>
 
   <div class="hello">
     <img src="/img/mascot-wave.svg" alt="" id="buddy">
@@ -257,9 +250,9 @@
       </details>
     </div>
   </section>
-
-  <footer class="site"><span id="footPlan">Free plan</span><a href="#" id="footCompare">Compare plans</a><a href="/guide.md">Guide for AIs</a><a href="/developers">For developers</a></footer>
 </div>
+</main>
+{{FOOTER}}
 
 <dialog class="plans" id="plansDlg">
   <h2>Free and Pro</h2>
@@ -348,8 +341,6 @@ function notice(el, text, err) {
 // ---------- Konto, Plan und Planvergleich ----------
 async function loadMe() {
   const me = await api("/api/me");
-  $("#who").textContent = me.email;
-  $("#adminLink").hidden = !me.isAdmin;
   limits = me.limits;
   $("#maxMb").textContent = Math.round(limits.maxBytes / MB);
   $("#keyHint").textContent = me.apiKeyHint || "none";
@@ -362,7 +353,6 @@ async function loadMe() {
 function renderPlan() {
   const l = limits, pro = l.plan === "pro";
   $("#planName").textContent = pro ? "Pro" : "Free";
-  $("#footPlan").textContent = pro ? "Pro plan" : "Free plan";
   $("#planLine").textContent = pro ? "More games, bigger lobbies, your own addresses." : "Everything you need to get your first games online.";
   const item = (text, no) => UI.el("li", { class: no ? "no" : "", textContent: text });
   $("#planList").replaceChildren(
@@ -401,7 +391,6 @@ function renderPlansTable() {
 }
 const openPlans = (e) => { e.preventDefault(); $("#plansDlg").showModal(); };
 $("#comparePlans").addEventListener("click", openPlans);
-$("#footCompare").addEventListener("click", openPlans);
 $("#closePlans").addEventListener("click", () => $("#plansDlg").close());
 $("#plansDlg").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
@@ -463,12 +452,14 @@ async function loadApps() {
   if (!apps.length) { box.textContent = "None yet."; return; }
   box.replaceChildren(...apps.map(a => UI.el("div", { class: "keyrow app" },
     UI.el("span", {}, UI.el("strong", { textContent: a.name }), ` · connected ${ago(a.createdAt)} · last used ${ago(a.lastUsedAt)}`),
-    UI.el("button", { class: "btn small", textContent: "Disconnect", onclick: async () => {
-      await api("/api/oauth/grants/" + a.id, { method: "DELETE" }); loadApps(); } }))));
+    UI.el("button", { class: "btn small", textContent: "Disconnect", onclick: async (e) => {
+      if (!await UI.confirm(`Disconnect ${a.name}? It can't publish games for you anymore until you connect it again.`, { ok: "Disconnect", danger: true })) return;
+      try { await UI.run(e.target, () => api("/api/oauth/grants/" + a.id, { method: "DELETE" }), { done: "Disconnected", toast: `${a.name} disconnected` }); loadApps(); } catch {}
+    } }))));
 }
 function renderCurl(key) {
   $("#mcpUrl").textContent = location.origin + "/mcp";
-  $("#copyMcp").onclick = async () => { try { await navigator.clipboard.writeText(location.origin + "/mcp"); $("#copyMcp").textContent = "Copied"; } catch {} };
+  $("#copyMcp").onclick = (e) => UI.copy(location.origin + "/mcp", e.currentTarget, "Connector address");
   $("#curl").textContent = key
     ? `# Claude Code (or leave out --header and sign in with /mcp):\nclaude mcp add --transport http {{SITE_NAME_LC}} ${location.origin}/mcp \\\n  --header "Authorization: Bearer ${key}"\n\n# Or straight via the API:\ncurl -X POST "${location.origin}/api/games?title=My%20Game" \\\n  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: text/html" \\\n  --data-binary @game.html`
     : "Create a key first.";
@@ -493,8 +484,26 @@ function applyFilter() {
 
 // Spiele neu aufbauen nur, wenn sich mehr als die Live-Zahlen geändert hat (sonst gehen offene Details/Menüs zu)
 let shape = "";
+// "Your game is online": new games (e.g. published from the chat) and games that left the review show a toast
+const announced = new Set();
+let firstLoad = true;
+function announce(games) {
+  for (const g of games) {
+    const key = g.id + ":" + g.status;
+    if (announced.has(key)) continue;
+    announced.add(key);
+    if (firstLoad) continue;
+    const before = myGames.find(x => x.id === g.id);
+    if (g.status === "active" && (!before || before.status === "review"))
+      UI.toast(before ? `“${g.title}” passed the check and is online now!` : `“${g.title}” is online!`, "ok", { label: "Copy link", onClick: () => UI.copy(g.url, null, "Link") });
+    else if (g.status === "blocked" && before && before.status !== "blocked") UI.toast(`“${g.title}” was blocked by a moderator.`, "err");
+    else if (g.status === "review" && !before) UI.toast(`“${g.title}” arrived and waits for a quick check.`, "info");
+  }
+  firstLoad = false;
+}
 async function loadGames() {
   const { games } = await api("/api/games");
+  announce(games);
   myGames = games;
   $("#count").textContent = games.length || "";
   renderUsage();
@@ -527,7 +536,8 @@ function renderGame(g, detailsOpen) {
   const el = $("#tpl").content.firstElementChild.cloneNode(true);
   el.dataset.id = g.id;
   const t = $(".t", el); t.value = g.title;
-  t.addEventListener("change", () => api(`/api/games/${g.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: t.value }) }).then(loadGames).catch(e => alert(e.message)));
+  t.addEventListener("change", () => api(`/api/games/${g.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: t.value }) })
+    .then(() => { UI.flash(t); UI.toast(`Renamed to “${t.value}”`); return loadGames(); }).catch(e => { t.value = g.title; UI.fail(null, e.message); }));
   t.addEventListener("keydown", (e) => { if (e.key === "Enter") t.blur(); });
   $(".rename", el).addEventListener("click", () => { $(".menu", el).open = false; t.focus(); t.select(); });
   // Status
@@ -537,15 +547,14 @@ function renderGame(g, detailsOpen) {
   for (const a of [$(".open", el), $(".th", el), $(".link", el)]) a.href = g.url;
   $(".link", el).textContent = g.url.replace(/^https?:\/\//, "");
   $(".th img", el).src = UI.thumb(g.id);
-  $(".copy", el).addEventListener("click", async (e) => {
-    await navigator.clipboard.writeText(g.url).catch(() => {});
-    e.target.textContent = "Copied!"; setTimeout(() => { e.target.textContent = "Copy link"; }, 1500);
-  });
+  $(".copy", el).addEventListener("click", (e) => UI.copy(g.url, e.currentTarget, "Link"));
   // Sichtbarkeit (Punkt zeigt den Zustand) und genutzte Bausteine
   const vis = $(".vis", el); vis.value = g.visibility; vis.classList.add(g.visibility);
   const VIS = { public: "Everyone: listed on Discover.", unlisted: "Only people who have the link." };
   $(".vistext", el).textContent = VIS[g.visibility] || "";
-  vis.addEventListener("change", () => api(`/api/games/${g.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ visibility: vis.value }) }).then(loadGames).catch(e => alert(e.message)));
+  vis.addEventListener("change", () => api(`/api/games/${g.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ visibility: vis.value }) })
+    .then(() => { UI.toast(vis.value === "public" ? `“${g.title}” is now listed on Discover` : `“${g.title}” is now only for people with the link`); return loadGames(); })
+    .catch(e => { vis.value = g.visibility; UI.fail(null, e.message); }));
   const blocks = g.blocks || [];
   $(".tags", el).append(...blocks.map(b => UI.el("span", { class: "tag2", title: "Building block found in the game's code", textContent: NAMES[b] || b })));
   // Customize nur für Spiele, die eine fertige Lobby, Chat oder Bestenliste nutzen (beim Upload erkannt)
@@ -579,8 +588,9 @@ function renderGame(g, detailsOpen) {
     try {
       const saved = await send(`/api/games/${g.id}`, "PUT", picked);
       loadGames();
+      UI.toast(`New version of “${g.title}” is online. Same link.`);
       done($("#upMsg"), `“${g.title}” updated${saved.fileCount > 1 ? ` (${saved.fileCount} files)` : ""}. The link stays the same.`, saved.warnings);
-    } catch (err) { notice($("#upMsg"), err.message, true); }
+    } catch (err) { notice($("#upMsg"), err.message, true); UI.fail(null, err.message); }
   };
   $(".replace", el).addEventListener("change", (e) => { $(".menu", el).open = false; replace([...e.target.files].map(f => ({ path: f.name, file: f }))); e.target.value = ""; });
   // Neue Version per Ziehen auf die Karte (auch ganze Ordner)
@@ -589,8 +599,9 @@ function renderGame(g, detailsOpen) {
   el.addEventListener("drop", async (e) => { e.preventDefault(); el.classList.remove("over"); replace(await droppedFiles(e.dataTransfer)); });
   $(".del", el).addEventListener("click", async () => {
     $(".menu", el).open = false;
-    if (!confirm(`Delete “${g.title}”? The link will stop working.`)) return;
-    try { await api(`/api/games/${g.id}`, { method: "DELETE" }); loadGames(); } catch (err) { alert(err.message); }
+    if (!await UI.confirm(`Delete “${g.title}”? The link will stop working and players are disconnected.`, { ok: "Delete game", danger: true })) return;
+    try { await api(`/api/games/${g.id}`, { method: "DELETE" }); el.style.transition = "opacity .25s, transform .25s"; el.style.opacity = "0"; el.style.transform = "scale(.98)";
+      UI.toast(`“${g.title}” deleted`); setTimeout(loadGames, 250); } catch (err) { UI.fail(null, err.message); }
   });
   return el;
 }
@@ -611,24 +622,35 @@ function renderAddress(g, box) {
   const b = limits.addressBase || { before: "/g/", after: "/" };
   const before = b.before.startsWith("/") ? location.origin + b.before : b.before;
   const btn = (text, cls, on) => UI.el("button", { type: "button", class: "btn small " + cls, textContent: text, onclick: on });
-  const save = async (address) => {
-    try { await api(`/api/games/${g.id}/address`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ address }) }); shape = ""; loadGames(); }
-    catch (err) { const e = box.querySelector(".err") || box.appendChild(UI.el("span", { class: "err" })); e.textContent = err.message; }
+  const save = async (address, button) => {
+    try {
+      const r = await (button ? UI.run(button, put, { done: "Saved" }) : put());
+      const url = (r && r.url) || "";
+      UI.toast(address ? `Address saved. Your game is now at ${url.replace(/^https?:\/\//, "") || address}` : "Back to a random link. Old links keep working.",
+        "ok", url ? { label: "Copy", onClick: () => UI.copy(url, null, "Link") } : null);
+      // Back from the edit form to the saved address (the list doesn't redraw while an address input is open)
+      setTimeout(() => { if (r) { g.address = r.address; g.oldAddresses = r.oldAddresses; g.url = r.url; } show(); UI.flash(box); shape = ""; loadGames(); }, button ? 700 : 0);
+    } catch (err) {
+      const e = box.querySelector(".err") || box.appendChild(UI.el("span", { class: "err" })); e.textContent = err.message;
+      if (!button) UI.fail(null, err.message);
+    }
+    function put() { return api(`/api/games/${g.id}/address`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ address }) }); }
   };
   const show = () => {
     const kids = [UI.el("span", { class: "pre", style: "flex-basis:100%", textContent: g.address ? g.address : "Random: " + g.id })];
     if (g.oldAddresses && g.oldAddresses.length) kids.push(UI.el("span", { style: "flex-basis:100%", textContent: `Old links still work: ${g.oldAddresses.join(", ")}` }));
     if (limits.customAddress) kids.push(btn(g.address ? "Change address" : "Choose your own address", "", edit));
     else kids.push(UI.el("span", { class: "muted small", textContent: "With Pro you pick it, like my-game. " }), UI.el("span", { class: "pill", textContent: "Pro" }));
-    if (g.address) kids.push(btn("Use random link", "ghost", () => { if (confirm(`Remove the address “${g.address}”? Old links keep redirecting to the game.`)) save(null); }));
+    if (g.address) kids.push(btn("Use random link", "ghost", async () => { if (await UI.confirm(`Remove the address “${g.address}”? Old links keep redirecting to the game.`, { ok: "Use random link" })) save(null); }));
     box.replaceChildren(...kids);
   };
   const edit = () => {
     const input = UI.el("input", { value: g.address || "", placeholder: "my-game", maxLength: (limits.addressPattern || {}).max || 30, "aria-label": "Address" });
     input.addEventListener("input", () => { input.value = input.value.toLowerCase().replace(/[^a-z0-9-]/g, ""); });
-    input.addEventListener("keydown", (e) => { if (e.key === "Enter") save(input.value); if (e.key === "Escape") show(); });
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") save(input.value, saveBtn); if (e.key === "Escape") show(); });
+    const saveBtn = btn("Save", "primary", () => save(input.value, saveBtn));
     box.replaceChildren(UI.el("span", { class: "pre", style: "flex-basis:100%", textContent: before }), input, UI.el("span", { class: "pre", textContent: b.after }),
-      btn("Save", "primary", () => save(input.value)), btn("Cancel", "ghost", show),
+      saveBtn, btn("Cancel", "ghost", show),
       UI.el("span", { class: "muted small", style: "flex-basis:100%", textContent: "3 to 30 characters: a-z, 0-9 and hyphens. Old links keep working." }));
     input.focus();
   };
@@ -642,8 +664,9 @@ function renderBoards(g, panel, d) {
     UI.el("div", { class: "lbhead" }, UI.el("strong", { textContent: b.board }),
       UI.el("span", { class: "muted small", textContent: `${b.count} of ${num(d.limits.maxEntries)} players · ${b.order === "asc" ? "lowest" : "highest"} wins` }),
       UI.el("button", { class: "btn small ghost danger", textContent: "Reset", onclick: async () => {
-        if (!confirm(`Reset the leaderboard “${b.board}” of “${g.title}”? All scores are deleted.`)) return;
-        await api(`/api/games/${g.id}/leaderboards/${encodeURIComponent(b.board)}`, { method: "DELETE" });
+        if (!await UI.confirm(`Reset the leaderboard “${b.board}” of “${g.title}”? All scores are deleted.`, { ok: "Reset scores", danger: true })) return;
+        try { await api(`/api/games/${g.id}/leaderboards/${encodeURIComponent(b.board)}`, { method: "DELETE" }); UI.toast(`Leaderboard “${b.board}” reset`); }
+        catch (err) { return UI.fail(null, err.message); }
         renderBoards(g, panel, await api(`/api/games/${g.id}/leaderboards`));
       } })),
     UI.el("ol", {}, ...b.entries.slice(0, 5).map(e => UI.el("li", {}, UI.el("span", { textContent: e.name }), UI.el("span", { class: "mono", textContent: String(e.score) })))),
@@ -732,8 +755,12 @@ async function upload(picked) {
     const g = await send(`/api/games?visibility=${$("#vis").value}`, "POST", picked);
     const files = g.fileCount > 1 ? ` (${g.fileCount} files)` : "";
     done(msg, g.status === "review" ? `Uploaded${files}, but our automatic check flagged something. It goes live once a person has approved it: ` : `It's online${files}! `, g.warnings, g.url);
-    loadGames();
-  } catch (err) { notice(msg, err.message, true); }
+    announced.add(g.id + ":" + g.status);
+    if (g.status === "review") UI.toast(`“${g.title}” is uploaded and waits for a quick check. We'll tell you here when it's live.`, "info");
+    else UI.toast(`“${g.title}” is online!`, "ok", { label: "Copy link", onClick: () => UI.copy(g.url, null, "Link") });
+    await loadGames();
+    UI.flash(document.querySelector(`.game[data-id="${g.id}"]`));
+  } catch (err) { notice(msg, err.message, true); UI.fail(null, err.message); }
 }
 
 const drop = $("#drop");
@@ -746,15 +773,15 @@ $("#folder").addEventListener("change", (e) => { upload(pickedFrom(e.target)); e
 ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
 drop.addEventListener("drop", async (e) => upload(await droppedFiles(e.dataTransfer)));
 
-$("#newKey").addEventListener("click", async () => {
-  if ($("#keyHint").textContent !== "none" && !confirm("Your old key will stop working. Continue?")) return;
-  const { apiKey } = await api("/api/key", { method: "POST" });
+$("#newKey").addEventListener("click", async (e) => {
+  const b = e.currentTarget;
+  if ($("#keyHint").textContent !== "none" && !await UI.confirm("Create a new key? Your old key stops working right away.", { ok: "Create new key", danger: true })) return;
+  let apiKey; try { ({ apiKey } = await UI.run(b, () => api("/api/key", { method: "POST" }), { done: "Created", toast: "New key created. Copy it now, it's shown only once." })); } catch { return; }
   $("#keyHint").textContent = apiKey.slice(0, 7) + "…" + apiKey.slice(-4);
   notice($("#keyOut"), `Your new key (shown only once): ${apiKey}`);
   $("#keyOut").firstChild.classList.add("mono");
   renderCurl(apiKey);
 });
-$("#logout").addEventListener("click", async () => { await fetch("/auth/logout", { method: "POST", headers: { "x-requested-with": "app" } }); location.href = "/"; });
 
 loadMe().then(loadGames).then(loadDiscover).catch(() => {});
 setInterval(() => loadGames().catch(() => {}), 5000); // Live-Spielerzahlen
