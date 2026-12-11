@@ -7,7 +7,7 @@ const fs = require("fs");
 const path = require("path");
 const { createStore } = require("./lib/store");
 const { createAuth, createDevMailer } = require("./lib/auth");
-const { attachRelay, cleanText } = require("./lib/relay");
+const { attachRelay, cleanText, isOffensive } = require("./lib/relay");
 const { createLeaderboards } = require("./lib/leaderboard");
 const { sanitizeUi } = require("./lib/ui-config");
 const { detectBlocks, gameType, uiForBlocks, views: viewsOf } = require("./lib/blocks");
@@ -142,7 +142,10 @@ setInterval(() => {
 const gameLimits = (gameId) => { const g = store.gameById(gameId), u = g && store.userById(g.ownerId); return limitsFor(u && u.plan); };
 const leaderboards = createLeaderboards({
   store, limitsFor: gameLimits,
-  cleanName: (n, max) => cleanText(n || "", max, mod.settings().blockedWords || []).replace(/\[link removed\]/g, "").trim(),
+  cleanName: (n, max) => {
+    if (isOffensive(String(n || ""), mod.settings().blockedWords || [])) return "";
+    return cleanText(n || "", max, []).replace(/\[link removed\]/g, "").trim(); // Beleidigungen: Name wird abgelehnt
+  },
   roomOpen: (gameId, room) => relay.hasRoom(gameId, room), // Bestenliste pro Lobby nur, solange die Lobby offen ist
 });
 
