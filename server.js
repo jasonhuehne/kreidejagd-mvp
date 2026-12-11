@@ -6,7 +6,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const { createStore } = require("./lib/store");
-const { createAuth, createDevMailer } = require("./lib/auth");
+const { createAuth, createDevMailer, token: randomToken } = require("./lib/auth");
 const { attachRelay, cleanText, isOffensive } = require("./lib/relay");
 const { createLeaderboards } = require("./lib/leaderboard");
 const { sanitizeUi } = require("./lib/ui-config");
@@ -283,6 +283,13 @@ function publicLimits() {
     loginsPer10Min: SERVER_LIMITS.loginsPer10Min, reportsPerHour: SERVER_LIMITS.reportsPerHour, addressChangesPerDay: SERVER_LIMITS.addressChangesPerDay }, community: COMMUNITY };
 }
 
+// Admin sieht sich gerade als Test-Nutzer um? Dann zeigt jede Seite ein Banner mit "Back to admin".
+function viewAsOf(req, user) {
+  if (!user.test) return null;
+  const parked = auth.parkedAdmin(req);
+  return parked && isAdmin(parked.user) ? { admin: parked.user.email } : null;
+}
+
 // Stand des Onboardings. Der Namens-Schritt erscheint erst, wenn es Profile gibt (lib/community.js, PUT /api/profile).
 const PROFILES = fs.existsSync(path.join(__dirname, "lib", "community.js"));
 function onboardingOf(user) {
@@ -452,7 +459,8 @@ async function handleAdmin(req, res, p, admin, url) {
     return json(res, 200, {
       settings: s, killSwitchForced: CONFIG.killSwitch, reasons: REPORT_REASONS,
       counts: {
-        users: store.allUsers().length, blockedUsers: store.allUsers().filter(u => u.blocked).length,
+        users: store.allUsers().filter(u => !u.test).length, testUsers: store.allUsers().filter(u => u.test).length, // Test-Accounts zählen nicht mit
+        blockedUsers: store.allUsers().filter(u => u.blocked && !u.test).length,
         games: games.length, review: games.filter(g => g.status === "review").length, blocked: games.filter(g => g.status === "blocked").length,
         openReports: store.allReports().filter(r => r.status === "open").length, reportedComments: community.adminList().filter(c => c.reports).length, ...relay.stats(),
       },
@@ -472,8 +480,34 @@ async function handleAdmin(req, res, p, admin, url) {
       id: u.id, email: u.email, handle: u.handle || null, role: isAdmin(u) ? "admin" : "user", plan: u.plan, createdAt: u.createdAt,
       lastLoginAt: u.lastLoginAt || null, lastActive: comms.lastActive(u), newsletter: !!u.newsletter,
       blocked: !!u.blocked, blockedNote: u.blockedNote || "", games: store.gamesByOwner(u.id).length,
-      reports: store.allReports().filter(r => r.ownerId === u.id).length,
+      reports: store.allReports().filter(r => r.ownerId === u.id).length, test: !!u.test,
     })) });
+  }
+  // ----- Test-Accounts: neuen Nutzer ohne Mail anlegen und sich darin umsehen (Onboarding, Dashboard) -----
+  // Nur Test-Accounts lassen sich so betreten, nie echte Nutzer. Die eigene Admin-Sitzung wird gemerkt ("Back to admin").
+  const viewAs = (u, note) => {
+    const parked = auth.currentSid(req);
+    mod.audit(actor, note, u.email, "", { userId: u.id });
+    return json(res, 200, { ok: true, next: "/welcome", email: u.email },
+      { "set-cookie": [auth.sessionCookie(auth.sessionFor(u.id)), auth.adminCookie(parked)] });
+  };
+  if (p === "/api/admin/test-users" && req.method === "POST") {
+    if (store.allUsers().filter(u => u.test).length >= 50) return fail(res, 409, "There are already 50 test accounts. Delete some first.");
+    const tag = randomToken(3).toLowerCase().replace(/[^a-z0-9]/g, "x");
+    const u = store.createUser({ id: "u_" + randomToken(9), email: `test-${tag}@test.invalid`, role: "user", plan: "free", test: true, createdBy: actor, createdAt: Date.now() });
+    return viewAs(u, "account-test-create");
+  }
+  const tu = p.match(/^\/api\/admin\/test-users\/([\w-]+)(\/view)?$/);
+  if (tu) {
+    const u = store.userById(tu[1]);
+    if (!u || !u.test) return fail(res, 404, "Test account not found.");
+    if (tu[2] && req.method === "POST") return viewAs(u, "account-test-view");
+    if (!tu[2] && req.method === "DELETE") {
+      for (const g of store.gamesByOwner(u.id)) relay.closeGame(g.id);
+      store.deleteUser(u.id);
+      mod.audit(actor, "account-test-delete", u.email, "", { userId: u.id });
+      return json(res, 200, { ok: true });
+    }
   }
   // Gemeldete und ausgeblendete Kommentare
   if (p === "/api/admin/comments" && req.method === "GET") return json(res, 200, { comments: community.adminList() });
@@ -788,6 +822,7 @@ async function handle(req, res) {
     const { email, next } = await readJson(req);
     const e = auth.normalizeEmail(email);
     if (!e) return fail(res, 400, "Please enter a valid email address.");
+    if (e.endsWith("@test.invalid")) return fail(res, 400, "Test accounts can't sign in by email. Open them from the admin panel.");
     let link;
     try { link = await auth.requestLogin(e, appUrl(req), safeNext(next)); }
     catch (err) { console.error("Mailversand fehlgeschlagen:", err.message); return fail(res, 502, "We couldn't send the email right now. Please try again in a minute."); }
@@ -813,7 +848,15 @@ async function handle(req, res) {
   if (p === "/auth/logout" && req.method === "POST") {
     if (req.headers["x-requested-with"] !== "app") return fail(res, 403, "Request rejected.");
     auth.logout(req);
-    return json(res, 200, { ok: true }, { "set-cookie": auth.clearCookie() });
+    return json(res, 200, { ok: true }, { "set-cookie": [auth.clearCookie(), auth.clearAdminCookie()] });
+  }
+  // Admin war als Test-Nutzer unterwegs: zurück in die eigene Sitzung
+  if (p === "/auth/return" && req.method === "POST") {
+    if (req.headers["x-requested-with"] !== "app") return fail(res, 403, "Request rejected.");
+    const parked = auth.parkedAdmin(req), who = auth.identify(req);
+    if (!parked || !isAdmin(parked.user) || parked.user.blocked) return json(res, 403, { error: "Please sign in again." }, { "set-cookie": auth.clearAdminCookie() });
+    if (who && who.user.test) auth.logout(req); // Sitzung des Test-Accounts beenden
+    return json(res, 200, { ok: true, next: "/admin#users" }, { "set-cookie": [auth.sessionCookie(parked.sid), auth.clearAdminCookie()] });
   }
 
   // ----- Öffentliche API -----
@@ -930,7 +973,7 @@ async function handle(req, res) {
     if (p === "/api/me" && req.method === "GET") {
       return json(res, 200, { email: user.email, role: user.role, isAdmin: isAdmin(user), plan: user.plan, apiKeyHint: user.apiKeyHint || null,
         handle: user.handle || null, bio: user.bio || "",
-        newsletter: !!user.newsletter, limits: userLimits(user), onboarding: onboardingOf(user) });
+        newsletter: !!user.newsletter, limits: userLimits(user), onboarding: onboardingOf(user), test: !!user.test, viewAs: viewAsOf(req, user) });
     }
     // E-Mail-Einstellungen: Newsletter an/aus (Dashboard, Onboarding)
     if (p === "/api/me/email" && (req.method === "PUT" || req.method === "PATCH")) {
