@@ -102,7 +102,8 @@
       const stateListeners = new Set(), hostListeners = new Set(), lobbyListeners = new Set();
       let state = {}, host = null, lobby = { maxPlayers: 16, locked: false, started: false };
       let chatLog = [], muted = new Set(), singleRoom = false;
-      const chatListeners = new Set();
+      const chatListeners = new Set(), errorListeners = new Set();
+      let namePrev = null;
       let ws = null;
       let me = null, myKey = null;
       let status = "connecting";          // connecting | connected | reconnecting | closed
@@ -203,6 +204,8 @@
         // ---- Lobby (nur Host) ----
         get lobby() { return lobby; },
         onLobby(fn) { lobbyListeners.add(fn); return () => lobbyListeners.delete(fn); },
+        // Fehler vom Server, z. B. { code: "name_not_allowed" } oder "state_too_large"
+        onError(fn) { errorListeners.add(fn); return () => errorListeners.delete(fn); },
         setLobby(opts) { rawSend({ t: "lobby", d: { ...(opts || {}) } }); },
         kick(peerId, o = {}) { rawSend({ t: "kick", peer: peerId, ban: !!o.ban }); },
         mute(peerId, on = true) { rawSend({ t: "mute", peer: peerId, muted: !!on }); },
@@ -211,6 +214,7 @@
         setName(name) {
           name = String(name || "").trim().slice(0, 24);
           if (!name) return;
+          namePrev = { mine: myName, shown: me && me.name }; // falls der Server den Namen ablehnt
           myName = name; saveName(name);
           if (me) me.name = name;
           rawSend({ t: "name", name });
@@ -255,6 +259,7 @@
           switch (m.t) {
             case "welcome": {
               const first = !me;
+              const before = { state, lobby }; // Stand vor dem Abbruch
               if (!m.resumed) me = { id: m.id, name: m.name }; // neuer Platz (z. B. zu lange weg): neue ID
               else me.name = m.name;
               applyRate(m.rate, (m.peers || []).length + 1);
@@ -276,6 +281,16 @@
                 // eigenen Stand wieder verteilen und Liegengebliebenes nachsenden
                 if (lastPresence !== undefined) { lastSentJson = ""; pendingPresence = lastPresence; flushPresence(); }
                 while (queue.length) sock.send(JSON.stringify(queue.shift()));
+                // Server wurde neu gestartet (z. B. Update): der Raum ist leer und frisch, das Spiel lief aber schon.
+                // Wer zuerst zurück ist, stellt Zustand und Lobby wieder her, damit nicht mitten im Spiel die Lobby aufgeht.
+                // Kurz offen lassen, damit die anderen (mit neuer ID) wieder hineinkommen, dann wieder sperren.
+                const fresh = !m.resumed && !(m.peers || []).length && !Object.keys(m.state || {}).length;
+                if (fresh && before.lobby && before.lobby.started && !(m.lobby && m.lobby.started)) {
+                  if (Object.keys(before.state || {}).length) { sock.send(JSON.stringify({ t: "state", d: before.state })); state = before.state; }
+                  sock.send(JSON.stringify({ t: "lobby", d: { started: true, locked: false, maxPlayers: before.lobby.maxPlayers } }));
+                  lobby = Object.freeze({ ...lobby, started: true, locked: false });
+                  if (before.lobby.locked) setTimeout(() => { if (host === me.id && lobby.started) rawSend({ t: "lobby", d: { locked: true } }); }, 30000);
+                }
               }
               emitPeers();
               emit(stateListeners, state, null, null);
@@ -311,8 +326,13 @@
             case "error":
               console.warn("[Multiplayer]", m.code, m.max ? `(max ${m.max} bytes)` : "");
               if (m.state) { state = Object.freeze({ ...m.state }); emit(stateListeners, state, null, null); }
-              if (m.code === "muted" || m.code === "chat_too_fast")
-                emit(chatListeners, { system: true, code: m.code, text: m.code === "muted" ? "The host muted you." : "Slow down a little." });
+              if (m.code === "muted" || m.code === "chat_too_fast" || m.code === "name_not_allowed")
+                emit(chatListeners, { system: true, code: m.code, text: { muted: "The host muted you.", chat_too_fast: "Slow down a little.",
+                  name_not_allowed: "That name isn't allowed. Please pick another one." }[m.code] });
+              if (m.code === "name_not_allowed" && namePrev) {
+                myName = namePrev.mine; if (me && namePrev.shown) me.name = namePrev.shown; saveName(myName || ""); namePrev = null; emitPeers();
+              }
+              emit(errorListeners, { code: m.code, max: m.max });
               break;
             case "join":
               peers.set(m.peer, { peer: m.peer, name: m.name, presence: null });
@@ -632,7 +652,7 @@
     if (room.isHost && opts.maxPlayers) room.setLobby({ maxPlayers: opts.maxPlayers });
     const chat = ui.chat === false ? null : chatBox(room, { ui: opts.ui, container: opts.container });
 
-    let resolveStart, firstStart = true, openActs = null, editing = false;
+    let resolveStart, firstStart = true, openActs = null, editing = false, hint = "";
     const started = new Promise(r => { resolveStart = r; });
 
     function playerRow(p) {
@@ -686,7 +706,8 @@
           } } }, "Join with a code")));
       card.replaceChildren(head(), el("div", { className: "body" },
         el("div", {}, el("p", { className: "label" }, linkOnly ? "Invite friends" : "Room code"), invite),
-        el("div", { className: "sec" }, el("p", { className: "label" }, `Players · ${n}${max < 99 ? " / " + max : ""}`), list),
+        el("div", { className: "sec" }, el("p", { className: "label" }, `Players · ${n}${max < 99 ? " / " + max : ""}`), list,
+          hint ? el("p", { className: "msg", role: "alert", part: "notice", style: "margin-top:8px" }, hint) : null),
         el("div", { className: "sec" }, action), foot));
     }
     let wasStarted = room.lobby.started;
@@ -700,6 +721,7 @@
       wasStarted = room.lobby.started;
     }
     room.onPeers(update, () => { overlay.remove(); chat && chat.remove(); });
+    room.onError && room.onError((e) => { if (e.code === "name_not_allowed") { hint = "That name isn't allowed. Please pick another one."; render(); setTimeout(() => { hint = ""; render(); }, 5000); } });
     room.onHost(update); room.onLobby(update);
     room.onStatus && room.onStatus(() => update());
     update();
