@@ -40,6 +40,7 @@ The platform offers building blocks. **Use only the ones this game needs**; each
 | **Lobby rules** | max players, no joining mid-game | `room.setLobby({ maxPlayers, locked, started })` |
 | **Chat** | players should talk (word games, social games) | `room.chat.send`, `room.chat.onMessage`, or `Multiplayer.chatBox(room)` |
 | **Moderation** | any game with chat or strangers | `room.kick(peer)`, `room.mute(peer)` (host only) |
+| **Leaderboard** | scores worth keeping between sessions (high scores, best times) | `Multiplayer.leaderboard(board)`, `Multiplayer.leaderboardBox(board)` |
 
 A reaction game needs only the core. A quiz needs host + shared state + lobby. Don't add chat to a game that doesn't need it.
 
@@ -95,6 +96,23 @@ The lobby shows the room code, an invite link, the players with names, a name fi
 | `room.kick(peer)` / `room.mute(peer, on)` | Host only. Kicked players are out of this room; muted players can't chat. |
 | `room.chat.send(text)` / `room.chat.onMessage(m => …)` / `room.chat.messages()` | Chat. `m = { id, from, name, text, at }`, or `{ system: true, text }` for notices like "you are muted". Links are removed and blocked words replaced on the server. New players see the last messages. |
 | `Multiplayer.chatBox(room)` | Ready-made small chat window (bottom left, collapsible, with a "report" link per message). |
+
+### Leaderboard (on {{SITE_NAME}} only, works without a room)
+
+A permanent list of best scores for this game. Players need no account; each name keeps only its best score.
+
+```js
+const lb = Multiplayer.leaderboard("main");                 // order "desc": higher is better (default)
+const times = Multiplayer.leaderboard("fastest", { order: "asc" }); // lower is better, e.g. seconds
+const res = await lb.submit(score, { name: room?.me?.name || playerName }); // -> { rank, best, improved }
+const { entries } = await lb.top(10);                        // [{ rank, name, score }]
+Multiplayer.leaderboardBox("main");                          // ready-made overlay with the top 10
+```
+
+- Submit **once at the end of a round or game**, not during play. Each player submits their own score. Limited to {{LB_SUBMITS}} submissions per minute per network.
+- At most {{LB_BOARDS}} leaderboard(s) per game and {{LB_ENTRIES}} entries each (free plan). Use `"main"` unless the game really needs more. The first submission fixes the order of a board.
+- Scores are numbers. Names are filtered and cut to {{NAME_CHARS}} characters. Scores come from the browser, so don't promise prizes.
+- `submit`/`top` throw when not hosted (e.g. in a chat preview): wrap them in `try`.
 
 ## Patterns that work
 

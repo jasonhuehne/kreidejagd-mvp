@@ -7,6 +7,14 @@
 <link rel="icon" href="/img/mark.svg">
 <link rel="stylesheet" href="/style.css">
 <style>
+  .lbbtn { border: 0; cursor: pointer; font-family: inherit; }
+  .lbbtn:hover { color: var(--ink); }
+  .lbpanel { margin-top: 10px; padding: 10px 12px; background: var(--sunk); border-radius: var(--radius-sm); font-size: 14px; }
+  .lbpanel .lb + .lb { margin-top: 12px; }
+  .lbhead { display: flex; align-items: center; gap: 6px; }
+  .lbhead button { margin-left: auto; }
+  .lbpanel ol { margin: 6px 0 0; padding-left: 22px; }
+  .lbpanel li span:first-child { display: inline-block; min-width: 160px; }
   .head { display: flex; align-items: center; gap: 14px; margin: 28px 0 20px; flex-wrap: wrap; }
   .head h1 { margin: 0; font-size: 36px; }
   .head .spacer { flex: 1; }
@@ -116,7 +124,9 @@
         <span class="views"></span>
         <span class="files"></span>
         <span class="when"></span>
+        <button type="button" class="pill lbbtn" hidden></button>
       </div>
+      <div class="lbpanel" hidden></div>
     </div>
     <div class="actions">
       <a class="btn small primary open" target="_blank" rel="noopener">Play</a>
@@ -213,6 +223,16 @@ function renderGame(g) {
   live.textContent = g.live.players ? `${g.live.players} playing` : "nobody online";
   if (!g.live.players) live.classList.remove("live");
   $(".when", el).textContent = "updated " + ago(g.updatedAt);
+  // Bestenlisten: nur sichtbar, wenn das Spiel welche benutzt
+  if (g.leaderboards) {
+    const btn = $(".lbbtn", el), panel = $(".lbpanel", el);
+    btn.hidden = false; btn.textContent = g.leaderboards > 1 ? `${g.leaderboards} leaderboards` : "Leaderboard";
+    btn.addEventListener("click", async () => {
+      if (!panel.hidden) { panel.hidden = true; return; }
+      panel.hidden = false; panel.textContent = "Loading…";
+      try { renderBoards(g, panel, await api(`/api/games/${g.id}/leaderboards`)); } catch (err) { panel.textContent = err.message; }
+    });
+  }
   const replace = async (picked) => {
     if (!picked.length) return;
     try {
@@ -231,6 +251,19 @@ function renderGame(g) {
     try { await api(`/api/games/${g.id}`, { method: "DELETE" }); loadGames(); } catch (err) { alert(err.message); }
   });
   return el;
+}
+
+function renderBoards(g, panel, d) {
+  if (!d.leaderboards.length) { panel.textContent = "No scores yet."; return; }
+  panel.replaceChildren(...d.leaderboards.map(b => UI.el("div", { class: "lb" },
+    UI.el("div", { class: "lbhead" }, UI.el("strong", { textContent: b.board }),
+      UI.el("span", { class: "muted small", textContent: ` ${b.count} of max. ${d.limits.maxEntries} players · ${b.order === "asc" ? "lowest" : "highest"} wins` }),
+      UI.el("button", { class: "btn small ghost danger", textContent: "Reset", onclick: async () => {
+        if (!confirm(`Reset the leaderboard “${b.board}” of “${g.title}”? All scores are deleted.`)) return;
+        await api(`/api/games/${g.id}/leaderboards/${encodeURIComponent(b.board)}`, { method: "DELETE" });
+        renderBoards(g, panel, await api(`/api/games/${g.id}/leaderboards`));
+      } })),
+    UI.el("ol", {}, ...b.entries.map(e => UI.el("li", {}, UI.el("span", { textContent: e.name }), UI.el("span", { class: "mono", textContent: String(e.score) })))))));
 }
 
 // ---------- Hochladen: HTML-Datei, ZIP oder Ordner ----------
