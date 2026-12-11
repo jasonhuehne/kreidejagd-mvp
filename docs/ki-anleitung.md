@@ -135,11 +135,13 @@ Multiplayer.leaderboardBox("main");                          // ready-made overl
 - **All lobbies or one lobby:** the creator chooses in the dashboard ("Customize" → Leaderboard → "Counts for") whether scores count for the whole game (kept permanently), only for the current lobby (gone when the lobby closes) or both (the ready-made view then has the tabs "This lobby" and "All time"). The same code works for every choice, so don't build this yourself. Only if the user explicitly asks for it in code: `Multiplayer.leaderboard("main", { scope: "lobby" })` (`"game"`, `"lobby"`, `"both"`), and `lb.top(10, { scope: "lobby" })` to read one of the two lists.
 - **Always visible:** if the creator sets "Show: Always on screen", the list appears in a corner as soon as the game uses `Multiplayer.leaderboard(...)` and refreshes by itself. Calling `leaderboardBox` then only refreshes it. So it's fine to call `leaderboardBox("main")` at the end of a round in any case.
 
-### Look of the ready-made blocks
+### Look and settings of the ready-made blocks
 
-`Multiplayer.lobby()`, `Multiplayer.chatBox()` and `Multiplayer.leaderboardBox()` need **no design code**. Don't pass colors, fonts or sizes. The game's creator picks the layout (e.g. lobby as card, sidebar or top bar; leaderboard as list, podium or small corner list; chat panel or bubbles, left or right) and the colors in their {{SITE_NAME}} dashboard under "Customize". Changes apply without a new upload. Tell the user they can do that.
+`Multiplayer.lobby()`, `Multiplayer.chatBox()` and `Multiplayer.leaderboardBox()` need **no design code** and take no design options. They take on the game's look by themselves: the page's font, text and background color, and the accent color from a CSS variable (`--accent`, `--primary`, `--color-primary` or `--brand` on `:root`) or else from the game's own buttons. So give the game a clear `body` font and colors, and ideally `:root { --accent: … }`, before calling them.
 
-If the user wants a look that the dashboard can't give, style the blocks from the game's own CSS with `::part()`, hover included:
+The creator switches behaviour in their {{SITE_NAME}} dashboard under "Customize", without a new upload: invite with room code and link or link only, whether players can open a new lobby, whether Start locks the lobby, chat in the lobby, whether the chat starts open, and the leaderboard settings above. Tell the user they can do that. Code options with the same names (`lockOnStart`, `chat`) are only defaults; the dashboard wins.
+
+If the user wants something the automatic look doesn't give, style the blocks from the game's own CSS with `::part()`, hover included:
 
 ```css
 ::part(button primary) { background: #222; color: #fff; }
@@ -147,7 +149,7 @@ If the user wants a look that the dashboard can't give, style the blocks from th
 ::part(player me) { outline: 2px solid gold; }
 ```
 
-Parts: `lobby`, `lobby-header`, `lobby-title`, `code`, `players`, `player`, `me`, `avatar`, `host-tag`, `button`, `primary`, `start`, `invite`, `waiting`, `chat`, `chat-head`, `chat-lines`, `chat-input`, `chat-send`, `chat-message`, `mine`, `leaderboard`, `leaderboard-title`, `leaderboard-list`, `entry`, `rank`, `score`, `podium`, `podium-place`, `leaderboard-tabs`, `leaderboard-tab`, `active`. For a completely own interface, skip the ready-made blocks and use the calls above (`room.peers`, `room.state`, `room.chat`, `lb.top`).
+Parts: `lobby`, `lobby-header`, `lobby-title`, `code`, `players`, `player`, `me`, `avatar`, `host-tag`, `button`, `primary`, `start`, `invite`, `waiting`, `chat`, `chat-head`, `chat-lines`, `chat-input`, `chat-send`, `chat-message`, `mine`, `leaderboard`, `leaderboard-title`, `leaderboard-list`, `entry`, `rank`, `score`, `leaderboard-tabs`, `leaderboard-tab`, `active`, `new-lobby`, `join-code`. For a completely own interface, skip the ready-made blocks and use the calls above (`room.peers`, `room.state`, `room.chat`, `lb.top`).
 
 ## Patterns that work
 
