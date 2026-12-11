@@ -165,12 +165,15 @@ const asJson = (files) => JSON.stringify({ files: Object.entries(files).map(([p,
     await reject(asJson({ "index.html": "<!doctype html><p>x", "/etc/passwd.txt": "x" }), "application/json", 400, /relative/, "absoluter Pfad");
     await reject(asJson({ "index.html": "<!doctype html><p>x", "shell.php": "<?php" }), "application/json", 415, /isn't allowed/, "falscher Dateityp");
     await reject(asJson({ "a.html": "<!doctype html><p>a", "b.html": "<!doctype html><p>b" }), "application/json", 400, /index\.html/, "keine index.html");
-    await reject(asJson({ "index.html": "<!doctype html><p>x", "big.png": Buffer.alloc(5 * 1024 * 1024 + 1) }), "application/json", 413, /too large/, "Datei zu groß");
+    // Grenzen je Spieltyp: Multiplayer 5 MB pro Datei / 300 Dateien, Singleplayer mehr (lib/limits.js)
+    const MP = "<!doctype html><p>x<script>Multiplayer.join()</script>";
+    await reject(asJson({ "index.html": MP, "big.png": Buffer.alloc(5 * 1024 * 1024 + 1) }), "application/json", 413, /too large.*multiplayer/, "Datei zu groß (Multiplayer)");
+    await reject(asJson({ "index.html": "<!doctype html><p>x", "big.png": Buffer.alloc(10 * 1024 * 1024 + 1) }), "application/json", 413, /too large/, "Datei zu groß (Singleplayer)");
     await reject(asJson({ "index.html": "<!doctype html><p>x", "Img.png": PNG, "img.png": PNG }), "application/json", 400, /twice/, "doppelt");
     await reject(makeZip({ "index.html": "<!doctype html><p>x", "bombe.png": Buffer.alloc(1000) }, { fakeSize: { "bombe.png": 900 } }), "application/zip", 400, /ZIP/, "ZIP mit falscher Größe");
     await reject(makeZip({ "index.html": "<!doctype html><p>x", "bombe.bin": Buffer.alloc(30 * 1024 * 1024) }), "application/zip", 413, /too large/, "ZIP-Bombe");
     await reject(Buffer.from("PK\x03\x04kaputt"), "application/zip", 400, /ZIP/, "kaputtes ZIP");
-    const many = { "index.html": "<!doctype html><p>x" };
+    const many = { "index.html": MP };
     for (let i = 0; i < 301; i++) many[`f/${i}.txt`] = "x";
     await reject(asJson(many), "application/json", 413, /Too many files/, "zu viele Dateien");
     ok("Abgelehnt: .., absolute Pfade, .php, fehlende index.html, >5 MB, Doppelte, kaputte ZIPs, ZIP-Bombe, >300 Dateien");

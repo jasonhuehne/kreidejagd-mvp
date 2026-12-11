@@ -10,7 +10,7 @@ const { createAuth, createDevMailer } = require("./lib/auth");
 const { attachRelay, cleanText, isOffensive } = require("./lib/relay");
 const { createLeaderboards } = require("./lib/leaderboard");
 const { sanitizeUi } = require("./lib/ui-config");
-const { detectBlocks, uiForBlocks, views: viewsOf } = require("./lib/blocks");
+const { detectBlocks, gameType, uiForBlocks, views: viewsOf } = require("./lib/blocks");
 const { createModeration, REPORT_REASONS } = require("./lib/moderation");
 const { createGames, GameError } = require("./lib/games");
 const { createMcpHandler } = require("./lib/mcp");
@@ -19,7 +19,7 @@ const { createMailer } = require("./lib/mail");
 const bundle = require("./lib/bundle");
 const { parseTrustProxy, createClientInfo, APP_SECURITY_HEADERS } = require("./lib/net");
 const { ADDRESS_MIN, ADDRESS_MAX } = require("./lib/address");
-const { PLANS, limitsFor, maxOverPlans, SERVER: SERVER_LIMITS, DEFAULT_PLAN } = require("./lib/limits");
+const { PLANS, limitsFor, SERVER: SERVER_LIMITS, DEFAULT_PLAN, gameLimits: gameSizeLimits, largestGame } = require("./lib/limits");
 
 const CONFIG = {
   port: Number(process.env.PORT) || 8080,
@@ -167,6 +167,15 @@ function blocksOf(g) {
   return blocks;
 }
 
+// Spieltyp (bestimmt die Größengrenze); ältere Spiele ohne gespeicherten Typ einmal nachträglich erkennen
+function typeOf(g) {
+  if (g.type === "singleplayer" || g.type === "multiplayer") return g.type;
+  let type = "multiplayer";
+  try { type = gameType(store.readGameFiles(g.id), blocksOf(g)); } catch { /* Dateien fehlen */ }
+  store.updateGame(g.id, { type });
+  return type;
+}
+
 function gameView(g, req) {
   const blocks = blocksOf(g);
   return {
@@ -175,7 +184,7 @@ function gameView(g, req) {
     createdAt: g.createdAt, updatedAt: g.updatedAt,
     live: relay.gameStats(g.id),
     leaderboards: store.leaderboardNames(g.id).length,
-    blocks, ui: uiForBlocks(sanitizeUi(g.ui), blocks),
+    blocks, type: typeOf(g), ui: uiForBlocks(sanitizeUi(g.ui), blocks),
     status: g.status || "active", statusBy: g.statusBy || null,
     ...(g.warnings && g.warnings.length ? { warnings: g.warnings } : {}),
   };
@@ -185,7 +194,9 @@ function gameView(g, req) {
 function userLimits(user) {
   const l = limitsFor(user.plan), h = l.hosting;
   const usedBytes = store.gamesByOwner(user.id).reduce((n, g) => n + (g.bytes || 0), 0);
+  const sp = gameSizeLimits(h, "singleplayer");
   return { plan: l.plan, maxGames: h.maxGamesPerUser, maxBytes: h.maxGameBytes, maxFileBytes: h.maxFileBytes, maxFiles: h.maxFiles,
+    spMaxBytes: sp.maxGameBytes, spMaxFileBytes: sp.maxFileBytes, spMaxFiles: sp.maxFiles,
     maxAccountBytes: h.maxAccountBytes, usedBytes, maxPlayersPerRoom: l.relay.maxPlayersPerRoom, leaderboards: l.leaderboard.maxBoards,
     maxRoomsPerGame: l.relay.maxRoomsPerGame, maxPlayersPerGame: l.relay.maxPlayersPerGame, leaderboardEntries: l.leaderboard.maxEntries,
     customAddress: h.customAddress || isAdmin(user), addressPattern: { min: ADDRESS_MIN, max: ADDRESS_MAX }, addressBase: addressBase(),
@@ -198,7 +209,7 @@ function planOverview() {
   for (const name of Object.keys(PLANS)) {
     const l = PLANS[name];
     out[name] = { maxGames: l.hosting.maxGamesPerUser, maxAccountBytes: l.hosting.maxAccountBytes, maxGameBytes: l.hosting.maxGameBytes,
-      maxFileBytes: l.hosting.maxFileBytes, maxFiles: l.hosting.maxFiles, maxRoomsPerGame: l.relay.maxRoomsPerGame,
+      maxFileBytes: l.hosting.maxFileBytes, maxFiles: l.hosting.maxFiles, spMaxGameBytes: l.hosting.singleplayer.maxGameBytes, maxRoomsPerGame: l.relay.maxRoomsPerGame,
       maxPlayersPerRoom: l.relay.maxPlayersPerRoom, msgsPerSecond: l.relay.msgsPerSecond, stateBytes: l.state.maxBytes,
       leaderboards: l.leaderboard.maxBoards, leaderboardEntries: l.leaderboard.maxEntries, customAddress: !!l.hosting.customAddress };
   }
@@ -206,12 +217,12 @@ function planOverview() {
 }
 
 // Spielinhalt aus einer REST-Anfrage: HTML-Datei, ZIP oder JSON { files: [{ path, content, encoding }] }
-// Transportgrenze = größter Plan; die genaue Grenze des Accounts prüft lib/games.js
-const MAX_UPLOAD = maxOverPlans("hosting", "maxGameBytes");
-const MAX_REQUEST = Math.ceil(MAX_UPLOAD * 1.4) + 1024 * 1024; // Base64 ist etwa 4/3 so groß
-async function readGameInput(req) {
+// Transportgrenze = größtes Spiel im Plan des Accounts (Singleplayer); die genaue Grenze je Spieltyp prüft lib/games.js
+const uploadCap = (user) => largestGame(limitsFor(user && user.plan).hosting).maxGameBytes;
+async function readGameInput(req, user) {
   const type = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
-  const body = await readBody(req, type === "application/json" ? MAX_REQUEST : MAX_UPLOAD);
+  const cap = uploadCap(user);
+  const body = await readBody(req, type === "application/json" ? Math.ceil(cap * 1.4) + 1024 * 1024 : cap); // Base64 ist etwa 4/3 so groß
   if (type === "application/zip" || type === "application/x-zip-compressed" || (body.length > 4 && body.readUInt32LE(0) === 0x04034b50)) return { zip: body };
   if (type === "application/json") {
     let b; try { b = JSON.parse(body.toString("utf8")); } catch { throw new GameError(400, "Invalid JSON."); }
@@ -625,7 +636,7 @@ async function handle(req, res) {
       if (mod.settings().killSwitch) return fail(res, 503, "Uploads are paused for maintenance right now.");
     }
     if (p === "/api/games" && req.method === "POST") {
-      const input = await readGameInput(req);
+      const input = await readGameInput(req, user);
       const game = games.publish(user, input, { title: url.searchParams.get("title") || input.title, visibility: url.searchParams.get("visibility") || input.visibility, address: url.searchParams.get("address") || input.address || undefined });
       return json(res, 201, gameView(game, req));
     }
@@ -651,7 +662,7 @@ async function handle(req, res) {
       if (req.method === "PUT") { // neue Version hochladen, Link bleibt gleich
         // ZIP oder Dateiliste = das ganze Spiel. Nur eine HTML-Datei = neue index.html, andere Dateien bleiben.
         // ?merge=1 bei einer Dateiliste: nur die gesendeten Dateien ersetzen (removeFiles löscht).
-        const input = await readGameInput(req);
+        const input = await readGameInput(req, user);
         const merge = input.html !== undefined && input.files === undefined && !input.zip || url.searchParams.get("merge") === "1";
         const saved = games.update(user, game.id, { html: input.html, files: input.files, zip: input.zip, removeFiles: input.removeFiles, replaceAll: !merge });
         return json(res, 200, gameView(saved, req));
@@ -750,7 +761,7 @@ const server = http.createServer((req, res) => {
   handle(req, res).catch((e) => {
     if (!res.headersSent) {
       if (e instanceof GameError) fail(res, e.status, e.message);
-      else fail(res, e.status || 500, e.status === 413 ? `File too large (max ${MAX_UPLOAD / 1024 / 1024} MB).` : "Server error.");
+      else fail(res, e.status || 500, e.status === 413 ? "Upload too large for your plan. See the limits in your dashboard." : "Server error.");
     }
     if (!e.status) console.error(e);
   });
@@ -764,6 +775,7 @@ const VERSION = (process.env.GIT_SHA || "local").slice(0, 7);
 const TEMPLATE_FILE = path.join(__dirname, "docs", "vorlage-spiel.html"); // Spielvorlage mit Lobby, Raumzustand und Bestenliste (test/vorlage.js)
 const guideText = (base) => fs.readFileSync(GUIDE_FILE, "utf8").replace("{{VERSION}}", VERSION).replace("{{TEMPLATE}}", () => fs.readFileSync(TEMPLATE_FILE, "utf8").trim()).replaceAll("{{SITE_NAME}}", CONFIG.siteName).replaceAll("{{BASE_URL}}", base)
   .replaceAll("{{MAX_GAME_MB}}", FREE.hosting.maxGameBytes / 1048576).replaceAll("{{MAX_FILE_MB}}", FREE.hosting.maxFileBytes / 1048576).replaceAll("{{MAX_FILES}}", FREE.hosting.maxFiles)
+  .replaceAll("{{SP_GAME_MB}}", FREE.hosting.singleplayer.maxGameBytes / 1048576).replaceAll("{{SP_FILE_MB}}", FREE.hosting.singleplayer.maxFileBytes / 1048576).replaceAll("{{SP_FILES}}", FREE.hosting.singleplayer.maxFiles)
   .replaceAll("{{MAX_PLAYERS}}", FREE.relay.maxPlayersPerRoom).replaceAll("{{MAX_MESSAGE_KB}}", FREE.relay.maxMessageBytes / 1024).replaceAll("{{MSGS_PER_SECOND}}", FREE.relay.msgsPerSecond)
   .replaceAll("{{MAX_ROOMS}}", FREE.relay.maxRoomsPerGame)
   .replaceAll("{{LB_SUBMITS}}", FREE.leaderboard.submitsPerMin).replaceAll("{{LB_BOARDS}}", FREE.leaderboard.maxBoards).replaceAll("{{LB_ENTRIES}}", FREE.leaderboard.maxEntries).replaceAll("{{NAME_CHARS}}", FREE.names.maxChars)
@@ -772,6 +784,7 @@ const guideText = (base) => fs.readFileSync(GUIDE_FILE, "utf8").replace("{{VERSI
 
 const mcp = createMcpHandler({
   auth, oauth, userById: (id) => store.userById(id), games, siteName: CONFIG.siteName, maxBytes: FREE.hosting.maxGameBytes, maxFileBytes: FREE.hosting.maxFileBytes, maxFiles: FREE.hosting.maxFiles,
+  spMaxBytes: FREE.hosting.singleplayer.maxGameBytes, uploadCap,
   view: (g, req) => gameView(g, req),
   listGames: (user) => store.gamesByOwner(user.id),
   guide: (req) => guideText(appUrl(req)),
