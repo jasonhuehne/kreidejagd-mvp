@@ -21,6 +21,7 @@ const { parseTrustProxy, createClientInfo, APP_SECURITY_HEADERS } = require("./l
 const { ADDRESS_MIN, ADDRESS_MAX } = require("./lib/address");
 const { createCommunity, CommunityError } = require("./lib/community");
 const { createCovers } = require("./lib/cover");
+const onboarding = require("./lib/onboarding");
 const { PLANS, COMMUNITY, limitsFor, SERVER: SERVER_LIMITS, DEFAULT_PLAN, gameLimits: gameSizeLimits, largestGame } = require("./lib/limits");
 
 const CONFIG = {
@@ -256,6 +257,13 @@ function publicLimits() {
   for (const name of Object.keys(PLANS)) { const l = limitsFor(name); plans[name] = { relay: l.relay, state: l.state, chat: l.chat, names: l.names, leaderboard: l.leaderboard, hosting: l.hosting }; }
   return { plans, server: { maxPerIp: SERVER_LIMITS.maxPerIp, connectsPerMin: SERVER_LIMITS.connectsPerMin, graceMs: SERVER_LIMITS.graceMs,
     loginsPer10Min: SERVER_LIMITS.loginsPer10Min, reportsPerHour: SERVER_LIMITS.reportsPerHour, addressChangesPerDay: SERVER_LIMITS.addressChangesPerDay }, community: COMMUNITY };
+}
+
+// Stand des Onboardings. Der Namens-Schritt erscheint erst, wenn es Profile gibt (lib/community.js, PUT /api/profile).
+const PROFILES = fs.existsSync(path.join(__dirname, "lib", "community.js"));
+function onboardingOf(user) {
+  return onboarding.status(user, { profiles: PROFILES, hasName: !!user.handle,
+    aiConnected: oauth.grantsFor(user.id).length > 0 || !!user.apiKeyHint, gameCount: store.gamesByOwner(user.id).length });
 }
 
 // Free und Pro nebeneinander (Planvergleich im Dashboard); Werte nur aus lib/limits.js
@@ -582,7 +590,7 @@ async function handle(req, res) {
 
   // Hübsche Pfade für die Plattform-Seiten
   if (p === "/api/limits" && req.method === "GET") return json(res, 200, publicLimits()); // alle Grenzen öffentlich (Transparenz)
-  const pages = { "/limits": "/limits.html", "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html", "/connect": "/connect.html", "/customize": "/customize.html" };
+  const pages = { "/limits": "/limits.html", "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html", "/connect": "/connect.html", "/customize": "/customize.html", "/welcome": "/welcome.html" };
   if (req.method === "GET" && pages[p]) return serveStatic(req, res, pages[p]);
   if (req.method === "GET" && /^\/games\/[a-z0-9-]+\/?$/.test(p)) return serveStatic(req, res, "/game-page.html");
   if (req.method === "GET" && /^\/u\/[A-Za-z0-9_]{1,40}\/?$/.test(p)) return serveStatic(req, res, "/profile.html");
@@ -618,7 +626,9 @@ async function handle(req, res) {
     const r = auth.verifyLogin(b.token);
     if (!r) return fail(res, 410, "expired");
     if (r.blocked) return fail(res, 403, "blocked");
-    return json(res, 200, { ok: true, next: safeNext(b.next) || "/dashboard" }, { "set-cookie": auth.sessionCookie(r.sid) });
+    // Neuer Account ohne besonderes Ziel (z. B. nicht mitten im Connector-Verbinden): erst das Onboarding
+    const next = safeNext(b.next);
+    return json(res, 200, { ok: true, next: next && !(r.isNew && next === "/dashboard") ? next : r.isNew ? "/welcome" : "/dashboard" }, { "set-cookie": auth.sessionCookie(r.sid) });
   }
   if (p === "/auth/logout" && req.method === "POST") {
     if (req.headers["x-requested-with"] !== "app") return fail(res, 403, "Request rejected.");
@@ -740,7 +750,13 @@ async function handle(req, res) {
     if (p === "/api/me" && req.method === "GET") {
       return json(res, 200, { email: user.email, role: user.role, isAdmin: isAdmin(user), plan: user.plan, apiKeyHint: user.apiKeyHint || null,
         handle: user.handle || null, bio: user.bio || "",
-        limits: userLimits(user) });
+        limits: userLimits(user), onboarding: onboardingOf(user) });
+    }
+    // Onboarding: Schritt gesehen, überspringen, fertig, Karte ausblenden, neu starten
+    if (p === "/api/onboarding" && req.method === "POST") {
+      try { store.updateUser(user.id, onboarding.apply(user, await readJson(req))); }
+      catch (e) { if (e.status) return fail(res, e.status, e.message); throw e; }
+      return json(res, 200, onboardingOf(store.userById(user.id)));
     }
     // ----- Verbundene Apps (OAuth): Zustimmungsseite und Dashboard, nur mit Cookie -----
     if (p.startsWith("/api/oauth/")) {
