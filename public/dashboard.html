@@ -109,6 +109,30 @@
   .mini.warn i { background: var(--warn); }
   .game .actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: center; }
   .boostslot:empty { display: none; }
+  .boostslot { display: grid; border-bottom: 1px solid var(--line); margin-bottom: 4px; padding-bottom: 4px; }
+  details.menu .pop .pro-lock { background: none; border: 0; padding: 8px 10px; font-size: 14px; white-space: nowrap; width: 100%; text-align: left; }
+  details.menu .pop .pro-lock .pro-badge { margin-left: auto; }
+  details.menu .pop .btn.pro-on { border: 0; white-space: nowrap; }
+  .boostnote { padding: 6px 10px; font-size: 13px; color: var(--muted); }
+  /* Stats: Graph */
+  .chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .chart .grid { stroke: var(--line); stroke-width: 1; }
+  .chart .axis { fill: var(--faint); font: 11px var(--font); }
+  .chart .area { fill: var(--signal-soft); }
+  .chart .line { fill: none; stroke: var(--signal-deep); stroke-width: 2; stroke-linejoin: round; }
+  .chart .peak { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 3 3; }
+  .chart .hit { fill: transparent; } .chart .hit:hover { fill: rgba(0,0,0,.05); }
+  .chart .key { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin: 4px 0 8px; }
+  .chart .key i { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--signal-deep); vertical-align: middle; margin-right: 5px; }
+  .chart .key i.pk { border-top: 1.5px dashed var(--ink); }
+  .stathint { color: var(--muted); }
+  .statbox h4 .pro-badge { margin-left: 6px; cursor: pointer; }
+  .fdlg { width: min(640px, 94vw); }
+  .fdlg table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .fdlg td { padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  .fdlg td.mono { font-family: var(--mono, monospace); overflow-wrap: anywhere; }
+  .fdlg td.act { white-space: nowrap; text-align: right; }
+  .fdlg .scroll { max-height: 55vh; overflow: auto; margin: 10px 0; }
   details.menu { position: relative; }
   details.menu > summary { list-style: none; width: 34px; padding: 7px 0; }
   details.menu > summary::-webkit-details-marker { display: none; }
@@ -120,9 +144,6 @@
   .game > details.more > summary::before { content: "+ "; font-family: var(--pixel); }
   .game > details.more[open] > summary::before { content: "- "; }
   .game .th.shot img { image-rendering: auto; }
-  .bars { display: flex; align-items: flex-end; gap: 2px; height: 48px; margin: 8px 0 6px; }
-  .bars i { flex: 1; min-height: 2px; background: var(--signal-deep, #3b7a2c); }
-  .bars i.zero { background: var(--line); }
   .statnums { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
   .statnums b { font-size: 15px; color: var(--ink); }
   .gpage { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 18px; margin-top: 14px; padding: 14px; background: var(--sunk); border-radius: var(--radius-sm); font-size: 14px; }
@@ -325,7 +346,7 @@
   <div class="card game">
     <a class="th" target="_blank" rel="noopener"><img alt=""><span class="pill live" hidden></span></a>
     <div style="min-width:0">
-      <div class="name"><input class="t" aria-label="Name"><span class="pill status" hidden></span></div>
+      <div class="name"><input class="t" aria-label="Name"><span class="pill status" hidden></span><span class="pill boosted" hidden></span></div>
       <a class="link" target="_blank" rel="noopener"></a>
       <div class="tags">
         <select class="vis" aria-label="Who can find it">
@@ -342,12 +363,13 @@
     </div>
     <div class="actions">
       <a class="btn small primary open" target="_blank" rel="noopener">Play</a>
-      <span class="boostslot"></span>
       <button class="btn small copy" type="button">Copy link</button>
       <a class="btn small customize" title="Settings of the ready-made lobby, chat and leaderboard">Customize</a>
       <details class="menu">
         <summary class="btn small" title="More" aria-label="More">⋯</summary>
         <div class="pop">
+          <span class="boostslot"></span>
+          <button class="btn small ghost files-btn" type="button" title="See, open, replace or delete single files of this game">Files</button>
           <a class="btn small ghost pagelink" target="_blank" rel="noopener" title="The game's page with picture, description, likes and comments">Open game page</a>
           <button class="btn small ghost editpage" type="button">Edit picture &amp; description</button>
           <label class="btn small ghost" title="Choose an HTML file or a ZIP, or drop a folder onto this card">Upload new version<input type="file" class="replace" accept=".html,.htm,.zip,text/html,application/zip" hidden></label>
@@ -704,8 +726,9 @@ function renderGame(g, detailsOpen) {
   // Eigene Adresse nur, wo man sie einstellen kann (Pro) oder schon eine hat; sonst kein Abschnitt und kein Hinweis
   if (limits.customAddress || g.address || (g.oldAddresses || []).length) renderAddress(g, $(".addr", el)); else $(".addrbox", el).remove();
   renderBoost(g, $(".boostslot", el));
-  // Pro-Nutzer sehen, was sie mit Pro bekommen: dieselben Stellen, grün unterlegt mit PRO
-  if ((limits.perks || {}).stats) UI.proMark($(".stath", el));
+  if (g.boostedUntil) { const bp = $(".name .pill.boosted", el); bp.hidden = false; bp.textContent = `Boosted · ${hoursLeft(g.boostedUntil)} left`; bp.title = "Shown at the top of Discover, marked as boosted"; }
+  $(".files-btn", el).addEventListener("click", () => { $(".menu", el).open = false; openFiles(g); });
+  // Pro-Nutzer sehen, was sie mit Pro bekommen: grün unterlegt mit PRO
   if (limits.plan === "pro" && $(".addrh", el)) UI.proMark($(".addrh", el));
   $(".when", el).textContent = `Updated ${ago(g.updatedAt)} · created ${ago(g.createdAt)}`;
   // Neue Version
@@ -799,13 +822,14 @@ const hoursLeft = (t) => { const h = Math.max(1, Math.round((t - Date.now()) / 3
 function renderBoost(g, slot) {
   if (g.visibility !== "public" || (g.status && g.status !== "active")) return slot.replaceChildren();
   const perks = limits.perks || {}, hours = limits.boostHours || 24;
-  if (!perks.boost) return slot.replaceChildren(UI.proLock("Boost", `Put “${g.title}” at the top of Discover for ${hours} hours.`));
-  if (g.boostedUntil) return slot.replaceChildren(UI.el("span", { class: "pill boosted", title: "Shown at the top of Discover, marked as boosted", textContent: `Boosted · ${hoursLeft(g.boostedUntil)} left` }));
-  const b = UI.proMark(UI.el("button", { type: "button", class: "btn small", title: `Shows “${g.title}” at the top of Discover for ${hours} hours, marked as boosted. One boost per week.`, textContent: "Boost" }));
-  if (limits.boostNextAt) { b.disabled = true; b.firstChild.textContent = `Boost in ${hoursLeft(limits.boostNextAt)}`; b.title = "You can boost one game per week."; }
+  if (!perks.boost) return slot.replaceChildren(UI.proLock("Boost on Discover", `Put “${g.title}” at the top of Discover for ${hours} hours.`));
+  if (g.boostedUntil) return slot.replaceChildren(UI.el("div", { class: "boostnote", textContent: `Boosted on Discover · ${hoursLeft(g.boostedUntil)} left` }));
+  if (limits.boostNextAt) return slot.replaceChildren(UI.el("div", { class: "boostnote", title: "You can boost one game per week.", textContent: `Next boost in ${hoursLeft(limits.boostNextAt)}` }));
+  const b = UI.proMark(UI.el("button", { type: "button", class: "btn small ghost", title: `Shows “${g.title}” at the top of Discover for ${hours} hours, marked as boosted. One boost per week.`, textContent: "Boost on Discover" }));
   b.addEventListener("click", async () => {
+    b.closest("details").open = false;
     if (!await UI.confirm(`Boost “${g.title}”? It shows at the top of Discover for ${hours} hours, marked as boosted. You can boost one game per week.`, { ok: "Boost now" })) return;
-    try { await UI.run(b, () => api(`/api/games/${g.id}/boost`, { method: "POST" }), { done: "Boosted" }); UI.toast(`“${g.title}” is boosted on Discover`); await loadMe(); loadGames(); }
+    try { await api(`/api/games/${g.id}/boost`, { method: "POST" }); UI.toast(`“${g.title}” is boosted on Discover for ${hours} hours`); shape = ""; await loadMe(); loadGames(); }
     catch (err) { UI.fail(null, err.message); }
   });
   slot.replaceChildren(b);
@@ -813,17 +837,75 @@ function renderBoost(g, slot) {
 
 // Statistik (Pro): Aufrufe pro Tag als Balken, dazu Spitzenwert und Spielzeit
 function renderStats(g, panel) {
-  if (!(limits.perks || {}).stats) return panel.replaceChildren(UI.proLock("Plays, peak players, play time", "Stats for each of your games."));
+  const head = panel.parentElement.querySelector(".stath");
+  if (!(limits.perks || {}).stats) {
+    // Free: nur Überschrift mit PRO und ein Satz, kein gesperrter Kasten
+    head.textContent = "Stats";
+    head.append(UI.el("span", { class: "pro-badge", title: "Available with Pro", textContent: "Pro", onclick: () => document.dispatchEvent(new CustomEvent("ui:pro", { cancelable: true })) }));
+    return panel.replaceChildren(UI.el("span", { class: "stathint", textContent: "Plays per day, peak players and play time, with Pro." }));
+  }
+  head.textContent = "Stats · last 30 days";
   panel.textContent = "Loading…";
   api(`/api/games/${g.id}/stats`).then(d => {
-    const max = Math.max(1, ...d.days.map(x => x.plays)), t = d.totals, mp = g.type !== "singleplayer";
+    const t = d.totals, mp = g.type !== "singleplayer";
     panel.classList.remove("muted");
     const stat = (n, label) => UI.el("div", {}, UI.el("b", { textContent: n }), " " + label);
-    panel.replaceChildren(
-      UI.el("div", { class: "bars", "aria-label": "Plays per day" }, ...d.days.map(x => UI.el("i", { class: x.plays ? "" : "zero", style: `height:${Math.max(4, x.plays / max * 100)}%`, title: `${x.day}: ${UI.plural(x.plays, "play", "plays")}` + (mp ? `, up to ${x.peak} playing` : "") }))),
+    panel.replaceChildren(chart(d.days, mp),
       UI.el("div", { class: "statnums" }, stat(num(t.plays7), "plays, 7 days"), stat(num(t.plays30), "plays, 30 days"),
         mp ? stat(num(t.peak30), "peak players") : null, mp ? stat(t.avgMinutes + " min", "per player") : null));
   }).catch(err => { panel.textContent = err.message; });
+}
+// Liniengraph (SVG): Aufrufe pro Tag als Fläche, Spitzenwert Spieler gestrichelt, Achse mit 0/Mitte/Max und Datum
+function chart(days, mp) {
+  const W = 300, H = 120, L = 26, B = 18, T = 6, n = days.length;
+  const max = Math.max(4, ...days.map(d => Math.max(d.plays, mp ? d.peak : 0)));
+  const top = Math.ceil(max / 4) * 4;
+  const x = (i) => L + i * (W - L) / (n - 1), y = (v) => T + (H - T - B) * (1 - v / top);
+  const NS = "http://www.w3.org/2000/svg", svg = (tag, a = {}) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); return e; };
+  const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Plays per day, last 30 days" });
+  for (const v of [0, top / 2, top]) { root.append(svg("line", { class: "grid", x1: L, x2: W, y1: y(v), y2: y(v) })); const tx = svg("text", { class: "axis", x: L - 5, y: y(v) + 4, "text-anchor": "end" }); tx.textContent = v; root.append(tx); }
+  const fmt = (s) => new Date(s + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  [[0, "start"], [n - 1, "end"]].forEach(([i, a]) => { const tx = svg("text", { class: "axis", x: x(i), y: H - 3, "text-anchor": a }); tx.textContent = i === n - 1 ? "Today" : fmt(days[i].day); root.append(tx); });
+  const pts = (k) => days.map((d, i) => `${x(i).toFixed(1)},${y(d[k]).toFixed(1)}`).join(" ");
+  root.append(svg("polygon", { class: "area", points: `${L},${y(0)} ${pts("plays")} ${W},${y(0)}` }), svg("polyline", { class: "line", points: pts("plays") }));
+  if (mp) root.append(svg("polyline", { class: "peak", points: pts("peak") }));
+  days.forEach((d, i) => { const r = svg("rect", { class: "hit", x: x(i) - (W - L) / (n - 1) / 2, y: T, width: (W - L) / (n - 1), height: H - T - B });
+    const tt = svg("title"); tt.textContent = `${fmt(d.day)}: ${UI.plural(d.plays, "play", "plays")}` + (mp ? `, up to ${d.peak} playing at once` : ""); r.append(tt); root.append(r); });
+  return UI.el("div", { class: "chart" }, UI.el("div", { class: "key" }, UI.el("span", {}, UI.el("i"), "Plays per day"), mp ? UI.el("span", {}, UI.el("i", { class: "pk" }), "Peak players") : null), root);
+}
+
+// Dateien eines Spiels einzeln: öffnen, ersetzen, löschen, hinzufügen (ohne die ganze Version neu hochzuladen)
+async function openFiles(g) {
+  const dlg = UI.el("dialog", { class: "ui-dlg fdlg" }); document.body.append(dlg);
+  const close = () => { dlg.close(); dlg.remove(); };
+  const body = UI.el("div", { class: "scroll" }, "Loading…");
+  const add = UI.el("label", { class: "btn small" }, "Add files", UI.el("input", { type: "file", multiple: true, hidden: true }));
+  dlg.append(UI.el("h3", { style: "margin:0", textContent: `Files of “${g.title}”` }),
+    UI.el("p", { class: "muted small", style: "margin:4px 0 0", textContent: "Open a file to look at it. Replacing or deleting a single file puts a new version online right away, the link stays the same." }),
+    body, UI.el("div", { class: "row" }, add, UI.el("button", { type: "button", class: "btn small primary", textContent: "Done", onclick: close })));
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); });
+  dlg.showModal();
+  const base = g.url.endsWith("/") ? g.url : g.url + "/";
+  const put = async (payload, msg) => {
+    try { await api(`/api/games/${g.id}?merge=1`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) }); UI.toast(msg); shape = ""; loadGames(); await load(); }
+    catch (err) { UI.fail(null, err.message); }
+  };
+  const asFiles = async (list, at) => { const out = []; for (const f of list) out.push({ path: at || f.name, content: await Upload.toBase64(f), encoding: "base64" }); return out; };
+  add.querySelector("input").addEventListener("change", async (e) => { const fs = [...e.target.files]; e.target.value = ""; if (fs.length) put({ files: await asFiles(fs) }, `${UI.plural(fs.length, "file", "files")} added`); });
+  async function load() {
+    const d = await api(`/api/games/${g.id}`).catch(err => ({ error: err.message }));
+    if (d.error) return body.replaceChildren(d.error);
+    const files = [...(d.files || [])].sort((a, b) => (a.path === "index.html" ? -1 : b.path === "index.html" ? 1 : a.path.localeCompare(b.path)));
+    body.replaceChildren(UI.el("table", {}, ...files.map(f => {
+      const rep = UI.el("label", { class: "btn small ghost", title: "Upload a file to use instead" }, "Replace", UI.el("input", { type: "file", hidden: true }));
+      rep.querySelector("input").addEventListener("change", async (e) => { const x = e.target.files[0]; e.target.value = ""; if (x) put({ files: await asFiles([x], f.path) }, `${f.path} replaced`); });
+      const del = f.path === "index.html" ? null : UI.el("button", { type: "button", class: "btn small ghost danger", textContent: "Delete", onclick: async () => {
+        if (await UI.confirm(`Delete ${f.path}? The game goes online without it right away.`, { ok: "Delete file", danger: true })) put({ files: [], removeFiles: [f.path] }, `${f.path} deleted`); } });
+      return UI.el("tr", {}, UI.el("td", { class: "mono", textContent: f.path }), UI.el("td", { class: "muted", textContent: size(f.bytes) }),
+        UI.el("td", { class: "act" }, UI.el("a", { class: "btn small ghost", href: base + f.path.split("/").map(encodeURIComponent).join("/"), target: "_blank", rel: "noopener", textContent: "Open" }), rep, del));
+    })));
+  }
+  load();
 }
 
 // Eigene Adresse (Pro): meinspiel.<spiele-domain> statt der zufälligen ID. Free sieht nur den Hinweis.
