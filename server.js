@@ -7,7 +7,8 @@ const fs = require("fs");
 const path = require("path");
 const { createStore } = require("./lib/store");
 const { createAuth, createDevMailer } = require("./lib/auth");
-const { attachRelay } = require("./lib/relay");
+const { attachRelay, cleanText } = require("./lib/relay");
+const { createLeaderboards } = require("./lib/leaderboard");
 const { createModeration, REPORT_REASONS } = require("./lib/moderation");
 const { createGames, GameError } = require("./lib/games");
 const { createMcpHandler } = require("./lib/mcp");
@@ -108,6 +109,13 @@ setInterval(() => {
 }, 10 * 60 * 1000).unref();
 
 // Anlegen/Aktualisieren gemeinsam für REST-API und MCP-Connector, inklusive Prüfung (Moderation)
+// Grenzen eines Spiels = Plan seines Besitzers (lib/limits.js)
+const gameLimits = (gameId) => { const g = store.gameById(gameId), u = g && store.userById(g.ownerId); return limitsFor(u && u.plan); };
+const leaderboards = createLeaderboards({
+  store, limitsFor: gameLimits,
+  cleanName: (n, max) => cleanText(n || "", max, mod.settings().blockedWords || []).replace(/\[link removed\]/g, "").trim(),
+});
+
 const games = createGames({
   store, limitsFor, allow, isAdmin,
   uploadsPaused: () => mod.settings().killSwitch,
@@ -121,6 +129,7 @@ function gameView(g, req) {
     url: `${gamesUrl(req)}/g/${g.id}/`, views: g.views, bytes: g.bytes, fileCount: (g.files || []).length,
     createdAt: g.createdAt, updatedAt: g.updatedAt,
     live: relay.gameStats(g.id),
+    leaderboards: store.leaderboardNames(g.id).length,
     status: g.status || "active", statusBy: g.statusBy || null,
     ...(g.warnings && g.warnings.length ? { warnings: g.warnings } : {}),
   };
@@ -538,6 +547,13 @@ async function handle(req, res) {
       const game = games.publish(user, input, { title: url.searchParams.get("title") || input.title, visibility: url.searchParams.get("visibility") || input.visibility });
       return json(res, 201, gameView(game, req));
     }
+    // Bestenlisten eines eigenen Spiels ansehen und zurücksetzen
+    const lbm = p.match(/^\/api\/games\/([a-z0-9]+)\/leaderboards(?:\/([A-Za-z0-9_-]{1,32}))?$/);
+    if (lbm) {
+      const game = games.owned(user, lbm[1]);
+      if (!lbm[2] && req.method === "GET") return json(res, 200, { leaderboards: leaderboards.list(game.id), limits: leaderboards.limits(game.id) });
+      if (lbm[2] && req.method === "DELETE") { leaderboards.reset(game.id, lbm[2]); return json(res, 200, { ok: true }); }
+    }
     const m = p.match(/^\/api\/games\/([a-z0-9]+)$/);
     if (m) {
       const game = games.owned(user, m[1]);
@@ -567,6 +583,27 @@ async function handle(req, res) {
   // Ein Spiel liegt unter /g/<id>/ (Startseite index.html), seine Dateien darunter, z. B. /g/<id>/img/star.png.
   // So funktionieren relative Pfade, und später passt es 1:1 auf eine eigene Subdomain pro Spiel.
   if (p === "/g/multiplayer.js") return serveStatic(req, res, "/multiplayer.js"); // falls ein Spiel das SDK relativ einbindet
+  // ----- Bestenliste eines Spiels (vom Spiel aus, ohne Account): /g/<id>/_lb/<board> -----
+  // Spiele laufen in der Sandbox (Origin "null"), deshalb CORS für alle; ohne Cookies, nur öffentliche Daten.
+  const lb = p.match(/^\/g\/([a-z0-9]+)\/_lb\/([A-Za-z0-9_-]{1,32})$/);
+  if (lb) {
+    const cors = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type" };
+    if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
+    const game = GAME_ID_RE.test(lb[1]) && store.gameById(lb[1]);
+    if (!game || mod.settings().killSwitch || mod.offlineReason(game)) return json(res, 404, { error: "This game doesn't exist (anymore)." }, cors);
+    try {
+      if (req.method === "GET") {
+        if (!allow(`lbget:${ip}`, 120, 60 * 1000)) return json(res, 429, { error: "Too many requests." }, cors);
+        return json(res, 200, leaderboards.top(game.id, lb[2], Number(url.searchParams.get("limit")) || 10), cors);
+      }
+      if (req.method === "POST") {
+        if (!allow(`lb:${ip}:${game.id}`, leaderboards.limits(game.id).submitsPerMin, 60 * 1000)) return json(res, 429, { error: "Too many scores. Try again in a minute." }, cors);
+        const b = await readJson(req);
+        return json(res, 200, leaderboards.submit(game.id, lb[2], { name: b.name, score: b.score, order: b.order }), cors);
+      }
+    } catch (e) { if (e.status) return json(res, e.status, { error: e.message }, cors); throw e; }
+    return json(res, 405, { error: "Method not allowed." }, cors);
+  }
   const g = p.match(/^\/g\/([a-z0-9]+)(\/.*)?$/);
   if (g && (req.method === "GET" || req.method === "HEAD")) {
     const game = GAME_ID_RE.test(g[1]) && store.gameById(g[1]);
@@ -625,6 +662,7 @@ const FREE = limitsFor(DEFAULT_PLAN);
 const guideText = (base) => fs.readFileSync(GUIDE_FILE, "utf8").replaceAll("{{SITE_NAME}}", CONFIG.siteName).replaceAll("{{BASE_URL}}", base)
   .replaceAll("{{MAX_GAME_MB}}", FREE.hosting.maxGameBytes / 1048576).replaceAll("{{MAX_FILE_MB}}", FREE.hosting.maxFileBytes / 1048576).replaceAll("{{MAX_FILES}}", FREE.hosting.maxFiles)
   .replaceAll("{{MAX_PLAYERS}}", FREE.relay.maxPlayersPerRoom).replaceAll("{{MAX_MESSAGE_KB}}", FREE.relay.maxMessageBytes / 1024).replaceAll("{{MSGS_PER_SECOND}}", FREE.relay.msgsPerSecond)
+  .replaceAll("{{LB_SUBMITS}}", FREE.leaderboard.submitsPerMin).replaceAll("{{LB_BOARDS}}", FREE.leaderboard.maxBoards).replaceAll("{{LB_ENTRIES}}", FREE.leaderboard.maxEntries).replaceAll("{{NAME_CHARS}}", FREE.names.maxChars)
   .replaceAll("{{MAX_PRESENCE_KB}}", FREE.relay.maxPresenceBytes / 1024).replaceAll("{{STATE_KB}}", FREE.state.maxBytes / 1024)
   .replaceAll("{{CHAT_CHARS}}", FREE.chat.maxChars).replaceAll("{{CHAT_PER_SECOND}}", FREE.chat.perSecond).replaceAll("{{IDLE_MIN}}", FREE.relay.idleCloseMs / 60000);
 
@@ -661,7 +699,7 @@ const relay = attachRelay(server, {
   limits: { ...FREE.relay, maxConnections: SERVER_LIMITS.maxConnections },
   // ganzes Objekt (relay, state, chat, names …), der Relay liest daraus pro Raum
   // Lokaler Test-Raum ohne Spiel (nur im Dev-Modus): beliebig viele Räume, sonst Free-Werte
-  limitsFor: (gameId) => { if (gameId === "_lokal") return { relay: { maxRoomsPerGame: 1e6, maxPlayersPerGame: 1e6 } }; const g = store.gameById(gameId), u = g && store.userById(g.ownerId); return limitsFor(u && u.plan); },
+  limitsFor: (gameId) => { if (gameId === "_lokal") return { relay: { maxRoomsPerGame: 1e6, maxPlayersPerGame: 1e6 } }; return gameLimits(gameId); },
   log,
 });
 

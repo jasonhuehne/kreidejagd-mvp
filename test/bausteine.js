@@ -205,9 +205,9 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     };
     const host = await page("Hosty"), guest = await page("Gast");
     const lobbyText = (pg) => pg.evaluate(() => document.getElementById("__mp_lobby").shadowRoot.textContent);
-    await host.waitForFunction(() => /Start game/.test(document.getElementById("__mp_lobby").shadowRoot.textContent), null, { timeout: 5000 });
+    await host.waitForFunction(() => /Gast/.test(document.getElementById("__mp_lobby")?.shadowRoot.textContent || ""), null, { timeout: 5000 }); // Start-Knopf gibt es immer, auf den zweiten Spieler warten
     assert.match(await lobbyText(host), /PARTY/); assert.match(await lobbyText(host), /Gast/);
-    assert.match(await lobbyText(guest), /Waiting for the host/);
+    await guest.waitForFunction(() => /Waiting for the host/.test(document.getElementById("__mp_lobby")?.shadowRoot.textContent || ""), null, { timeout: 5000 });
     await host.screenshot({ path: path.join(os.tmpdir(), "lobby-host.png") });
     // Chat über das fertige Fenster
     await guest.evaluate(() => {
