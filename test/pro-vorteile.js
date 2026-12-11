@@ -126,6 +126,16 @@ async function startServer(dataDir) {
     const prof = await (await fetch(B + "/api/page/user/procreator")).json();
     assert.equal(prof.pro, true);
     assert.equal((await (await fetch(B + "/api/page/user/freecreator")).json()).pro, false);
+    // Einzelne Dateien (Dashboard "Files"): hinzufügen, ersetzen, löschen, ohne die Version neu hochzuladen
+    const putJ = (body) => fetch(`${B}/api/games/${pgame.id}?merge=1`, { method: "PUT", headers: { ...ph, "content-type": "application/json" }, body: JSON.stringify(body) });
+    r = await putJ({ files: [{ path: "img/a.txt", content: Buffer.from("hallo").toString("base64"), encoding: "base64" }] });
+    assert.equal(r.status, 200, await r.clone().text());
+    assert.equal(await (await fetch(`${B}/g/${pgame.id}/img/a.txt`)).text(), "hallo");
+    r = await putJ({ files: [], removeFiles: ["img/a.txt"] });
+    assert.equal(r.status, 200);
+    let files = (await (await fetch(`${B}/api/games/${pgame.id}`, { headers: ph })).json()).files.map(f => f.path);
+    assert.deepEqual(files, ["index.html"], "Datei gelöscht, Rest bleibt");
+    ok("Dateien einzeln hinzufügen und löschen (merge)");
     ok("Server: Boost/Statistik nur für eigene Pro-Spiele, Discover gekennzeichnet, PRO-Abzeichen an Spiel und Profil");
   } finally { if (srv) srv.kill(); }
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -50,5 +50,5 @@
     return api(path, { method, headers: { "content-type": "application/json" }, body: JSON.stringify({ files }) });
   }
 
-  global.Upload = { droppedFiles, pickedFrom, send, size };
+  global.Upload = { droppedFiles, pickedFrom, send, size, toBase64 };
 })(window);
