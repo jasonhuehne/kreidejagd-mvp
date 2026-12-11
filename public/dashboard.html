@@ -35,6 +35,10 @@
   .game .t { font: 700 19px var(--display); letter-spacing: -.01em; border: 0; background: transparent; padding: 2px 0; color: inherit; width: 100%; border-bottom: 1.5px dashed transparent; border-radius: 0; }
   .game .t:hover, .game .t:focus { border-bottom-color: var(--line-strong); outline: none; }
   .game .link { font: 13px var(--mono); color: var(--signal-deep); word-break: break-all; margin: 2px 0 8px; }
+  .game .addr { margin: -4px 0 8px; font-size: 13px; color: var(--faint); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .game .addr .pre { font: 13px var(--mono); color: var(--muted); }
+  .game .addr input { font: 13px var(--mono); padding: 3px 8px; width: 16ch; }
+  .game .addr .err { color: var(--danger); flex-basis: 100%; }
   .game .stats { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--faint); }
   .game .stats select { font-size: 13px; padding: 3px 8px; border-radius: 999px; border-width: 1px; }
   .game .actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
@@ -114,6 +118,7 @@
     <div>
       <input class="t" aria-label="Name">
       <div class="link"></div>
+      <div class="addr"></div>
       <div class="stats">
         <select class="vis" aria-label="Who can find it">
           <option value="public">Public</option>
@@ -197,7 +202,7 @@ async function loadGames() {
     return;
   }
   // Nur neu aufbauen, wenn der Nutzer gerade nichts bearbeitet
-  if (list.contains(document.activeElement) && document.activeElement.matches("input.t")) return;
+  if (list.querySelector(".addr input") || (list.contains(document.activeElement) && document.activeElement.matches("input.t"))) return;
   list.replaceChildren(...games.map(renderGame));
 }
 
@@ -215,6 +220,7 @@ function renderGame(g) {
   });
   const vis = $(".vis", el); vis.value = g.visibility;
   vis.addEventListener("change", () => api(`/api/games/${g.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ visibility: vis.value }) }).catch(e => alert(e.message)));
+  renderAddress(g, $(".addr", el));
   $(".views", el).textContent = UI.plural(g.views, "play", "plays");
   $(".files", el).textContent = (g.fileCount > 1 ? `${g.fileCount} files · ` : "") + size(g.bytes);
   const st = { review: ["In review, not public yet", "warn"], blocked: ["Blocked", "bad"] }[g.status];
@@ -251,6 +257,35 @@ function renderGame(g) {
     try { await api(`/api/games/${g.id}`, { method: "DELETE" }); loadGames(); } catch (err) { alert(err.message); }
   });
   return el;
+}
+
+// Eigene Adresse (Pro): meinspiel.<spiele-domain> statt der zufälligen ID. Free sieht nur den Hinweis.
+function renderAddress(g, box) {
+  const b = limits.addressBase || { before: "/g/", after: "/" };
+  const before = b.before.startsWith("/") ? location.origin + b.before : b.before;
+  const btn = (text, cls, on) => UI.el("button", { type: "button", class: "btn small " + cls, textContent: text, onclick: on });
+  const save = async (address) => {
+    try { await api(`/api/games/${g.id}/address`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ address }) }); loadGames(); }
+    catch (err) { const e = box.querySelector(".err") || box.appendChild(UI.el("span", { class: "err" })); e.textContent = err.message; }
+  };
+  const show = () => {
+    const kids = [];
+    if (g.oldAddresses && g.oldAddresses.length) kids.push(UI.el("span", { textContent: `Old links still work: ${g.oldAddresses.join(", ")}` }));
+    if (limits.customAddress) kids.push(btn(g.address ? "Change address" : "Choose your own address", "ghost", edit));
+    else if (!g.address) kids.push(UI.el("span", { class: "pill", title: "With Pro you pick the address, e.g. my-game instead of a random id", textContent: "Own address: Pro" }));
+    if (g.address) kids.push(btn("Use random link", "ghost", () => { if (confirm(`Remove the address “${g.address}”? Old links keep redirecting to the game.`)) save(null); }));
+    box.replaceChildren(...kids);
+  };
+  const edit = () => {
+    const input = UI.el("input", { value: g.address || "", placeholder: "my-game", maxLength: (limits.addressPattern || {}).max || 30, "aria-label": "Address" });
+    input.addEventListener("input", () => { input.value = input.value.toLowerCase().replace(/[^a-z0-9-]/g, ""); });
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") save(input.value); if (e.key === "Escape") show(); });
+    box.replaceChildren(UI.el("span", { class: "pre", textContent: before }), input, UI.el("span", { class: "pre", textContent: b.after }),
+      btn("Save", "primary", () => save(input.value)), btn("Cancel", "ghost", show),
+      UI.el("span", { class: "muted small", style: "flex-basis:100%", textContent: "3 to 30 characters: a-z, 0-9 and hyphens. Old links keep working." }));
+    input.focus();
+  };
+  show();
 }
 
 function renderBoards(g, panel, d) {
