@@ -19,7 +19,7 @@ Stand Dezember 2026, bitte bei der Anmeldung prüfen.
 2. Links **API Keys** → **Create API Key**, Berechtigung „Sending access“. Den Schlüssel (`re_…`) kopieren.
 
 Ohne eigene Domain verschickt Resend nur an deine eigene Adresse. Für die Demo reicht das. Sobald es eine Domain gibt,
-bestätigt man sie bei Resend und trägt `MAIL_FROM` ein (z. B. `Spielhafen <login@deine-domain.com>`), dann kann sich jeder anmelden.
+bestätigt man sie bei Resend und trägt `MAIL_FROM` ein (z. B. `Lobbly <login@deine-domain.com>`), dann kann sich jeder anmelden.
 
 ## 3. Werte im GitHub-Repo eintragen
 
@@ -49,7 +49,7 @@ Ab dann geht jede Änderung auf `main` automatisch online, sobald die Tests grü
 ## 5. In claude.ai verbinden
 
 1. In claude.ai **Settings → Connectors → Add custom connector**.
-2. Name: `Spielhafen`, URL: `https://<dein-app-name>.fly.dev/mcp` → **Add**.
+2. Name: `Lobbly`, URL: `https://<dein-app-name>.fly.dev/mcp` → **Add**.
 3. Beim Connector auf **Connect** klicken. Es öffnet sich unsere Seite: E-Mail eingeben, Link in der Mail öffnen, **Sign in**, dann **Allow**.
 4. Neuer Chat, Connector über **+ → Connectors** einschalten und schreiben:
    „Bau mir ein kleines Multiplayer-Partyspiel für 2 bis 6 Leute und stell es online.“

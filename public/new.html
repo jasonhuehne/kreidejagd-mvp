@@ -151,7 +151,7 @@
     const q = new URLSearchParams({ visibility: $("#vis").value });
     if ($("#title").value.trim()) q.set("title", $("#title").value.trim());
     const r = await fetch("/api/games?" + q, { method: "POST", body: html,
-      headers: { "content-type": "text/html; charset=utf-8", "x-requested-with": "spielhafen" } }).catch(() => null);
+      headers: { "content-type": "text/html; charset=utf-8", "x-requested-with": "app" } }).catch(() => null);
     $("#go").disabled = false; $("#go").textContent = "Publish game";
     if (!r) return err("Can't reach the server. Check your connection and try again.");
     if (r.status === 401) { $("#login").hidden = false; $("#login").scrollIntoView({ behavior: "smooth" }); return err("Please sign in first. Your code is saved in this browser."); }

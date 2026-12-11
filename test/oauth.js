@@ -196,7 +196,7 @@ const form = (o) => ({ method: "POST", headers: { "content-type": "application/x
     const { createMailer } = require("../lib/mail");
     const sent = [];
     const { createResendMailer } = require("../lib/mail");
-    const m = createResendMailer({ apiKey: "re_test", from: "Spielhafen <onboarding@resend.dev>", siteName: "Spielhafen",
+    const m = createResendMailer({ apiKey: "re_test", from: "Lobbly <onboarding@resend.dev>", siteName: "Lobbly",
       fetchImpl: async (url, opts) => { sent.push({ url, opts }); return { ok: true, text: async () => "" }; } });
     await m.send({ to: "jason@example.com", subject: "Your sign-in link", link: "https://x.fly.dev/auth/verify?token=abc" });
     assert.equal(sent[0].url, "https://api.resend.com/emails");

@@ -64,12 +64,12 @@ window.GAME_READY = { level: level.name, sdk: typeof window.Multiplayer };`,
 };
 
 // Login-Link einlösen wie die Bestätigungsseite (/auth/verify zeigt nur einen Knopf, erst der POST meldet an)
-const redeem = (link) => { const u = new URL(link); return fetch(u.origin + "/auth/verify", { method: "POST", headers: { "content-type": "application/json", "x-requested-with": "spielhafen" }, body: JSON.stringify({ token: u.searchParams.get("token"), next: u.searchParams.get("next") }) }); };
+const redeem = (link) => { const u = new URL(link); return fetch(u.origin + "/auth/verify", { method: "POST", headers: { "content-type": "application/json", "x-requested-with": "app" }, body: JSON.stringify({ token: u.searchParams.get("token"), next: u.searchParams.get("next") }) }); };
 async function signUp(email) {
   const { devLink } = await (await fetch(BASE + "/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }) })).json();
   const r = await redeem(devLink);
   const cookie = r.headers.get("set-cookie").split(";")[0];
-  const { apiKey } = await (await fetch(BASE + "/api/key", { method: "POST", headers: { cookie, "x-requested-with": "spielhafen" } })).json();
+  const { apiKey } = await (await fetch(BASE + "/api/key", { method: "POST", headers: { cookie, "x-requested-with": "app" } })).json();
   return { cookie, apiKey };
 }
 const upload = (key, body, type, method = "POST", p = "/api/games") =>

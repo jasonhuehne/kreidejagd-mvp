@@ -19,10 +19,10 @@ const { limitsFor, maxOverPlans, SERVER: SERVER_LIMITS, DEFAULT_PLAN } = require
 
 const CONFIG = {
   port: Number(process.env.PORT) || 8080,
-  siteName: process.env.SITE_NAME || "Spielhafen", // Platzhalter, bis es einen echten Namen gibt
+  siteName: process.env.SITE_NAME || "Lobbly", // Platzhalter, bis es einen echten Namen gibt
   dataDir: process.env.DATA_DIR || path.join(__dirname, "data"),
   baseUrl: (process.env.BASE_URL || "").replace(/\/$/, ""), // lokal leer: aus dem Host-Header ableiten; in Produktion Pflicht
-  // Später zwei Domains: App/Login/Admin (z. B. https://spielhafen.com) und Spiele (z. B. https://spielhafen-games.net).
+  // Später zwei Domains: App/Login/Admin (z. B. https://lobbly.com) und Spiele (z. B. https://lobbly-games.net).
   // Leer lassen = alles auf einem Host (lokal). Ist GAMES_ORIGIN gesetzt, liefert dieser Host nur noch Spiele aus.
   appOrigin: (process.env.APP_ORIGIN || "").replace(/\/$/, ""),
   gamesOrigin: (process.env.GAMES_ORIGIN || "").replace(/\/$/, ""),
@@ -36,7 +36,7 @@ const CONFIG = {
 // In Produktion darf die eigene Adresse nie aus dem Host-Header der Anfrage kommen: sonst ließen sich
 // Login-Links auf fremde Domains umbiegen (Account-Übernahme).
 if (!CONFIG.devMode && !CONFIG.baseUrl && !CONFIG.appOrigin) {
-  console.error("NODE_ENV=production braucht BASE_URL (oder APP_ORIGIN), z. B. BASE_URL=https://spielhafen.example");
+  console.error("NODE_ENV=production braucht BASE_URL (oder APP_ORIGIN), z. B. BASE_URL=https://lobbly.example");
   process.exit(1);
 }
 if (!CONFIG.devMode && !CONFIG.adminEmails.length) console.warn("Hinweis: ADMIN_EMAILS ist leer, in Produktion gibt es dann keinen Admin.");
@@ -153,7 +153,7 @@ async function readGameInput(req) {
 // SDK und Artifact-Adapter in jedes hochgeladene Spiel einsetzen
 function injectRuntime(html, gameId, req) {
   const site = { name: CONFIG.siteName, app: appUrl(req), report: `${appUrl(req)}/report?game=${gameId}` };
-  const tags = `<script>window.MULTIPLAYER_GAME=${JSON.stringify(gameId)};window.SPIELHAFEN=${JSON.stringify(site).replace(/</g, "\\u003c")};</script>` +
+  const tags = `<script>window.MULTIPLAYER_GAME=${JSON.stringify(gameId)};window.HOST_INFO=${JSON.stringify(site).replace(/</g, "\\u003c")};</script>` +
     `<script src="/multiplayer.js"></script><script src="/host.js"></script>`;
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + tags);
   if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => m + "<head>" + tags + "</head>");
@@ -427,7 +427,7 @@ async function handle(req, res) {
   if (p === "/auth/verify" && req.method === "GET") return serveStatic(req, res, "/verify.html");
   if (p === "/auth/verify" && req.method === "POST") {
     // Nur unsere eigene Seite (eigener Header): eine fremde Seite kann niemanden in ihr Konto einloggen (Login-CSRF)
-    if (req.headers["x-requested-with"] !== "spielhafen") return fail(res, 403, "Request rejected.");
+    if (req.headers["x-requested-with"] !== "app") return fail(res, 403, "Request rejected.");
     const b = await readJson(req);
     const r = auth.verifyLogin(b.token);
     if (!r) return fail(res, 410, "expired");
@@ -435,7 +435,7 @@ async function handle(req, res) {
     return json(res, 200, { ok: true, next: safeNext(b.next) || "/dashboard" }, { "set-cookie": auth.sessionCookie(r.sid) });
   }
   if (p === "/auth/logout" && req.method === "POST") {
-    if (req.headers["x-requested-with"] !== "spielhafen") return fail(res, 403, "Request rejected.");
+    if (req.headers["x-requested-with"] !== "app") return fail(res, 403, "Request rejected.");
     auth.logout(req);
     return json(res, 200, { ok: true }, { "set-cookie": auth.clearCookie() });
   }
@@ -471,7 +471,7 @@ async function handle(req, res) {
     if (!game) return fail(res, 404, "This game doesn't exist (anymore).");
     if (req.method === "GET") return json(res, 200, { id: game.id, title: game.title, reasons: REPORT_REASONS });
     if (req.method === "POST") {
-      if (req.headers["x-requested-with"] !== "spielhafen") return fail(res, 403, "Request rejected.");
+      if (req.headers["x-requested-with"] !== "app") return fail(res, 403, "Request rejected.");
       if (!allow("report:" + ip, SERVER_LIMITS.reportsPerHour, 3600 * 1000)) return fail(res, 429, "Too many reports. Please try again later.");
       const b = await readJson(req);
       if (!REPORT_REASONS[b.reason]) return fail(res, 400, "Please choose a reason.");
@@ -490,7 +490,7 @@ async function handle(req, res) {
     const who = auth.identify(req);
     if (!who) return fail(res, 401, "Not signed in.");
     // Schutz gegen fremde Seiten, die mit dem Cookie des Nutzers Anfragen auslösen (CSRF)
-    if (who.via === "cookie" && req.method !== "GET" && req.headers["x-requested-with"] !== "spielhafen") return fail(res, 403, "Request rejected.");
+    if (who.via === "cookie" && req.method !== "GET" && req.headers["x-requested-with"] !== "app") return fail(res, 403, "Request rejected.");
     const user = who.user;
     if (user.blocked) return fail(res, 403, "Your account is blocked.");
 
@@ -637,7 +637,7 @@ const mcp = createMcpHandler({
 const relay = attachRelay(server, {
   gameExists: (id) => {
     if (mod.settings().killSwitch) return false;
-    if (id === "_lokal") return CONFIG.devMode; // offener Test-Raum ohne Spiel (alte Demo /kreidejagd.html) nur lokal
+    if (id === "_lokal") return CONFIG.devMode; // offener Test-Raum ohne Spiel (alte Demo /example-game.html) nur lokal
     const game = store.gameById(id);
     return !!game && !mod.offlineReason(game);
   },
@@ -650,7 +650,7 @@ const relay = attachRelay(server, {
     if (!own.length || CONFIG.devMode) own.push(`${client.proto(req)}://${req.headers.host}`);
     const o = origin.replace(/\/$/, "");
     if (own.includes(o)) return true;
-    // später eine Subdomain pro Spiel (<id>.spielhafen-games.example)
+    // später eine Subdomain pro Spiel (<id>.lobbly-games.example)
     const gh = hostOf(CONFIG.gamesOrigin), oh = hostOf(o);
     return !!(gh && oh && oh.endsWith("." + gh));
   },

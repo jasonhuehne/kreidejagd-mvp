@@ -19,19 +19,19 @@ const PORT = 8000 + Math.floor(Math.random() * 900);
 const BASE = `http://localhost:${PORT}`;
 const ROOT = path.join(__dirname, "..");
 const QUIZ = fs.readFileSync(path.join(__dirname, "fixtures", "rechenduell.html"), "utf8");
-const ARTIFACT = fs.readFileSync(path.join(__dirname, "fixtures", "kreidejagd-artifact.html"), "utf8");
+const ARTIFACT = fs.readFileSync(path.join(__dirname, "fixtures", "example-game-artifact.html"), "utf8");
 const SHOTS = process.env.SHOTS ? path.join(ROOT, "screenshots") : null;
 const ok = (m) => console.log("✓", m);
 const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, name) });
 
 // Account per Login-Link anlegen, Cookie und API-Schlüssel holen (ohne Browser)
 // Login-Link einlösen wie die Bestätigungsseite (/auth/verify zeigt nur einen Knopf, erst der POST meldet an)
-const redeem = (link) => { const u = new URL(link); return fetch(u.origin + "/auth/verify", { method: "POST", headers: { "content-type": "application/json", "x-requested-with": "spielhafen" }, body: JSON.stringify({ token: u.searchParams.get("token"), next: u.searchParams.get("next") }) }); };
+const redeem = (link) => { const u = new URL(link); return fetch(u.origin + "/auth/verify", { method: "POST", headers: { "content-type": "application/json", "x-requested-with": "app" }, body: JSON.stringify({ token: u.searchParams.get("token"), next: u.searchParams.get("next") }) }); };
 async function signUp(email) {
   const { devLink } = await (await fetch(BASE + "/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }) })).json();
   const r = await redeem(devLink);
   const cookie = r.headers.get("set-cookie").split(";")[0];
-  const { apiKey } = await (await fetch(BASE + "/api/key", { method: "POST", headers: { cookie, "x-requested-with": "spielhafen" } })).json();
+  const { apiKey } = await (await fetch(BASE + "/api/key", { method: "POST", headers: { cookie, "x-requested-with": "app" } })).json();
   return { cookie, apiKey };
 }
 
@@ -80,7 +80,7 @@ const textOf = (r) => r.content.map(c => c.text).join("\n");
     assert.ok(!served.includes("```"), "Codeblock-Zeichen wurden nicht entfernt");
     ok("publish_game: " + game.url);
 
-    const art = await client.callTool({ name: "publish_game", arguments: { html: ARTIFACT, title: "Kreidejagd aus dem Chat" } });
+    const art = await client.callTool({ name: "publish_game", arguments: { html: ARTIFACT, title: "Example Game aus dem Chat" } });
     assert.equal(art.structuredContent.visibility, "public");
     const list = await client.callTool({ name: "list_my_games", arguments: {} });
     assert.equal(list.structuredContent.games.length, 2);
@@ -105,7 +105,7 @@ const textOf = (r) => r.content.map(c => c.text).join("\n");
     assert.equal(viaCookie.status, 401);
     ok("/mcp nimmt kein Login-Cookie an");
     // Moderation gilt auch für den Connector: Notschalter pausiert Uploads, gesperrte Accounts kommen nicht rein
-    const adm = { cookie: jason.cookie, "content-type": "application/json", "x-requested-with": "spielhafen" };
+    const adm = { cookie: jason.cookie, "content-type": "application/json", "x-requested-with": "app" };
     await fetch(BASE + "/api/admin/killswitch", { method: "POST", headers: adm, body: JSON.stringify({ on: true, message: "Test" }) });
     const paused = await client.callTool({ name: "publish_game", arguments: { html: QUIZ } });
     assert.ok(paused.isError && /paused/.test(textOf(paused)), textOf(paused));

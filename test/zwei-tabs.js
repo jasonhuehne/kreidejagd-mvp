@@ -11,7 +11,7 @@ const starAt = i => ({ x: 0.08 + rnd(i, 1) * 0.84, y: 0.1 + rnd(i, 2) * 0.8 });
   const ctx = await b.newContext({ viewport: { width: 1100, height: 760 } });
   const a = await ctx.newPage(), c = await ctx.newPage();
   const errs = []; for (const p of [a, c]) p.on('pageerror', e => errs.push(e.message));
-  await a.goto('http://localhost:8080/kreidejagd.html');
+  await a.goto('http://localhost:8080/example-game.html');
   await a.waitForFunction(() => location.search.includes('room='));
   const link = a.url(); console.log('Einladungslink:', link);
   await c.goto(link);
