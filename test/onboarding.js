@@ -1,0 +1,203 @@
+// Onboarding für neue Accounts (/welcome): neuer Account landet dort, Schritte haken sich selbst ab,
+// überspringen/später wieder aufrufen, Dashboard-Karte "Finish setting up", alter Account geht direkt ins Dashboard.
+// Start: node test/onboarding.js   (SHOTS=<ordner> speichert Screenshots)
+"use strict";
+const { chromium } = require("playwright");
+const { spawn } = require("child_process");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const assert = require("assert");
+const onboarding = require("../lib/onboarding");
+
+const PORT = 8000 + Math.floor(Math.random() * 900);
+const BASE = `http://localhost:${PORT}`;
+const ROOT = path.join(__dirname, "..");
+const FIXTURE = path.join(__dirname, "fixtures", "example-game-artifact.html");
+const SHOTS = process.env.SHOTS || null;
+const PROFILES = fs.existsSync(path.join(ROOT, "lib", "community.js"));
+const ok = (m) => console.log("✓", m);
+const shot = async (page, name, full) => { if (SHOTS) { await page.waitForTimeout(350); await page.screenshot({ path: path.join(SHOTS, name), fullPage: !!full }); } };
+const toastHas = (page, re) => page.waitForFunction((src) => new RegExp(src).test(document.getElementById("toasts").textContent), re.source);
+
+// 1. Logik ohne Server
+{
+  const u = { onboarding: {} };
+  let s = onboarding.status(u, { profiles: true, hasName: false, aiConnected: false, gameCount: 0 });
+  assert.deepEqual(s.order, ["name", "ai", "game", "plan"]);
+  assert.equal(s.doneCount, 0); assert.ok(s.showCard);
+  s = onboarding.status(u, { profiles: false, hasName: false, aiConnected: true, gameCount: 2 });
+  assert.deepEqual(s.order, ["ai", "game", "plan"], "ohne Profile kein Namens-Schritt");
+  assert.equal(s.doneCount, 2);
+  Object.assign(u, onboarding.apply(u, { action: "seen", step: "plan" }));
+  s = onboarding.status(u, { profiles: false, hasName: false, aiConnected: true, gameCount: 1 });
+  assert.ok(s.complete && !s.showCard, "alles erledigt: keine Karte mehr");
+  Object.assign(u, onboarding.apply(u, { action: "hide" }));
+  assert.ok(!onboarding.status(u, { profiles: true }).showCard, "weggeklickt: keine Karte");
+  Object.assign(u, onboarding.apply(u, { action: "restart" }));
+  assert.ok(onboarding.status(u, { profiles: true }).showCard, "Tour neu geöffnet: Karte wieder da");
+  assert.throws(() => onboarding.apply(u, { action: "seen", step: "game" }));
+  assert.throws(() => onboarding.apply(u, { action: "nope" }));
+  ok("Logik: Schritte, Reihenfolge mit/ohne Profile, Karte, Aktionen");
+}
+
+(async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "onboarding-test-"));
+  const srv = spawn(process.execPath, ["server.js"], { cwd: ROOT, env: { ...process.env, PORT, DATA_DIR: dataDir, QUIET: "1" }, stdio: ["ignore", "pipe", "inherit"] });
+  await new Promise((res) => srv.stdout.on("data", (d) => String(d).includes("running") && res()));
+  const browser = await chromium.launch();
+  const errors = [];
+  const signIn = async (page, email, next) => {
+    await page.goto(BASE + "/login" + (next ? "?next=" + encodeURIComponent(next) : ""));
+    await page.fill("#email", email);
+    await page.click("#send");
+    await page.click("#devLink");
+    await page.click("#signin");
+  };
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1200, height: 860 }, deviceScaleFactor: SHOTS ? 2 : 1 });
+    await ctx.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const page = await ctx.newPage();
+    page.on("pageerror", (e) => errors.push(page.url() + " " + e.message));
+
+    // 2. Neuer Account landet im Onboarding (auch wenn er vom Dashboard zum Login geschickt wurde)
+    await signIn(page, "newbie@example.com", "/dashboard");
+    await page.waitForURL(/\/welcome/);
+    await page.waitForSelector("#step h1");
+    const total = PROFILES ? 4 : 3;
+    assert.equal(await page.locator("#dots button").count(), total);
+    assert.match(await page.textContent("#count"), new RegExp(`Step 1 of ${total}`));
+    ok(`Neuer Account: /welcome mit ${total} Schritten${PROFILES ? "" : " (ohne Profile noch kein Namens-Schritt)"}`);
+
+    // 3. Name (nur mit Profilen): Vorschlag aus der Mail, Fehler sichtbar, speichern hakt ab
+    if (PROFILES) {
+      assert.equal(await page.inputValue("#handle"), "newbie");
+      await shot(page, "1-name.png");
+      await page.fill("#handle", "ab");
+      await page.click("#next");
+      await page.waitForFunction(() => document.getElementById("handleHint").classList.contains("err"));
+      await page.fill("#handle", "Pixel Fan!");
+      assert.equal(await page.inputValue("#handle"), "pixelfan", "nur erlaubte Zeichen, klein");
+      await page.click("#next");
+      await toastHas(page, /Nice to meet you, pixelfan/);
+      await page.waitForFunction(() => /Connect your AI/.test(document.querySelector("#step h1").textContent));
+      ok("Name: Vorschlag, Fehlermeldung, gespeichert, weiter zum nächsten Schritt");
+    }
+
+    // 4. KI verbinden: Adresse kopieren, Anleitung je App, Warten auf Verbindung
+    await page.waitForSelector("#mcpUrl");
+    assert.equal(await page.textContent("#mcpUrl"), BASE + "/mcp");
+    await page.click("#copyMcp");
+    await toastHas(page, /Address copied/);
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), BASE + "/mcp");
+    assert.ok(await page.isVisible("#aiStatus .wait"));
+    await shot(page, "2-ki-claude.png");
+    await page.click('.tabs button[data-k="chatgpt"]');
+    assert.match(await page.textContent("ol.how"), /Add custom MCP server/);
+    await shot(page, "2-ki-chatgpt.png");
+    ok("KI verbinden: Adresse kopiert (Toast), Anleitung für Claude/ChatGPT/andere, wartet sichtbar");
+
+    // 5. Erstes Spiel: aus dem Chat (hier per API-Schlüssel) erscheint von selbst; Upload direkt im Schritt
+    await page.click("#later");
+    await page.waitForSelector("#prompt");
+    assert.match(await page.textContent("#prompt"), /Put my game online with/);
+    await shot(page, "3-spiel.png");
+    const key = (await (await page.request.post(BASE + "/api/key", { headers: { "x-requested-with": "app" } })).json()).apiKey;
+    const r = await fetch(BASE + "/api/games?title=Chat%20Game", { method: "POST", headers: { authorization: "Bearer " + key, "content-type": "text/html" }, body: fs.readFileSync(FIXTURE) });
+    assert.equal(r.status, 201);
+    await page.waitForFunction(() => /“Chat Game” is online/.test(document.getElementById("won").textContent), null, { timeout: 12000 });
+    await toastHas(page, /is online/);
+    await shot(page, "3-spiel-online.png");
+    await page.setInputFiles("#file", FIXTURE);
+    await page.waitForFunction(() => /is online/.test(document.getElementById("won").textContent) && !/Chat Game/.test(document.getElementById("won").textContent));
+    ok("Erstes Spiel: aus dem Chat veröffentlicht erscheint von selbst, Upload im Schritt klappt");
+
+    // 6. Was gratis ist: Werte aus lib/limits.js, Schritt gilt als gesehen
+    await page.click("#next");
+    await page.waitForSelector("#tiles");
+    const { PLANS } = require("../lib/limits");
+    const tiles = await page.textContent("#tiles");
+    assert.ok(tiles.includes(PLANS.free.relay.maxPlayersPerRoom + "players per lobby"), tiles);
+    assert.ok(tiles.includes(PLANS.free.hosting.maxGamesPerUser + "games"), tiles);
+    await page.waitForFunction(() => document.querySelectorAll("#dots button.done").length >= 3);
+    await shot(page, "4-free.png");
+    const me1 = await (await page.request.get(BASE + "/api/me")).json();
+    assert.equal(me1.onboarding.steps.ai, true, "API-Schlüssel zählt als verbunden");
+    assert.equal(me1.onboarding.steps.game, true);
+    assert.equal(me1.onboarding.steps.plan, true);
+    ok("Free-Schritt: Werte aus den Limits, Fortschritt am Account gespeichert");
+
+    // 7. Fertig: Dashboard ohne Karte (alles erledigt) bzw. mit Karte, wenn etwas fehlt
+    await page.click("#next");
+    await page.waitForURL(/\/dashboard/);
+    await toastHas(page, PROFILES ? /all set/ : /all set/);
+    await page.waitForSelector("#planName");
+    assert.ok(await page.isHidden("#setup"), "alles erledigt: keine Setup-Karte");
+    ok("Abschluss: Dashboard mit Toast, keine Setup-Karte mehr");
+
+    // 8. Zweiter neuer Account: überspringen -> Karte im Dashboard, wegklicken, über Footer wieder aufrufen
+    const ctx2 = await browser.newContext({ viewport: { width: 1200, height: 860 }, deviceScaleFactor: SHOTS ? 2 : 1 });
+    const p2 = await ctx2.newPage();
+    p2.on("pageerror", (e) => errors.push(p2.url() + " " + e.message));
+    await signIn(p2, "skipper@example.com");
+    await p2.waitForURL(/\/welcome/);
+    await p2.waitForSelector("#step h1");
+    await p2.click("#skip");
+    await p2.waitForURL(/\/dashboard/);
+    await toastHas(p2, /finish setup from your dashboard/);
+    await p2.waitForSelector("#setup:not([hidden])");
+    assert.match(await p2.textContent("#setupCount"), new RegExp(`0 of ${total} done`));
+    await shot(p2, "5-dashboard-karte.png");
+    await p2.click("#setupHide");
+    await toastHas(p2, /welcome tour is in the footer/);
+    await p2.reload();
+    await p2.waitForSelector("#planName");
+    assert.ok(await p2.isHidden("#setup"), "weggeklickt bleibt weg");
+    await p2.click('footer.site a[href="/welcome"]');
+    await p2.waitForURL(/\/welcome/);
+    await p2.waitForSelector("#step h1");
+    await p2.goto(BASE + "/dashboard");
+    await p2.waitForSelector("#setup:not([hidden])");
+    ok("Überspringen: Karte im Dashboard, wegklicken bleibt, Tour über Footer wieder aufrufbar");
+
+    // 9. Handy-Ansicht
+    if (SHOTS) {
+      const m = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, storageState: await ctx2.storageState() });
+      const mp = await m.newPage();
+      await mp.goto(BASE + "/welcome?step=ai");
+      await mp.waitForSelector("#mcpUrl");
+      await shot(mp, "6-mobil.png", true);
+      await m.close();
+    }
+
+    // 10. Alter Account meldet sich wieder an: direkt ins Dashboard; Connector-Anmeldung behält ihr Ziel
+    const ctx3 = await browser.newContext();
+    const p3 = await ctx3.newPage();
+    await signIn(p3, "skipper@example.com");
+    await p3.waitForURL(/\/dashboard/);
+    ok("Bestehender Account: nach dem Anmelden direkt im Dashboard");
+
+    // 11. Ohne Anmeldung: /welcome schickt zum Login und danach zurück
+    const anon = await (await browser.newContext()).newPage();
+    await anon.goto(BASE + "/welcome");
+    await anon.waitForURL(/\/login\?next=\/welcome/);
+    ok("Ohne Anmeldung: /welcome führt zum Login");
+
+    // 12. API: unbekannte Aktion abgelehnt, nur mit eigenem Header
+    const bad = await page.request.post(BASE + "/api/onboarding", { headers: { "x-requested-with": "app" }, data: { action: "nope" } });
+    assert.equal(bad.status(), 400);
+    const csrf = await page.request.post(BASE + "/api/onboarding", { data: { action: "hide" } });
+    assert.equal(csrf.status(), 403);
+    ok("API: unbekannte Aktion 400, ohne App-Header 403");
+
+    assert.deepEqual(errors, []);
+    ok("keine JavaScript-Fehler");
+    console.log("\nAlle Prüfungen bestanden.");
+  } catch (e) {
+    console.error("\n✗", e.stack, "\nJS-Fehler:", errors);
+    process.exitCode = 1;
+  } finally {
+    await browser.close();
+    srv.kill();
+  }
+})();
