@@ -6,7 +6,7 @@
 
 - **Party and turn-based games** for 2 to 16 players: quiz, drawing and guessing, word games, card and board games, voting games, reaction races, simple co-op puzzles, slow-paced "collect things" games.
 - **Not suited:** fast action games that need lag compensation (shooters, fighting games, racing with collisions). Messages take roughly 50 to 200 ms. If the user asks for one, suggest a turn-based or slower variant.
-- No accounts, no saved scores, no server code. Everything runs in the players' browsers; the server only passes messages along.
+- No accounts for players, no server code. Game logic runs in the players' browsers (usually on the host); the server passes messages along and keeps the shared room state, chat and lobby rules.
 
 ## Hard rules
 
@@ -25,9 +25,27 @@
 
 ## The room API
 
-Every game on {{SITE_NAME}} gets a room automatically. The URL carries the room (`?room=…`); the platform shows an "invite players" button that copies the link.
+Every game on {{SITE_NAME}} gets rooms automatically. The URL carries the room code (`?room=KXQPA`); the platform shows an "invite players" button that copies the link.
 
-Get the room like this. It works on {{SITE_NAME}}, in Claude artifact previews, and falls back to single player elsewhere:
+### Pick only the building blocks the game needs
+
+The platform offers building blocks. **Use only the ones this game needs**; each one costs players bandwidth and the server memory, and every block has hard limits the server enforces.
+
+| Block | Use it when | Calls |
+| --- | --- | --- |
+| **Core** (always) | any multiplayer game | `join`, `presence`, `peers`, `onPeers`, `send`, `on` |
+| **Host** | someone must decide (start rounds, pick questions, judge answers) | `room.host`, `room.isHost`, `room.onHost`, `room.setHost` |
+| **Shared state** | rounds, turns, scores, the current question, a board | `room.state`, `room.setState`, `room.onState` |
+| **Lobby screen** | players gather first, then the host starts | `Multiplayer.lobby({...})` |
+| **Lobby rules** | max players, no joining mid-game | `room.setLobby({ maxPlayers, locked, started })` |
+| **Chat** | players should talk (word games, social games) | `room.chat.send`, `room.chat.onMessage`, or `Multiplayer.chatBox(room)` |
+| **Moderation** | any game with chat or strangers | `room.kick(peer)`, `room.mute(peer)` (host only) |
+
+A reaction game needs only the core. A quiz needs host + shared state + lobby. Don't add chat to a game that doesn't need it.
+
+### Getting the room
+
+Works on {{SITE_NAME}}, in Claude artifact previews, and falls back to single player elsewhere:
 
 ```js
 async function getRoom() {
@@ -39,56 +57,83 @@ async function getRoom() {
 }
 ```
 
-Use only this portable subset, so the same file runs everywhere:
+With a lobby screen instead (on {{SITE_NAME}} only):
+
+```js
+const room = await Multiplayer.lobby({
+  title: "Quiz Night", minPlayers: 2, maxPlayers: 8,   // maxPlayers is capped by the platform limit
+  onStart: (room) => startGame(room),                 // runs for everyone each time the host presses Start
+});
+// After the game: the host sends everyone back to the lobby
+if (room.isHost) room.setLobby({ started: false, locked: false });
+```
+
+The lobby shows the room code, an invite link, the players with names, a name field, host controls (make host, mute, remove, lock) and a Start button for the host. Start locks the room by default (`lockOnStart: false` to allow joining mid-game). If the room is full or already started, new players see a message and a "Start a new room" button. `Multiplayer.lobby` rejects only when there is no connection at all: then fall back to single player.
+
+### Core calls (portable: also in Claude previews)
 
 | Call | What it does |
 | --- | --- |
-| `room.presence(obj)` | Publish **your** current state (small JSON, under ~2 KB) to everyone. Send the full state each time; the latest value wins. Throttled to 20 per second automatically. Players who join later see it immediately. |
-| `room.peers()` | Array of the **other** players: `[{ peer, presence }]`. `presence` is their last published object or `undefined`. |
-| `room.onPeers(onChange, onClose)` | `onChange(peers)` runs when someone joins, leaves or updates presence. `onClose()` runs if the connection is lost for good: keep the game playable alone. On {{SITE_NAME}} short drops (phone screen off, Wi-Fi switch) are bridged automatically: the player keeps their place and the others see no leave. |
+| `room.presence(obj)` | Publish **your** current state (small JSON, under {{MAX_PRESENCE_KB}} KB) to everyone. Send the full state each time; the latest value wins. Throttled to 20 per second automatically. Players who join later see it immediately. |
+| `room.peers()` | Array of the **other** players: `[{ peer, name, presence }]`. `presence` is their last published object or `undefined`. |
+| `room.onPeers(onChange, onClose)` | `onChange(peers)` runs when someone joins, leaves, renames or updates presence. `onClose(reason)` runs if the connection is lost for good (`reason` can be `"kicked"`): keep the game playable alone. Short drops (phone screen off) are bridged automatically. |
 
-Extra calls that exist only on {{SITE_NAME}} (check before use, e.g. `if (room.send)`):
+### Calls that exist only on {{SITE_NAME}} (check first, e.g. `if (room.setState)`)
 
 | Call | What it does |
 | --- | --- |
-| `room.send(type, data, toPeer?)` | One-off event to all others, or to one player. Use for "buzzer pressed", "card played", "chat line". Not delivered to people who join later. Max 16 KB. |
+| `room.send(type, data, toPeer?)` | One-off event to all others, or to one player. For "buzzer pressed", "card played". Not delivered to people who join later. |
 | `room.on(type, (data, fromPeer) => …)` | Receive those events. |
-
-Filter peers defensively: in Claude previews `peers()` can contain entries with `sameTab: true` or `kind` other than `"viewer"`; skip those.
+| `room.me` | `{ id, name }` of this player. `room.setName("Lea")` renames (filtered, max 24 characters). |
+| `room.code` | Short room code to read out loud or type on a phone. |
+| `room.singleRoom` | `true` when the game has only one room (free plan): everyone who opens the link lands in the same room, there is no code to share. |
+| `room.host` / `room.isHost` / `room.onHost(id => …)` | The server picks exactly one host (the first player). When the host leaves for good, the next player becomes host automatically. `room.setHost(peer)` hands it over (host only). |
+| `room.state` | Shared object, the same for everyone, read only. New and returning players get it immediately. |
+| `room.setState({ key: value })` | Change single top-level keys (`null` deletes a key). Everyone, including you, gets the change in the same order. Max {{STATE_KB}} KB in total; bigger changes are refused. |
+| `room.onState((state, changes, fromPeer) => …)` | Runs after every change. |
+| `room.lobby` / `room.onLobby(fn)` / `room.setLobby({...})` | `{ maxPlayers, locked, started }`. Host only. `locked`: no new players (returning players still get back in). |
+| `room.kick(peer)` / `room.mute(peer, on)` | Host only. Kicked players are out of this room; muted players can't chat. |
+| `room.chat.send(text)` / `room.chat.onMessage(m => …)` / `room.chat.messages()` | Chat. `m = { id, from, name, text, at }`, or `{ system: true, text }` for notices like "you are muted". Links are removed and blocked words replaced on the server. New players see the last messages. |
+| `Multiplayer.chatBox(room)` | Ready-made small chat window (bottom left, collapsible, with a "report" link per message). |
 
 ## Patterns that work
 
-**Who am I?** Make your own id and put it into every presence update:
+**Host decides, everyone sees:** only the host writes the game flow into `room.state`; players send their moves to the host with `room.send`. Example quiz:
 
 ```js
-const me = { id: crypto.randomUUID().slice(0, 8), name: "Player " + Math.floor(Math.random() * 100), score: 0 };
+// everyone
+room.onState((s) => render(s));
+// players: answer
+answerButton.onclick = () => room.send("answer", { round: room.state.round, choice: "B" }, room.host);
+// host: collect answers, award points, next round
+room.on("answer", (a, from) => {
+  if (!room.isHost || a.round !== room.state.round) return;
+  const scores = { ...room.state.scores, [from]: (room.state.scores?.[from] || 0) + (a.choice === correct ? 1 : 0) };
+  room.setState({ scores });
+});
+function nextRound() { if (room.isHost) room.setState({ round: room.state.round + 1, phase: "question", endsAt: Date.now() + 15000 }); }
 ```
 
-**Shared game state (rounds, turns, the current question):** pick a host deterministically and let only the host decide. The host puts the shared state into its own presence; everyone else reads it from there. If the host leaves, the next player takes over automatically.
+When the host changes (`onHost`), the new host continues from `room.state`; nothing is lost. If a timer was running on the old host, the new host must restart it from `state.endsAt`.
 
-```js
-function players() { // everyone including me, sorted by id
-  const others = room ? room.peers().filter(p => !p.sameTab && (!p.kind || p.kind === "viewer") && p.presence && p.presence.id).map(p => p.presence) : [];
-  return [me, ...others].sort((a, b) => a.id.localeCompare(b.id));
-}
-const isHost = () => players()[0].id === me.id;
-function hostState() { const h = players()[0]; return h.id === me.id ? me.game : h.game; }
-// host: me.game = { phase: "question", round: 3, question: "...", endsAt: Date.now() + 15000 }; room.presence(me)
-```
+**Player-owned things** (positions, cursors, "I'm ready") live in each player's own presence. Scores and turns that need one truth live in `room.state`.
 
-When you become host (the old host left), continue from the last host state you saw instead of starting over: remember `hostState()` while you are not host and copy it into `me.game` the moment `isHost()` turns true.
+**Keep `room.state` small:** store ids and numbers, not long texts or images. Don't write it more than a few times per second; use presence for things that move.
 
-Rules for this pattern: only the host writes `game`; clients send their answers or moves in their **own** presence (e.g. `me.answer = { round: 3, value: "B" }`), and the host reads them from `peers()`. Use timestamps for timers but allow a little clock difference; drive phases from the host.
+**Winning:** the host writes `phase: "over", winner: id` into the state. A "play again" button only the host can press (others see "waiting for host"), or send everyone back to the lobby with `room.setLobby({ started: false, locked: false })`.
 
-**Player-owned things** (positions, scores, guesses) live in each player's own presence. To show a scoreboard, combine `me` with all peers' presence.
+**Without the {{SITE_NAME}} blocks** (Claude preview): pick a host deterministically (lowest id among you and `peers()`), and the host puts the shared game into its own presence. Use `room.setState` when it exists, this fallback otherwise.
 
-**Winning:** decide on the host and publish it in the host state (`phase: "over", winner: id`). Offer a "play again" button that only the host can press (others see "waiting for host").
+## Limits (the server enforces them)
+
+{{MAX_PLAYERS}} players per room. Messages up to {{MAX_MESSAGE_KB}} KB, about {{MSGS_PER_SECOND}} per second per player (more are dropped). Presence up to {{MAX_PRESENCE_KB}} KB, shared state up to {{STATE_KB}} KB, chat lines up to {{CHAT_CHARS}} characters and {{CHAT_PER_SECOND}} per second. Rooms without any message for {{IDLE_MIN}} minutes close. Design for these numbers; never work around them by sending more often.
 
 ## Checklist before publishing
 
 - Opens without errors when there is no room (single player or "invite friends to start").
 - Works with 2 players in two browser tabs with the same link, and with a third player who joins mid-game.
 - Host leaving does not freeze the game.
+- Uses only the building blocks it needs (no chat in a game that doesn't need one).
 - Clear title in `<title>`, short `<meta name="description" content="…">` (shown on the Discover page).
 - Works on phones: responsive layout, touch input, no hover-only controls.
 - Readable at a glance: big buttons, visible "who is here" list, clear whose turn it is.

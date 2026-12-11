@@ -19,7 +19,7 @@
     p.then((room) => {
       joined = room; showBadge();
       if (room.onStatus) room.onStatus(showStatus);
-    }, () => {});
+    }, (err) => { if (err && (err.code === "full" || err.code === "locked")) showRefused(err); });
     return p;
   };
   MP.__hosted = true;
@@ -37,6 +37,11 @@
         // Erweiterungen unseres SDKs bleiben erreichbar
         send: room.send, on: room.on, inviteLink: room.inviteLink, leave: room.leave,
         get me() { return room.me; },
+        get state() { return room.state; }, setState: room.setState, onState: room.onState,
+        get host() { return room.host; }, get isHost() { return room.isHost; }, onHost: room.onHost, setHost: room.setHost,
+        get lobby() { return room.lobby; }, onLobby: room.onLobby, setLobby: room.setLobby, kick: room.kick, mute: room.mute,
+        get code() { return room.code; }, get singleRoom() { return room.singleRoom; }, chat: room.chat, setName: room.setName,
+        get status() { return room.status; }, onStatus: room.onStatus,
       })).catch(() => null); // ohne Verbindung: Spiel läuft allein weiter
     }
     return roomPromise;
@@ -122,6 +127,19 @@
     el.textContent = s === "reconnecting" ? "Reconnecting…" : s === "closed" ? "Offline" : "";
     el.hidden = s === "connected";
     root.querySelector(".bar").style.opacity = s === "connected" ? "" : "1";
+  }
+  // Raum voll oder Spiel läuft schon: Hinweis mit Link zu einem neuen Raum
+  function showRefused(err) {
+    showBar();
+    if (!root) return;
+    const el = root.querySelector(".status");
+    el.textContent = (err.code === "full" ? "Room is full" : "Game already started") + " · ";
+    const a = document.createElement("a");
+    const u = new URL(location.href); u.searchParams.delete("room");
+    a.href = u.toString(); a.textContent = "Start a new room"; a.style.padding = "0"; a.style.textDecoration = "underline";
+    el.appendChild(a);
+    el.hidden = false;
+    root.querySelector(".bar").style.opacity = "1";
   }
   showBar();
 })(window);

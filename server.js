@@ -624,7 +624,9 @@ const GUIDE_FILE = path.join(__dirname, "docs", "ki-anleitung.md");
 const FREE = limitsFor(DEFAULT_PLAN);
 const guideText = (base) => fs.readFileSync(GUIDE_FILE, "utf8").replaceAll("{{SITE_NAME}}", CONFIG.siteName).replaceAll("{{BASE_URL}}", base)
   .replaceAll("{{MAX_GAME_MB}}", FREE.hosting.maxGameBytes / 1048576).replaceAll("{{MAX_FILE_MB}}", FREE.hosting.maxFileBytes / 1048576).replaceAll("{{MAX_FILES}}", FREE.hosting.maxFiles)
-  .replaceAll("{{MAX_PLAYERS}}", FREE.relay.maxPlayersPerRoom).replaceAll("{{MAX_MESSAGE_KB}}", FREE.relay.maxMessageBytes / 1024).replaceAll("{{MSGS_PER_SECOND}}", FREE.relay.msgsPerSecond);
+  .replaceAll("{{MAX_PLAYERS}}", FREE.relay.maxPlayersPerRoom).replaceAll("{{MAX_MESSAGE_KB}}", FREE.relay.maxMessageBytes / 1024).replaceAll("{{MSGS_PER_SECOND}}", FREE.relay.msgsPerSecond)
+  .replaceAll("{{MAX_PRESENCE_KB}}", FREE.relay.maxPresenceBytes / 1024).replaceAll("{{STATE_KB}}", FREE.state.maxBytes / 1024)
+  .replaceAll("{{CHAT_CHARS}}", FREE.chat.maxChars).replaceAll("{{CHAT_PER_SECOND}}", FREE.chat.perSecond).replaceAll("{{IDLE_MIN}}", FREE.relay.idleCloseMs / 60000);
 
 const mcp = createMcpHandler({
   auth, oauth, userById: (id) => store.userById(id), games, siteName: CONFIG.siteName, maxBytes: FREE.hosting.maxGameBytes, maxFileBytes: FREE.hosting.maxFileBytes, maxFiles: FREE.hosting.maxFiles,
@@ -635,6 +637,7 @@ const mcp = createMcpHandler({
 });
 
 const relay = attachRelay(server, {
+  blockedWords: () => mod.settings().blockedWords || [], // gleiche Wortliste wie bei der Upload-Prüfung, auch für Chat und Namen
   gameExists: (id) => {
     if (mod.settings().killSwitch) return false;
     if (id === "_lokal") return CONFIG.devMode; // offener Test-Raum ohne Spiel (alte Demo /example-game.html) nur lokal
@@ -657,7 +660,8 @@ const relay = attachRelay(server, {
   // Grenzen eines Raums = Plan des Spiel-Besitzers (lib/limits.js); ohne Spiel (lokaler Test-Raum) gilt Free
   limits: { ...FREE.relay, maxConnections: SERVER_LIMITS.maxConnections },
   // ganzes Objekt (relay, state, chat, names …), der Relay liest daraus pro Raum
-  limitsFor: (gameId) => { const g = store.gameById(gameId), u = g && store.userById(g.ownerId); return limitsFor(u && u.plan); },
+  // Lokaler Test-Raum ohne Spiel (nur im Dev-Modus): beliebig viele Räume, sonst Free-Werte
+  limitsFor: (gameId) => { if (gameId === "_lokal") return { relay: { maxRoomsPerGame: 1e6, maxPlayersPerGame: 1e6 } }; const g = store.gameById(gameId), u = g && store.userById(g.ownerId); return limitsFor(u && u.plan); },
   log,
 });
 
