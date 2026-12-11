@@ -279,11 +279,11 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     await cp.waitForSelector(`.game[data-id="${game.id}"]`);
     await cp.click(`.game[data-id="${game.id}"] details.more > summary`);
     const card = `.game[data-id="${game.id}"]`;
-    assert.ok(await cp.isVisible(`${card} .addr .pro-lock`), "eigene Adresse: Pro-Schloss");
+    assert.equal(await cp.locator(`${card} .addrbox`).count(), 0, "Free: kein Adress-Abschnitt, kein Extra-Hinweis");
+    assert.ok(await cp.locator(`${card} select.vis option[value=private][disabled]`).count(), "Pro-Hinweis direkt im Sichtbarkeits-Menü");
     assert.equal(await cp.locator(`${card} .lbbox`).count(), 0, "keine Bestenliste, wenn nicht genutzt");
     assert.ok(!(await cp.textContent(card)).includes("Who can find it"));
-    await cp.click(`${card} .addr .pro-lock`);
-    assert.ok(await cp.isVisible("#plansDlg"), "Schloss öffnet den Planvergleich");
+
     assert.deepEqual(errors, []);
     ok("Browser: Discover → Spielseite, Like mit Rückmeldung, Kommentar posten, melden, Profil; ohne Account lesen und zur Anmeldung");
 

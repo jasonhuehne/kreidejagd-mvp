@@ -315,6 +315,7 @@
         <select class="vis" aria-label="Who can find it">
           <option value="public">Public</option>
           <option value="unlisted">Link only</option>
+          <option value="private" disabled>🔒 Private · Pro</option>
         </select>
       </div>
     </div>
@@ -364,7 +365,7 @@
       </div>
       <div class="det">
         <div><h4>Files</h4><div class="filelist muted small">Loading…</div></div>
-        <div><h4>Address</h4><div class="addr"></div><h4>Versions</h4><div class="small muted when"></div></div>
+        <div><div class="addrbox"><h4>Address</h4><div class="addr"></div></div><h4>Versions</h4><div class="small muted when"></div></div>
         <div class="lbbox"><h4>Leaderboard</h4><div class="lbpanel small muted"></div></div>
       </div>
     </details>
@@ -639,6 +640,8 @@ function renderGame(g, detailsOpen) {
   $(".copy", el).addEventListener("click", (e) => UI.copy(g.url, e.currentTarget, "Link"));
   // Sichtbarkeit (Punkt zeigt den Zustand) und genutzte Bausteine
   const vis = $(".vis", el); vis.value = g.visibility; vis.classList.add(g.visibility);
+  // Privat ist ein Pro-Feature (noch nicht gebaut): Hinweis genau dort, wo man die Sichtbarkeit einstellt
+  if (limits.plan === "pro") $("option[value=private]", vis).textContent = "Private · coming soon";
   const VIS = { public: "Everyone: listed on Discover.", unlisted: "Only people who have the link." };
   vis.title = VIS[g.visibility] || "";
 
@@ -675,7 +678,8 @@ function renderGame(g, detailsOpen) {
   $("summary", more).textContent = "Details: picture & description, files, address" + (blocks.includes("leaderboard") ? ", leaderboard" : "");
   more.addEventListener("toggle", () => { if (more.open) loadDetails(); });
   if (detailsOpen) { more.open = true; loadDetails(); }
-  renderAddress(g, $(".addr", el));
+  // Eigene Adresse nur, wo man sie einstellen kann (Pro) oder schon eine hat; sonst kein Abschnitt und kein Hinweis
+  if (limits.customAddress || g.address || (g.oldAddresses || []).length) renderAddress(g, $(".addr", el)); else $(".addrbox", el).remove();
   $(".when", el).textContent = `Updated ${ago(g.updatedAt)} · created ${ago(g.createdAt)}`;
   // Neue Version
   const replace = async (picked) => {
@@ -786,7 +790,6 @@ function renderAddress(g, box) {
     const kids = [UI.el("span", { class: "pre", style: "flex-basis:100%", textContent: g.address ? g.address : "Random: " + g.id })];
     if (g.oldAddresses && g.oldAddresses.length) kids.push(UI.el("span", { style: "flex-basis:100%", textContent: `Old links still work: ${g.oldAddresses.join(", ")}` }));
     if (limits.customAddress) kids.push(btn(g.address ? "Change address" : "Choose your own address", "", edit));
-    else kids.push(UI.proLock("Choose your own address", "Your own address like my-game instead of a random one."));
     if (g.address) kids.push(btn("Use random link", "ghost", async () => { if (await UI.confirm(`Remove the address “${g.address}”? Old links keep redirecting to the game.`, { ok: "Use random link" })) save(null); }));
     box.replaceChildren(...kids);
   };
