@@ -60,6 +60,8 @@ The platform offers building blocks. **Use only the ones this game needs**; each
 
 A reaction game needs only the core. A quiz needs host + shared state + lobby. Don't add chat to a game that doesn't need it.
 
+Names and titles are checked for insults on the server (player names, leaderboard names, the game title, the own address); harmless words pass. Don't put insults into a game's `<title>` or default names, or the upload is refused.
+
 {{SITE_NAME}} reads the game's code on every upload to see which blocks it uses. Shared state, chat and the leaderboard only work for games whose HTML/JS files contain the calls (`setState`/`onState`, `chatBox`/`room.chat.send`, `Multiplayer.leaderboard`/`leaderboardBox`), and the dashboard offers "Customize" only for the ready-made views the game uses. So write these calls out plainly, don't build their names from strings, and when you add a block later, upload the new version.
 
 ### Getting the room
@@ -113,7 +115,8 @@ The lobby shows the room code, an invite link, the players with names, a name fi
 | `room.onState((state, changes, fromPeer) => …)` | Runs after every change. |
 | `room.lobby` / `room.onLobby(fn)` / `room.setLobby({...})` | `{ maxPlayers, locked, started }`. Host only. `locked`: no new players (returning players still get back in). |
 | `room.kick(peer)` / `room.mute(peer, on)` | Host only. Kicked players are out of this room; muted players can't chat. |
-| `room.chat.send(text)` / `room.chat.onMessage(m => …)` / `room.chat.messages()` | Chat. `m = { id, from, name, text, at }`, or `{ system: true, text }` for notices like "you are muted". Links are removed and blocked words replaced on the server. New players see the last messages. |
+| `room.onError(e => …)` | Errors from the server, e.g. `{ code: "name_not_allowed" }` when a player picks an insulting name (the name stays as it was; the ready-made lobby shows a hint). |
+| `room.chat.send(text)` / `room.chat.onMessage(m => …)` / `room.chat.messages()` | Chat. `m = { id, from, name, text, at }`, or `{ system: true, text }` for notices like "you are muted". Links are removed and insults are replaced with `***` on the server. New players see the last messages. |
 | `Multiplayer.chatBox(room)` | Ready-made small chat window (bottom left, collapsible, with a "report" link per message). |
 
 ### Leaderboard (on {{SITE_NAME}} only, works without a room)
