@@ -60,11 +60,12 @@ jobs:
           if [ ${#args[@]} -gt 0 ]; then flyctl secrets set --app "$APP" --stage "${args[@]}"; fi
       - name: Deploy
         if: steps.setup.outputs.skip != '1'
-        run: flyctl deploy --app "$APP" --primary-region "$REGION" --remote-only --ha=false --env "BASE_URL=https://$APP.fly.dev"
+        run: flyctl deploy --app "$APP" --primary-region "$REGION" --remote-only --ha=false --env "BASE_URL=https://$APP.fly.dev" --env "GIT_SHA=${{ github.event.workflow_run.head_sha || github.sha }}"
       - name: Check that it is online
         if: steps.setup.outputs.skip != '1'
         run: |
           for i in 1 2 3 4 5 6; do curl -fsS "https://$APP.fly.dev/health" && break; sleep 10; done
           curl -fsS "https://$APP.fly.dev/.well-known/oauth-protected-resource/mcp"
           echo
+          curl -fsS "https://$APP.fly.dev/guide.md" | grep -q "## Starter template" || { echo "::error::Live guide is not the current one"; exit 1; }
           echo "::notice::Online: https://$APP.fly.dev · Connector address: https://$APP.fly.dev/mcp"

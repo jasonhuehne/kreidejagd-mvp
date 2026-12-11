@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tap Race</title>
+<meta name="description" content="Tap the star first. Five rounds, the fastest wins. With lobby and a leaderboard.">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font: 18px/1.4 system-ui, sans-serif; background: #1d2330; color: #fff; display: grid; place-items: center; }
+  main { width: min(560px, 94vw); text-align: center; padding: 16px; }
+  #field { position: relative; height: 320px; border-radius: 16px; background: #2a3242; margin: 16px 0; touch-action: manipulation; }
+  #star { position: absolute; width: 64px; height: 64px; border: 0; border-radius: 50%; background: #ffd54a; font-size: 34px; cursor: pointer; }
+  #scores { list-style: none; padding: 0; margin: 0; } #scores li.me { color: #ffd54a; }
+  button.big { font: inherit; padding: 12px 22px; border: 0; border-radius: 12px; background: #ffd54a; color: #1d2330; font-weight: 700; cursor: pointer; }
+  #preview { background: #3b4a2a; color: #e8ffd0; border-radius: 10px; padding: 8px 12px; font-size: 15px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tap Race</h1>
+  <div id="preview" hidden>Preview: you're playing alone. Lobby, multiplayer and the leaderboard switch on once the game is online.</div>
+  <div id="status">Connecting…</div>
+  <div id="field"><button id="star" hidden aria-label="Tap the star">★</button></div>
+  <ul id="scores"></ul>
+  <div id="end" hidden><h2 id="winner"></h2><button class="big" id="again">Play again</button></div>
+</main>
+<script>
+// ---- Template structure: hosted = real multiplayer, chat preview = solo. Keep this pattern. ----
+const ROUNDS = 5;
+const MP = window.Multiplayer;          // injected by the hosting platform; missing in a chat preview
+let room = null;                        // null = solo
+const $ = (id) => document.getElementById(id);
+
+// Shared game state: room.state when hosted, a local object when solo
+let solo = {};
+const S = () => (room ? room.state : solo);
+function setS(patch) { if (room) room.setState(patch); else { solo = { ...solo, ...patch }; render(); } }
+const isHost = () => !room || room.isHost;
+const myId = () => (room ? room.me.id : "me");
+const nameOf = (id) => (!room || id === room.me.id ? (room ? room.me.name : "You") : (room.peers().find(p => p.peer === id) || {}).name || "Player");
+
+// ---- Game flow (only the host changes the state) ----
+// One setS call per step: room.state updates arrive a moment later, so never read it right after writing.
+const roundPatch = (round, scores) => ({ phase: "play", round, scores, x: Math.random() * 0.8 + 0.05, y: Math.random() * 0.75 + 0.05 });
+function startGame() { if (isHost()) setS({ ...roundPatch(1, {}), winner: null }); }
+function scorePoint(id, round) {
+  const s = S();
+  if (!isHost() || s.phase !== "play" || round !== s.round) return;   // first tap of this round wins it
+  const scores = { ...s.scores, [id]: (s.scores[id] || 0) + 1 };
+  if (s.round >= ROUNDS) setS({ phase: "over", scores, winner: Object.entries(scores).sort((a, b) => b[1] - a[1])[0][0] });
+  else setS(roundPatch(s.round + 1, scores));
+}
+$("star").onclick = () => {
+  const r = S().round;
+  $("star").hidden = true;
+  if (room && !room.isHost) room.send("tap", { round: r }, room.host); else scorePoint(myId(), r);
+};
+$("again").onclick = () => { if (!isHost()) return; if (room) room.setLobby({ started: false, locked: false }); else startGame(); };
+
+// ---- Drawing ----
+let submittedFor = null;
+function render() {
+  const s = S();
+  $("status").textContent = room ? `${room.peers().length + 1} players · ${room.isHost ? "you are host" : "host: " + nameOf(room.host)}` : "Solo";
+  const ids = room ? [room.me.id, ...room.peers().map(p => p.peer)] : ["me"];
+  $("scores").innerHTML = "";
+  for (const id of ids) {
+    const li = document.createElement("li");
+    li.textContent = `${nameOf(id)}: ${(s.scores || {})[id] || 0}`;
+    if (id === myId()) li.className = "me";
+    $("scores").append(li);
+  }
+  const playing = s.phase === "play";
+  $("star").hidden = !playing;
+  if (playing) { $("star").style.left = s.x * 100 + "%"; $("star").style.top = s.y * 100 + "%"; }
+  $("end").hidden = s.phase !== "over";
+  $("again").disabled = !isHost();
+  if (s.phase === "over") {
+    $("winner").textContent = s.winner === myId() ? "You win!" : `${nameOf(s.winner)} wins!`;
+    const key = s.round + ":" + Object.values(s.scores).join(",");
+    if (MP && room && submittedFor !== key) {     // leaderboard: each player submits their own score once per game
+      submittedFor = key;
+      MP.leaderboard("main").submit((s.scores || {})[myId()] || 0).catch(() => {})
+        .then(() => MP.leaderboardBox("main")).catch(() => {});      // overlay with the top 10 and a Close button
+    }
+  }
+}
+
+// ---- Start: lobby when hosted, solo in a preview ----
+(async () => {
+  if (MP) {
+    try {
+      room = await MP.lobby({ minPlayers: 2, onStart: (r) => { room = r; if (r.isHost) startGame(); render(); } });
+      room.onState(render);
+      room.onPeers(render, () => { room = null; render(); });
+      room.onHost(render);
+      room.on("tap", (d, from) => scorePoint(from, d.round));
+    } catch { room = null; }                       // no connection: play solo
+  }
+  if (!room) { $("preview").hidden = !!MP; startGame(); }   // banner only in a chat preview
+  render();
+})();
+</script>
+</body>
+</html>
