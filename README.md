@@ -70,7 +70,7 @@ Spiele aus mehreren Dateien als ZIP (`Content-Type: application/zip`, ein Ordner
 
 Antwort: `{ id, url, title, visibility, fileCount, warnings?, … }`. `warnings` nennt z. B. Pfade, die mit `/` beginnen (finden die Dateien nicht). Weitere Endpunkte: `GET /api/games`, `GET /api/games/<id>` (mit Dateiliste), `PUT /api/games/<id>` (neue Version, gleicher Link; ZIP oder Dateiliste ersetzt das ganze Spiel, eine einzelne HTML-Datei nur `index.html`, `?merge=1` ersetzt nur die gesendeten Dateien und löscht `removeFiles`), `PATCH /api/games/<id>` (`title`, `visibility`: `public` oder `unlisted`), `DELETE /api/games/<id>`, `GET /api/discover`.
 
-Grenzen (in `CONFIG` in `server.js`): 20 MB pro Spiel, 5 MB pro Datei, 300 Dateien, nur Web-, Bild-, Sound-, Schrift- und Datendateien, 20 Spiele pro Account, 30 Uploads pro Stunde, 10 Login-Anfragen pro 10 Minuten und IP.
+Grenzen: alle in `lib/limits.js`, je Plan (Free/Pro) und Spieltyp (Singleplayer/Multiplayer); öffentlich unter `/limits` (Daten: `GET /api/limits`). Nur Web-, Bild-, Sound-, Schrift- und Datendateien.
 
 ## Upload aus dem Chat
 
