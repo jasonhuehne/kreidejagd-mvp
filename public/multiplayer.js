@@ -65,9 +65,29 @@
 
   // Nach diesen Schließ-Codes nicht neu verbinden (siehe lib/relay.js): falsche ID, Raum voll,
   // fremde Seite, Spiel weg/gesperrt, von neuer Verbindung ersetzt, Wartung (Notschalter)
-  const FINAL_CODES = new Set([4000, 4001, 4002, 4003, 4004, 4008, 4009, 4010, 4011, 4012, 4503]);
+  const FINAL_CODES = new Set([4000, 4001, 4002, 4003, 4004, 4008, 4009, 4010, 4011, 4012, 4014, 4503]);
   const CODE_NAMES = { 4000: "bad_room", 4001: "full", 4002: "locked", 4003: "origin", 4004: "gone", 4008: "idle", 4010: "kicked",
-    4011: "game_full", 4012: "rooms_full", 4013: "server_full", 4029: "too_many", 4503: "maintenance" };
+    4011: "game_full", 4012: "rooms_full", 4013: "server_full", 4014: "singleplayer", 4029: "too_many", 4503: "maintenance" };
+  // Erklärungen für Ersteller in der Browser-Konsole: welche Grenze gegriffen hat und warum (Transparenz)
+  const LIMITS_URL = "/limits";
+  const DEV_HINTS = {
+    singleplayer: "This game was uploaded as singleplayer: no Multiplayer.join(), lobby, chat or shared state was found in its code, so it doesn't get a room. Singleplayer games may be bigger; multiplayer games get rooms. To add multiplayer, upload a version that calls Multiplayer.join() or Multiplayer.lobby() in its own files.",
+    full: "The room has reached its player limit for this plan.",
+    game_full: "All players allowed for this game at the same time are in (plan limit).",
+    rooms_full: "All lobbies this game may have at the same time are in use (plan limit). Pro allows more.",
+    server_full: "The server is at capacity. Try again shortly.",
+    too_many: "Too many connections from this network at once.",
+    too_fast: (m) => `Messages are being dropped: more than ${m.max} per second ${m.scope === "room" ? "in this room (all players together)" : "from this player"}. Send moves and state changes, not every frame.`,
+    message_too_large: (m) => `A message was dropped: larger than ${m.max} bytes.`,
+    presence_too_large: (m) => `Presence was dropped: larger than ${m.max} bytes.`,
+    state_too_large: (m) => `The shared state change was rejected: state would be larger than ${m.max} bytes.`,
+    not_used: (m) => `The ${m.block} block isn't enabled for this game, because its code doesn't call it. Upload a version that uses it.`,
+    name_not_allowed: "That name was rejected by the word filter.",
+  };
+  function devHint(code, m = {}) {
+    const h = DEV_HINTS[code];
+    if (h) console.warn(`[Multiplayer] ${code}: ${typeof h === "function" ? h(m) : h} All limits: ${LIMITS_URL}`);
+  }
   const RETRY_FOR_MS = 2 * 60 * 1000; // so lange wird nach einem Abbruch versucht, wieder reinzukommen
   const QUEUE_MAX = 100;              // Nachrichten, die während eines Abbruchs gesendet werden, warten hier
 
@@ -324,7 +344,7 @@
               emit(lobbyListeners, lobby);
               break;
             case "error":
-              console.warn("[Multiplayer]", m.code, m.max ? `(max ${m.max} bytes)` : "");
+              if (DEV_HINTS[m.code]) devHint(m.code, m); else console.warn("[Multiplayer]", m.code, m.max ? `(max ${m.max} bytes)` : "");
               if (m.state) { state = Object.freeze({ ...m.state }); emit(stateListeners, state, null, null); }
               if (m.code === "muted" || m.code === "chat_too_fast" || m.code === "name_not_allowed")
                 emit(chatListeners, { system: true, code: m.code, text: { muted: "The host muted you.", chat_too_fast: "Slow down a little.",
@@ -365,8 +385,10 @@
           if (!me) { // erste Verbindung hat nicht geklappt
             closed = true; setStatus("closed");
             const code = CODE_NAMES[ev.code] || "connect_failed";
+            devHint(code);
             const text = { full: "Room is full", locked: "Game already started", gone: "Game not found", kicked: "Removed from this room",
-              game_full: "This game is full right now", rooms_full: "No free room in this game right now", server_full: "Server is busy, try again in a minute" }[code];
+              game_full: "This game is full right now", rooms_full: "No free room in this game right now", server_full: "Server is busy, try again in a minute",
+              singleplayer: "Multiplayer is off for this game (uploaded as singleplayer)" }[code];
             reject(Object.assign(new Error(text || ev.reason || "Verbindung zum Server fehlgeschlagen"), { code }));
             return;
           }
@@ -637,6 +659,7 @@
       catch (err) {
         const texts = { full: "This room is full.", locked: "This game has already started.", kicked: "You were removed from this room.",
           game_full: "This game is full right now. Try again in a few minutes.", rooms_full: "There is no free room right now. Try again in a few minutes." };
+        // singleplayer: keine Meldung im Spiel, das Spiel läuft allein weiter (Hinweis für Ersteller steht in der Konsole)
         if (texts[err.code]) {
           const again = err.code === "game_full" || err.code === "rooms_full";
           card.replaceChildren(head(), el("div", { className: "body" }, el("p", { className: "msg" }, texts[err.code]),

@@ -178,6 +178,30 @@ const asJson = (files) => JSON.stringify({ files: Object.entries(files).map(([p,
     await reject(asJson(many), "application/json", 413, /Too many files/, "zu viele Dateien");
     ok("Abgelehnt: .., absolute Pfade, .php, fehlende index.html, >5 MB, Doppelte, kaputte ZIPs, ZIP-Bombe, >300 Dateien");
 
+    // ---------- Transparenz und Einstufung: Typ mit Begründung, Laufzeit-Sperre, nur eigener Host ----------
+    r = await upload(jason.apiKey, "<!doctype html><title>Solo</title><p>solo", "text/html");
+    const solo = await r.json();
+    assert.equal(solo.type, "singleplayer"); assert.match(solo.typeReason, /No room/); assert.equal(solo.limits.maxGameBytes, 50 * 1024 * 1024);
+    r = await upload(jason.apiKey, MP, "text/html");
+    const multi = await r.json();
+    assert.equal(multi.type, "multiplayer"); assert.match(multi.typeReason, /Multiplayer\.join/); assert.equal(multi.limits.maxPlayersPerRoom, 8);
+    // Singleplayer-Spiel bekommt keinen Raum (auch nicht mit nachgeladenem Code), Multiplayer schon
+    const wsClose = (game) => new Promise((res) => {
+      const ws = new (require("ws"))(`ws://localhost:${PORT}/ws?game=${game}&room=ABCDE`, { headers: { origin: "null" } });
+      ws.on("message", (m) => { if (JSON.parse(m).t === "welcome") { ws.close(); res("welcome"); } });
+      ws.on("close", (code) => res(code));
+    });
+    assert.equal(await wsClose(solo.id), 4014);
+    assert.equal(await wsClose(multi.id), "welcome");
+    // Spiele dürfen nur mit dem eigenen Host reden
+    const csp = (await fetch(`${BASE}/g/${solo.id}/`)).headers.get("content-security-policy");
+    assert.match(csp, /^sandbox /); assert.match(csp, new RegExp(`connect-src 'self' https://localhost:${PORT} http://localhost:${PORT} wss://localhost:${PORT} ws://localhost:${PORT} blob: data:`));
+    // Alle Grenzen öffentlich
+    const allLimits = await (await fetch(BASE + "/api/limits")).json();
+    assert.equal(allLimits.plans.free.hosting.singleplayer.maxGameBytes, 50 * 1024 * 1024); assert.equal(allLimits.plans.pro.relay.maxPlayersPerRoom, 32);
+    assert.equal((await fetch(BASE + "/limits")).status, 200);
+    ok("Transparenz: Typ mit Begründung und Grenzen in der Antwort, Singleplayer ohne Raum (4014), nur eigener Host (CSP), /limits öffentlich");
+
     // ---------- Hinweis bei Pfaden mit / am Anfang ----------
     r = await upload(jason.apiKey, asJson({ "index.html": '<!doctype html><title>Abs</title><img src="/img/a.png"><script src="/multiplayer.js"></script>', "img/a.png": PNG }), "application/json");
     const abs = await r.json();

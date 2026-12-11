@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Limits – {{SITE_NAME}}</title>
+<meta name="description" content="Every limit on {{SITE_NAME}}, per plan and game type.">
+<link rel="icon" href="/img/mark.svg">
+<link rel="stylesheet" href="/style.css">
+<style>
+  section.block { padding: 40px 0 20px; }
+  .lim { display: grid; grid-template-columns: 300px 1fr; gap: 48px; align-items: start; }
+  .lim .intro p { color: var(--muted); }
+  .lim table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  .lim th, .lim td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .lim td:nth-child(n+2), .lim th:nth-child(n+2) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .lim h3 { margin: 28px 0 6px; }
+  .lim h3:first-child { margin-top: 0; }
+  .lim .why { color: var(--muted); font-size: 13px; display: block; margin-top: 2px; }
+  @media (max-width: 900px) { .lim { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="top">
+    <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
+    <span class="spacer"></span>
+    <a class="link" href="/discover">Discover</a>
+    <a class="link" href="/developers">For developers</a>
+    <a class="link" href="/login" data-auth-link>Sign in</a>
+  </nav>
+</div>
+<section class="block">
+  <div class="wrap lim">
+    <div class="intro">
+      <span class="eyebrow">Limits</span>
+      <h2 style="font-size:32px;margin-top:8px">Every limit, in one place</h2>
+      <p>These are the exact numbers the server enforces. They keep games fast and the platform affordable, so the free plan can stay free.</p>
+      <p><strong>Singleplayer or multiplayer?</strong> When you upload, {{SITE_NAME}} reads your game's code. If it joins a room (<code>Multiplayer.join()</code>, a lobby, chat or shared state), it's a multiplayer game. Otherwise it's a singleplayer game: it may be bigger, but it doesn't get a room. A leaderboard alone keeps a game singleplayer. Your dashboard shows the type of each game and why.</p>
+      <p><strong>Network:</strong> games can only talk to their own address. Connections to other servers are blocked, so all multiplayer runs through {{SITE_NAME}}'s rooms and filters.</p>
+      <p>When a limit is reached, the game keeps running: the message is dropped or the player sees a short note, and the browser console explains which limit it was.</p>
+    </div>
+    <div id="tables"><p class="muted">Loading…</p></div>
+  </div>
+</section>
+<div class="wrap"><footer class="site"><span>{{SITE_NAME}}</span><a href="/">Home</a><a href="/discover">Discover</a><a href="/developers">For developers</a><a href="/guide.md">Guide for AIs</a></footer></div>
+<script src="/ui.js"></script>
+<script>
+(async () => {
+  const MB = 1024 * 1024;
+  const size = (b) => b >= 1024 * MB ? `${+(b / 1024 / MB).toFixed(1)} GB` : b >= MB ? `${+(b / MB).toFixed(1)} MB` : `${+(b / 1024).toFixed(1)} KB`;
+  const n = (x) => Number(x).toLocaleString("en-US");
+  const yes = (b) => (b ? "✓" : "–");
+  const mins = (ms) => `${Math.round(ms / 60000)} min`;
+  const d = await (await fetch("/api/limits")).json();
+  const F = d.plans.free, P = d.plans.pro;
+  // [Bezeichnung, Free, Pro, Begründung]
+  const groups = [
+    ["Games and storage", [
+      ["Games per account", n(F.hosting.maxGamesPerUser), n(P.hosting.maxGamesPerUser)],
+      ["Storage per account (all games)", size(F.hosting.maxAccountBytes), size(P.hosting.maxAccountBytes)],
+      ["Uploads per hour", n(F.hosting.uploadsPerHour), n(P.hosting.uploadsPerHour)],
+      ["Own address (my-game.…)", yes(F.hosting.customAddress), yes(P.hosting.customAddress)],
+    ]],
+    ["Singleplayer games", [
+      ["Size per game", size(F.hosting.singleplayer.maxGameBytes), size(P.hosting.singleplayer.maxGameBytes), "No room, so more space for graphics and sound."],
+      ["Size per file", size(F.hosting.singleplayer.maxFileBytes), size(P.hosting.singleplayer.maxFileBytes)],
+      ["Files per game", n(F.hosting.singleplayer.maxFiles), n(P.hosting.singleplayer.maxFiles)],
+    ]],
+    ["Multiplayer games", [
+      ["Size per game", size(F.hosting.maxGameBytes), size(P.hosting.maxGameBytes), "Every player downloads everything before the lobby starts."],
+      ["Size per file", size(F.hosting.maxFileBytes), size(P.hosting.maxFileBytes)],
+      ["Files per game", n(F.hosting.maxFiles), n(P.hosting.maxFiles)],
+      ["Lobbies per game at once", n(F.relay.maxRoomsPerGame), n(P.relay.maxRoomsPerGame)],
+      ["Players per lobby", n(F.relay.maxPlayersPerRoom), n(P.relay.maxPlayersPerRoom), "Each message goes to every other player, so load grows fast with lobby size."],
+      ["Players per game at once", n(F.relay.maxPlayersPerGame), n(P.relay.maxPlayersPerGame)],
+      ["Messages per second, per player", `${F.relay.msgsPerSecond} (bursts ${F.relay.burst})`, `${P.relay.msgsPerSecond} (bursts ${P.relay.burst})`, "Enough for turns and moves; more are dropped."],
+      ["Messages per second, whole lobby", n(F.relay.roomMsgsPerSecond), n(P.relay.roomMsgsPerSecond)],
+      ["Message size", size(F.relay.maxMessageBytes), size(P.relay.maxMessageBytes)],
+      ["Presence per player", size(F.relay.maxPresenceBytes), size(P.relay.maxPresenceBytes)],
+      ["Shared state per lobby", size(F.state.maxBytes), size(P.state.maxBytes)],
+      ["Lobby closes after no activity", mins(F.relay.idleCloseMs), mins(P.relay.idleCloseMs)],
+      ["Seat kept after a dropped connection", `${F.relay.graceMs / 1000} s`, `${P.relay.graceMs / 1000} s`],
+    ]],
+    ["Chat and names", [
+      ["Chat line length", `${F.chat.maxChars} characters`, `${P.chat.maxChars} characters`],
+      ["Chat lines per second", `${F.chat.perSecond} (bursts ${F.chat.burst})`, `${P.chat.perSecond} (bursts ${P.chat.burst})`],
+      ["Chat history kept", `${F.chat.historySize} lines`, `${P.chat.historySize} lines`, "Only while the lobby is open; never stored."],
+      ["Player name length", `${F.names.maxChars} characters`, `${P.names.maxChars} characters`],
+    ]],
+    ["Leaderboards", [
+      ["Leaderboards per game", n(F.leaderboard.maxBoards), n(P.leaderboard.maxBoards)],
+      ["Scores per leaderboard", n(F.leaderboard.maxEntries), n(P.leaderboard.maxEntries), "Best score per player."],
+      ["Scores sent per minute", n(F.leaderboard.submitsPerMin), n(P.leaderboard.submitsPerMin)],
+    ]],
+    ["For everyone", [
+      ["Connections per network (IP)", n(d.server.maxPerIp), n(d.server.maxPerIp), "Schools and families share one IP."],
+      ["New connections per minute and IP", n(d.server.connectsPerMin), n(d.server.connectsPerMin)],
+      ["Address changes per game and day", n(d.server.addressChangesPerDay), n(d.server.addressChangesPerDay)],
+    ]],
+  ];
+  const box = document.getElementById("tables");
+  box.replaceChildren(...groups.flatMap(([title, rows]) => {
+    const h = document.createElement("h3"); h.textContent = title;
+    const t = document.createElement("table");
+    const head = t.insertRow(); ["", "Free", "Pro"].forEach((x) => { const th = document.createElement("th"); th.textContent = x; head.append(th); });
+    for (const [label, f, p, why] of rows) {
+      const r = t.insertRow(), c = r.insertCell(); c.textContent = label;
+      if (why) { const s = document.createElement("span"); s.className = "why"; s.textContent = why; c.append(s); }
+      r.insertCell().textContent = f; r.insertCell().textContent = p;
+    }
+    return [h, t];
+  }));
+})();
+</script>
+</body>
+</html>

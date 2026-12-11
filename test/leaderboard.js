@@ -105,8 +105,13 @@ const ok = (m) => console.log("✓", m);
       w.on("message", (raw) => { const m = JSON.parse(raw); if (m.t === "welcome") w.send(JSON.stringify(msg)); else if (m.t === "error" || m.t === "chat" || m.t === "state") { w.close(); resolve(m); } });
       w.on("error", reject); setTimeout(() => { w.close(); resolve(null); }, 3000);
     });
-    assert.deepEqual(await relayReply(plain.id, { t: "chat", text: "hi" }), { t: "error", code: "not_used", block: "chat" });
-    assert.equal((await relayReply(plain.id, { t: "state", d: { a: 1 } })).code, "not_used");
+    // Singleplayer-Spiel (kein Multiplayer im Code) bekommt gar keinen Raum
+    const closeCode = await new Promise((resolve) => { const w = new WebSocket(`ws://localhost:${port}/ws?room=T1&game=${plain.id}`, { headers: { origin: "null" } }); w.on("close", resolve); });
+    assert.equal(closeCode, 4014, "Singleplayer: kein Raum");
+    // Multiplayer-Spiel ohne Chat/Zustand im Code: Raum ja, Chat und Zustand nicht
+    const joinOnly = await (await fetch(B + "/api/games?title=JoinOnly", { method: "POST", headers: { cookie, "x-requested-with": "app", "content-type": "text/html" }, body: "<!doctype html><title>JoinOnly</title><script>Multiplayer.join()</script>" })).json();
+    assert.deepEqual(await relayReply(joinOnly.id, { t: "chat", text: "hi" }), { t: "error", code: "not_used", block: "chat" });
+    assert.equal((await relayReply(joinOnly.id, { t: "state", d: { a: 1 } })).code, "not_used");
     const owned = await (await fetch(`${B}/api/games/${game.id}/leaderboards`, { headers: H })).json();
     assert.equal(owned.leaderboards[0].board, "main"); assert.ok(owned.leaderboards[0].entries.length >= 1);
     const other = await (async () => {
@@ -140,7 +145,10 @@ const ok = (m) => console.log("✓", m);
     ok("SDK: eintragen und lesen aus der Sandbox, fertige Anzeige");
 
     // Konfigurator: zählt für Spiel + Lobby, immer sichtbar
-    const game3 = await (await fetch(B + "/api/games?title=Scope", { method: "POST", headers: { cookie, "x-requested-with": "app", "content-type": "text/html" }, body: html })).json();
+    // Bestenliste pro Lobby braucht Räume: Spiel ruft Multiplayer.join() im eigenen Code auf (sonst Singleplayer ohne Raum)
+    const htmlMp = html.replace("</script>", "window.joinRoom = (o) => Multiplayer.join(o);</script>");
+    const game3 = await (await fetch(B + "/api/games?title=Scope", { method: "POST", headers: { cookie, "x-requested-with": "app", "content-type": "text/html" }, body: htmlMp })).json();
+    assert.equal(game3.type, "multiplayer");
     assert.equal((await fetch(`${B}/api/games/${game3.id}`, { method: "PATCH", headers: { ...H, "content-type": "application/json" },
       body: JSON.stringify({ ui: { leaderboard: { scope: "both", show: "always" } } }) })).status, 200);
     const pa = await browser.newPage(), pb = await browser.newPage();

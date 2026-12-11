@@ -108,6 +108,13 @@ const MB = 1024 * 1024;
   const extra = await open();
   assert.equal(extra.ok, false); assert.equal(extra.code, 4001);
   ok(`Relay: Free-Raum voll bei ${max} Spielern (Close-Code 4001)`);
+  // Zu schnell gesendet: Nachrichten werden verworfen, der Absender erfährt es (höchstens alle 2 s)
+  const errors = [];
+  socks[0].on("message", (raw) => { const m = JSON.parse(raw); if (m.t === "error") errors.push(m); });
+  for (let i = 0; i < PLANS.free.relay.burst + 20; i++) socks[0].send(JSON.stringify({ t: "msg", type: "x", d: i }));
+  await new Promise(r => setTimeout(r, 300));
+  assert.equal(errors.length, 1); assert.equal(errors[0].code, "too_fast"); assert.ok(errors[0].max > 0);
+  ok("Relay: verworfene Nachrichten melden too_fast an den Absender (gedrosselt)");
   for (const s of socks) s.close();
   server.close();
   fs.rmSync(dir, { recursive: true, force: true });

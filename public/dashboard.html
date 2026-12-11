@@ -258,7 +258,7 @@
     </div>
   </section>
 
-  <footer class="site"><span id="footPlan">Free plan</span><a href="#" id="footCompare">Compare plans</a><a href="/guide.md">Guide for AIs</a><a href="/developers">For developers</a></footer>
+  <footer class="site"><span id="footPlan">Free plan</span><a href="#" id="footCompare">Compare plans</a><a href="/limits">All limits</a><a href="/guide.md">Guide for AIs</a><a href="/developers">For developers</a></footer>
 </div>
 
 <dialog class="plans" id="plansDlg">
@@ -269,6 +269,7 @@
     <button class="btn primary" type="button" disabled>Get Pro · coming soon</button>
     <span class="muted small">$9/month or $79/year</span>
     <span class="spacer" style="flex:1"></span>
+    <a class="small" href="/limits" target="_blank" rel="noopener">Every limit in detail</a>
     <button class="btn ghost" type="button" id="closePlans">Close</button>
   </div>
 </dialog>
@@ -548,7 +549,7 @@ function renderGame(g, detailsOpen) {
   $(".vistext", el).textContent = VIS[g.visibility] || "";
   vis.addEventListener("change", () => api(`/api/games/${g.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ visibility: vis.value }) }).then(loadGames).catch(e => alert(e.message)));
   const blocks = g.blocks || [];
-  $(".tags", el).append(UI.el("span", { class: "tag2", title: g.type === "singleplayer" ? "No multiplayer found in the code: more space allowed per game" : "Uses multiplayer rooms: smaller size limit so lobbies start fast", textContent: g.type === "singleplayer" ? "Singleplayer" : "Multiplayer" }));
+  $(".tags", el).append(UI.el("span", { class: "tag2", title: (g.typeReason ? g.typeReason + " " : "") + (g.type === "singleplayer" ? `Singleplayer games may be up to ${size((g.limits && g.limits.maxGameBytes) || limits.spMaxBytes)} but get no multiplayer room.` : `Multiplayer games may be up to ${size((g.limits && g.limits.maxGameBytes) || limits.maxBytes)} so lobbies start fast.`), textContent: g.type === "singleplayer" ? "Singleplayer" : "Multiplayer" }));
   $(".tags", el).append(...blocks.map(b => UI.el("span", { class: "tag2", title: "Building block found in the game's code", textContent: NAMES[b] || b })));
   // Customize nur für Spiele, die eine fertige Lobby, Chat oder Bestenliste nutzen (beim Upload erkannt)
   const custom = $(".customize", el);

@@ -6,7 +6,7 @@ _Guide version {{VERSION}}. If you read an older copy of this guide earlier (or 
 
 ## What works well
 
-- **Party and turn-based games** for 2 to 16 players: quiz, drawing and guessing, word games, card and board games, voting games, reaction races, simple co-op puzzles, slow-paced "collect things" games.
+- **Party and turn-based games** for 2 to {{MAX_PLAYERS}} players per lobby (more on Pro): quiz, drawing and guessing, word games, card and board games, voting games, reaction races, simple co-op puzzles, slow-paced "collect things" games.
 - **Not suited:** fast action games that need lag compensation (shooters, fighting games, racing with collisions). Messages take roughly 50 to 200 ms. If the user asks for one, suggest a turn-based or slower variant.
 - No accounts for players, no server code. Game logic runs in the players' browsers (usually on the host); the server passes messages along and keeps the shared room state, chat and lobby rules.
 
@@ -20,10 +20,11 @@ _Guide version {{VERSION}}. If you read an older copy of this guide earlier (or 
    - Binary files (images, sounds) you can't type in a chat: use inline SVG or generate sounds with the Web Audio API, or use files the user gave you.
 3. **Do not include any {{SITE_NAME}} script.** The platform injects its multiplayer runtime automatically.
 4. **Limits:** multiplayer games up to {{MAX_GAME_MB}} MB, {{MAX_FILE_MB}} MB per file, {{MAX_FILES}} files. Singleplayer games (no room, no lobby; a leaderboard is fine) up to {{SP_GAME_MB}} MB, {{SP_FILE_MB}} MB per file, {{SP_FILES}} files. The platform detects the type from the code. Keep it small: players download everything.
-5. **Multiplayer limits:** at most {{MAX_PLAYERS}} players per room, messages up to {{MAX_MESSAGE_KB}} KB, at most {{MSGS_PER_SECOND}} messages per second per player. Send moves and state changes, never every frame or mouse move; messages over the limit are dropped.
-6. **Must also run alone.** In the chat preview there is usually no multiplayer: the game must start in single-player (or "waiting for players") mode instead of crashing.
-7. **No secrets, no tracking, no login forms**, nothing that asks players for personal data. Content must be suitable for a public link.
-8. The game runs in a sandbox: no cookies, no localStorage guarantees, no access to the parent page. Use in-memory state.
+5. **Multiplayer limits:** at most {{MAX_PLAYERS}} players per room, messages up to {{MAX_MESSAGE_KB}} KB, at most {{MSGS_PER_SECOND}} messages per second per player. Send moves and state changes, never every frame or mouse move; messages over the limit are dropped (the browser console says which limit). All limits: {{BASE_URL}}/limits
+6. **Only our servers.** Games can only connect to their own address (files, rooms, leaderboard). fetch/WebSocket to other servers (Firebase, PeerJS, own backends, analytics) is blocked. Multiplayer only works through `window.Multiplayer`: a game whose own files never call `Multiplayer.join()`, `Multiplayer.lobby()` or `window.claude.use("room")` is published as singleplayer and gets no room, even if code loaded from elsewhere tries.
+7. **Must also run alone.** In the chat preview there is usually no multiplayer: the game must start in single-player (or "waiting for players") mode instead of crashing.
+8. **No secrets, no tracking, no login forms**, nothing that asks players for personal data. Content must be suitable for a public link.
+9. The game runs in a sandbox: no cookies, no localStorage guarantees, no access to the parent page. Use in-memory state.
 
 ## Starter template (start here)
 

@@ -10,7 +10,7 @@ const { createAuth, createDevMailer } = require("./lib/auth");
 const { attachRelay, cleanText, isOffensive } = require("./lib/relay");
 const { createLeaderboards } = require("./lib/leaderboard");
 const { sanitizeUi } = require("./lib/ui-config");
-const { detectBlocks, gameType, uiForBlocks, views: viewsOf } = require("./lib/blocks");
+const { detectBlocks, classifyGame, uiForBlocks, views: viewsOf } = require("./lib/blocks");
 const { createModeration, REPORT_REASONS } = require("./lib/moderation");
 const { createGames, GameError } = require("./lib/games");
 const { createMcpHandler } = require("./lib/mcp");
@@ -168,12 +168,19 @@ function blocksOf(g) {
 }
 
 // Spieltyp (bestimmt die Größengrenze); ältere Spiele ohne gespeicherten Typ einmal nachträglich erkennen
-function typeOf(g) {
-  if (g.type === "singleplayer" || g.type === "multiplayer") return g.type;
-  let type = "multiplayer";
-  try { type = gameType(store.readGameFiles(g.id), blocksOf(g)); } catch { /* Dateien fehlen */ }
-  store.updateGame(g.id, { type });
-  return type;
+function kindOf(g) {
+  if ((g.type === "singleplayer" || g.type === "multiplayer") && g.typeReason) return { type: g.type, reason: g.typeReason };
+  let kind = { type: "multiplayer", reason: "The game's files couldn't be read, so the stricter multiplayer limits apply." };
+  try { kind = classifyGame(store.readGameFiles(g.id), blocksOf(g)); } catch { /* Dateien fehlen */ }
+  store.updateGame(g.id, { type: kind.type, typeReason: kind.reason });
+  return kind;
+}
+const typeOf = (g) => kindOf(g).type;
+// Grenzen, die für genau dieses Spiel gelten (Plan des Besitzers + Spieltyp) – für Dashboard und Connector
+function limitsOfGame(g) {
+  const owner = store.userById(g.ownerId), l = limitsFor(owner && owner.plan), kind = kindOf(g), size = gameSizeLimits(l.hosting, kind.type);
+  return { plan: l.plan, ...size, ...(kind.type === "multiplayer" ? { maxRoomsPerGame: l.relay.maxRoomsPerGame, maxPlayersPerRoom: l.relay.maxPlayersPerRoom,
+    msgsPerSecond: l.relay.msgsPerSecond, maxMessageBytes: l.relay.maxMessageBytes, stateBytes: l.state.maxBytes } : {}), leaderboards: l.leaderboard.maxBoards };
 }
 
 function gameView(g, req) {
@@ -184,7 +191,7 @@ function gameView(g, req) {
     createdAt: g.createdAt, updatedAt: g.updatedAt,
     live: relay.gameStats(g.id),
     leaderboards: store.leaderboardNames(g.id).length,
-    blocks, type: typeOf(g), ui: uiForBlocks(sanitizeUi(g.ui), blocks),
+    blocks, type: kindOf(g).type, typeReason: kindOf(g).reason, limits: limitsOfGame(g), ui: uiForBlocks(sanitizeUi(g.ui), blocks),
     status: g.status || "active", statusBy: g.statusBy || null,
     ...(g.warnings && g.warnings.length ? { warnings: g.warnings } : {}),
   };
@@ -201,6 +208,14 @@ function userLimits(user) {
     maxRoomsPerGame: l.relay.maxRoomsPerGame, maxPlayersPerGame: l.relay.maxPlayersPerGame, leaderboardEntries: l.leaderboard.maxEntries,
     customAddress: h.customAddress || isAdmin(user), addressPattern: { min: ADDRESS_MIN, max: ADDRESS_MAX }, addressBase: addressBase(),
     plans: planOverview() };
+}
+
+// Alle Grenzen für die öffentliche Seite /limits, direkt aus lib/limits.js (nichts doppelt gepflegt)
+function publicLimits() {
+  const plans = {};
+  for (const name of Object.keys(PLANS)) { const l = limitsFor(name); plans[name] = { relay: l.relay, state: l.state, chat: l.chat, names: l.names, leaderboard: l.leaderboard, hosting: l.hosting }; }
+  return { plans, server: { maxPerIp: SERVER_LIMITS.maxPerIp, connectsPerMin: SERVER_LIMITS.connectsPerMin, graceMs: SERVER_LIMITS.graceMs,
+    loginsPer10Min: SERVER_LIMITS.loginsPer10Min, reportsPerHour: SERVER_LIMITS.reportsPerHour, addressChangesPerDay: SERVER_LIMITS.addressChangesPerDay } };
 }
 
 // Free und Pro nebeneinander (Planvergleich im Dashboard); Werte nur aus lib/limits.js
@@ -246,6 +261,15 @@ function injectRuntime(html, gameId, req) {
 
 // Fremdes HTML läuft ohne eigenen Origin: es kommt weder an Cookies noch an die Seiten der Plattform.
 const GAME_CSP = "sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-pointer-lock allow-downloads";
+// Spiele dürfen nur mit ihrem eigenen Host reden (Dateien, Relay /ws, Bestenliste). Fremde Server (eigene WebSockets,
+// Firebase, PeerJS-Signalisierung, Tracking) sind gesperrt: Multiplayer läuft nur über unseren Relay mit seinen Grenzen,
+// Moderation und Wortfilter, und die Einstufung Singleplayer/Multiplayer lässt sich nicht umgehen.
+// Bilder, Schriften, Skripte und Styles von CDNs bleiben erlaubt (nur connect-src ist eingeschränkt).
+const gameCsp = (req) => {
+  const host = String(req.headers.host || "").replace(/[^A-Za-z0-9.:\[\]-]/g, "");
+  const own = host ? ` https://${host} http://${host} wss://${host} ws://${host}` : "";
+  return `${GAME_CSP}; connect-src 'self'${own} blob: data:`;
+};
 
 // Seite, die statt eines Spiels erscheint (gesperrt, in Prüfung, Notschalter)
 const OFFLINE_TEXT = {
@@ -500,7 +524,8 @@ async function handle(req, res) {
   }
 
   // Hübsche Pfade für die Plattform-Seiten
-  const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html", "/connect": "/connect.html", "/customize": "/customize.html" };
+  if (p === "/api/limits" && req.method === "GET") return json(res, 200, publicLimits()); // alle Grenzen öffentlich (Transparenz)
+  const pages = { "/limits": "/limits.html", "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html", "/connect": "/connect.html", "/customize": "/customize.html" };
   if (req.method === "GET" && pages[p]) return serveStatic(req, res, pages[p]);
   // Alte deutsche Pfade (frühere Links, Tests, Anleitung) leiten auf die englischen um
   const OLD = { "/entdecken": "/discover", "/melden": "/report", "/neu": "/new", "/anleitung.md": "/guide.md" };
@@ -736,7 +761,7 @@ async function handle(req, res) {
     const etag = `"${game.version}"`;
     const headers = {
       "content-type": bundle.mimeOf(rel),
-      "content-security-policy": GAME_CSP,
+      "content-security-policy": gameCsp(req),
       "x-content-type-options": "nosniff",
       "referrer-policy": "no-referrer",
       // Das Spiel läuft in einer Sandbox ohne eigenen Origin: fetch() und <script type=module> brauchen CORS
@@ -795,6 +820,7 @@ const relay = attachRelay(server, {
   onRoomClosed: (gameId, room) => leaderboards.dropRoom(gameId, room),
   // Chat und Raumzustand nur für Spiele, die sie nutzen (null = keine Prüfung, z. B. lokaler Test-Raum)
   featuresOf: (gameId) => { const g = store.gameById(gameId); return g ? blocksOf(g) : null; },
+  typeOf: (gameId) => { const g = store.gameById(gameId); return g ? typeOf(g) : "multiplayer"; }, // Singleplayer-Spiele bekommen keinen Raum
   blockedWords: () => mod.settings().blockedWords || [], // gleiche Wortliste wie bei der Upload-Prüfung, auch für Chat und Namen
   gameExists: (id) => {
     if (mod.settings().killSwitch) return false;
