@@ -43,7 +43,7 @@
       </details>
       <details class="nerd"><summary>Publish straight from the chat <span class="tag">MCP</span></summary>
         <div class="body">
-          <p class="muted" style="margin-top:0">Connect your AI once, then “put it online” is enough. The connector speaks MCP over Streamable HTTP and offers four tools: <code>get_game_guide</code>, <code>publish_game</code>, <code>update_game</code>, <code>list_my_games</code>.</p>
+          <p class="muted" style="margin-top:0">Connect your AI once, then “put it online” is enough. The connector speaks MCP over Streamable HTTP and offers four tools: <code>get_game_guide</code>, <code>publish_game</code>, <code>update_game</code>, <code>list_my_games</code>. Sign-in is OAuth 2.1 (dynamic client registration, PKCE), so in Claude, ChatGPT or Gemini you just add <code><span class="origin"></span>/mcp</code> as a custom connector and click Connect. Scripts can use a personal key instead:</p>
 <pre>claude mcp add --transport http {{SITE_NAME_LC}} <span class="origin"></span>/mcp \
   --header "Authorization: Bearer sk_…"</pre>
         </div>

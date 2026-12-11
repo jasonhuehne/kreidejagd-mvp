@@ -133,7 +133,7 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     process.exitCode = 1;
   } finally {
     await browser.close();
-    srv.kill();
-    fs.rmSync(dataDir, { recursive: true, force: true });
+    await new Promise((r) => { srv.once("exit", r); srv.kill(); }); // erst warten, sonst schreibt der Server noch in den Ordner
+    fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
   }
 })();

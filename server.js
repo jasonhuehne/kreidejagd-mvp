@@ -11,6 +11,8 @@ const { attachRelay } = require("./lib/relay");
 const { createModeration, REPORT_REASONS } = require("./lib/moderation");
 const { createGames, GameError } = require("./lib/games");
 const { createMcpHandler } = require("./lib/mcp");
+const { createOAuth, OAuthError } = require("./lib/oauth");
+const { createMailer } = require("./lib/mail");
 const bundle = require("./lib/bundle");
 const { parseTrustProxy, createClientInfo, APP_SECURITY_HEADERS } = require("./lib/net");
 
@@ -50,7 +52,8 @@ const PUBLIC_DIR = path.join(__dirname, "public");
 const GAME_ID_RE = /^[a-z0-9]{6,16}$/;
 
 const store = createStore(CONFIG.dataDir);
-const mailer = createDevMailer();
+const mailer = createMailer({ devMailer: createDevMailer(), siteName: CONFIG.siteName, devMode: CONFIG.devMode, log: (s) => console.log(s) });
+const oauth = createOAuth({ store, siteName: CONFIG.siteName });
 const auth = createAuth({ store, mailer, secureCookies: !CONFIG.devMode, firstUserAdmin: CONFIG.devMode });
 const client = createClientInfo(CONFIG.trustProxy);
 const log = (s) => { if (!process.env.QUIET) console.log(new Date().toISOString().slice(11, 19), s); };
@@ -96,7 +99,7 @@ const GAMES_HOST = hostOf(CONFIG.gamesOrigin);
 const isAdmin = (user) => !!user && (CONFIG.adminEmails.includes(user.email) || (CONFIG.devMode && user.role === "admin"));
 
 // Nach dem Login zurück zur Seite, von der man kam (nur eigene Seiten, z. B. /neu)
-const safeNext = (n) => (typeof n === "string" && /^\/[a-z0-9-]*$/.test(n) ? n : null);
+const safeNext = (n) => (typeof n === "string" && (/^\/[a-z0-9-]*$/.test(n) || /^\/connect\?req=[A-Za-z0-9_-]{10,64}$/.test(n)) ? n : null);
 
 // Einfaches Zählfenster gegen Missbrauch (pro Schlüssel, z. B. IP oder Nutzer)
 const windows = new Map();
@@ -309,6 +312,7 @@ async function handleAdmin(req, res, p, admin, url) {
     if (b.action === "block") {
       if (u.id === admin.id) return fail(res, 400, "You can't block yourself.");
       store.updateUser(u.id, { blocked: true, blockedAt: Date.now(), blockedNote: note });
+      oauth.disconnectAll(u.id); // verbundene KI-Apps verlieren sofort den Zugang
       for (const g of store.gamesByOwner(u.id)) relay.closeGame(g.id);
     } else if (b.action === "unblock") {
       store.updateUser(u.id, { blocked: false, blockedNote: note });
@@ -330,6 +334,49 @@ async function handleAdmin(req, res, p, admin, url) {
   return fail(res, 404, "Unknown admin path.");
 }
 
+// ---------- OAuth-Endpunkte für den Connector ----------
+// Erlaubt Aufrufe aus dem Browser (z. B. MCP Inspector, Web-Clients): Metadaten, Registrierung und Token sind öffentlich.
+const OAUTH_CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type, authorization, mcp-protocol-version", "access-control-allow-methods": "GET, POST, OPTIONS" };
+async function readForm(req) {
+  const type = String(req.headers["content-type"] || "").toLowerCase();
+  const raw = (await readBody(req, 16 * 1024)).toString("utf8");
+  if (type.startsWith("application/json")) { try { return new URLSearchParams(Object.entries(JSON.parse(raw) || {}).map(([k, v]) => [k, String(v)])); } catch { return new URLSearchParams(); } }
+  return new URLSearchParams(raw);
+}
+function oauthFail(res, e) {
+  if (!(e instanceof OAuthError)) throw e;
+  return json(res, e.status, { error: e.code, error_description: e.message }, OAUTH_CORS);
+}
+async function handleOAuth(req, res, p, url, ip) {
+  const issuer = appUrl(req);
+  if (req.method === "OPTIONS") { res.writeHead(204, OAUTH_CORS); return res.end(); }
+  if (req.method === "GET" && (p === "/.well-known/oauth-protected-resource" || p === "/.well-known/oauth-protected-resource/mcp"))
+    return json(res, 200, oauth.resourceMetadata(issuer), OAUTH_CORS);
+  if (req.method === "GET" && (p === "/.well-known/oauth-authorization-server" || p === "/.well-known/oauth-authorization-server/mcp"))
+    return json(res, 200, oauth.metadata(issuer), OAUTH_CORS);
+
+  if (p === "/oauth/register" && req.method === "POST") {
+    if (!allow("oauth-register:" + ip, 20, 3600 * 1000)) return json(res, 429, { error: "slow_down", error_description: "Too many registrations." }, OAUTH_CORS);
+    let body; try { body = JSON.parse((await readBody(req, 16 * 1024)).toString("utf8")); } catch { return json(res, 400, { error: "invalid_client_metadata", error_description: "Send JSON." }, OAUTH_CORS); }
+    try { return json(res, 201, oauth.register(body || {}), OAUTH_CORS); } catch (e) { return oauthFail(res, e); }
+  }
+  if (p === "/oauth/authorize" && req.method === "GET") {
+    const r = oauth.startAuthorization(url.searchParams);
+    if (r.redirect) { res.writeHead(302, { location: r.redirect }); return res.end(); }
+    if (r.error) { res.writeHead(302, { location: "/connect?error=" + encodeURIComponent(r.error) }); return res.end(); }
+    res.writeHead(302, { location: "/connect?req=" + r.requestId }); return res.end();
+  }
+  if (p === "/oauth/token" && req.method === "POST") {
+    if (!allow("oauth-token:" + ip, 120, 10 * 60 * 1000)) return json(res, 429, { error: "slow_down" }, OAUTH_CORS);
+    try { return json(res, 200, oauth.token(await readForm(req)), { ...OAUTH_CORS, pragma: "no-cache" }); } catch (e) { return oauthFail(res, e); }
+  }
+  if (p === "/oauth/revoke" && req.method === "POST") {
+    oauth.revoke(await readForm(req));
+    return json(res, 200, {}, OAUTH_CORS);
+  }
+  return json(res, 404, { error: "not_found" }, OAUTH_CORS);
+}
+
 // ---------- Routen ----------
 async function handle(req, res) {
   let url, p;
@@ -349,7 +396,7 @@ async function handle(req, res) {
   }
 
   // Hübsche Pfade für die Plattform-Seiten
-  const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html" };
+  const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html", "/connect": "/connect.html" };
   if (req.method === "GET" && pages[p]) return serveStatic(req, res, pages[p]);
   // Alte deutsche Pfade (frühere Links, Tests, Anleitung) leiten auf die englischen um
   const OLD = { "/entdecken": "/discover", "/melden": "/report", "/neu": "/new", "/anleitung.md": "/guide.md" };
@@ -368,7 +415,9 @@ async function handle(req, res) {
     const { email, next } = await readJson(req);
     const e = auth.normalizeEmail(email);
     if (!e) return fail(res, 400, "Please enter a valid email address.");
-    const link = await auth.requestLogin(e, appUrl(req), safeNext(next));
+    let link;
+    try { link = await auth.requestLogin(e, appUrl(req), safeNext(next)); }
+    catch (err) { console.error("Mailversand fehlgeschlagen:", err.message); return fail(res, 502, "We couldn't send the email right now. Please try again in a minute."); }
     return json(res, 200, { ok: true, ...(CONFIG.devMode ? { devLink: link } : {}) });
   }
   // Login-Link: GET zeigt nur eine Seite mit „Sign in“-Knopf, der Link wird erst beim Klick eingelöst.
@@ -395,6 +444,9 @@ async function handle(req, res) {
       const v = gameView(g, req); return { id: v.id, title: v.title, description: v.description, url: v.url, views: v.views, live: v.live, updatedAt: v.updatedAt };
     }) });
   }
+
+  // ----- OAuth für den Connector (lib/oauth.js) -----
+  if (p.startsWith("/.well-known/oauth-") || p.startsWith("/oauth/")) return handleOAuth(req, res, p, url, ip);
 
   // ----- Upload aus dem Chat: MCP-Connector (Streamable HTTP) und Bauanleitung für die KI -----
   if (p === "/mcp") return mcp(req, res);
@@ -448,6 +500,26 @@ async function handle(req, res) {
     if (p === "/api/me" && req.method === "GET") {
       return json(res, 200, { email: user.email, role: user.role, isAdmin: isAdmin(user), plan: user.plan, apiKeyHint: user.apiKeyHint || null,
         limits: { maxGames: CONFIG.maxGamesPerUser, maxBytes: CONFIG.maxGameBytes, maxFileBytes: CONFIG.maxFileBytes, maxFiles: CONFIG.maxFiles } });
+    }
+    // ----- Verbundene Apps (OAuth): Zustimmungsseite und Dashboard, nur mit Cookie -----
+    if (p.startsWith("/api/oauth/")) {
+      if (who.via !== "cookie") return fail(res, 403, "Only in the browser.");
+      const rq = p.match(/^\/api\/oauth\/requests\/([A-Za-z0-9_-]+)(\/(approve|deny))?$/);
+      if (rq && req.method === "GET" && !rq[2]) {
+        const info = oauth.requestInfo(rq[1]);
+        if (!info) return fail(res, 410, "This request has expired. Go back to your AI app and connect again.");
+        return json(res, 200, { app: info.client.name, redirectHost: info.redirectHost, loopback: info.loopback, email: user.email });
+      }
+      if (rq && req.method === "POST" && rq[2]) {
+        const to = oauth.decide(rq[1], user, rq[3] === "approve");
+        if (!to) return fail(res, 410, "This request has expired. Go back to your AI app and connect again.");
+        if (rq[3] === "approve") mod.audit(user.email, "oauth-connect", "-", (oauth.grantsFor(user.id)[0] || {}).name || "");
+        return json(res, 200, { redirect: to });
+      }
+      if (p === "/api/oauth/grants" && req.method === "GET") return json(res, 200, { apps: oauth.grantsFor(user.id) });
+      const gd = p.match(/^\/api\/oauth\/grants\/(g_[A-Za-z0-9_-]+)$/);
+      if (gd && req.method === "DELETE") return oauth.disconnect(user.id, gd[1]) ? json(res, 200, { ok: true }) : fail(res, 404, "Not found.");
+      return fail(res, 404, "Unknown path.");
     }
     if (p === "/api/key" && req.method === "POST") {
       if (who.via !== "cookie") return fail(res, 403, "New keys can only be created in the dashboard.");
@@ -551,7 +623,7 @@ const guideText = (base) => fs.readFileSync(GUIDE_FILE, "utf8").replaceAll("{{SI
   .replaceAll("{{MAX_GAME_MB}}", CONFIG.maxGameBytes / 1048576).replaceAll("{{MAX_FILE_MB}}", CONFIG.maxFileBytes / 1048576).replaceAll("{{MAX_FILES}}", CONFIG.maxFiles);
 
 const mcp = createMcpHandler({
-  auth, games, siteName: CONFIG.siteName, maxBytes: CONFIG.maxGameBytes, maxFileBytes: CONFIG.maxFileBytes, maxFiles: CONFIG.maxFiles,
+  auth, oauth, userById: (id) => store.userById(id), games, siteName: CONFIG.siteName, maxBytes: CONFIG.maxGameBytes, maxFileBytes: CONFIG.maxFileBytes, maxFiles: CONFIG.maxFiles,
   view: (g, req) => gameView(g, req),
   listGames: (user) => store.gamesByOwner(user.id),
   guide: (req) => guideText(appUrl(req)),

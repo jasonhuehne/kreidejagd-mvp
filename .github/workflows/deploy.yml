@@ -1,0 +1,70 @@
+# Online-Demo auf Fly.io: läuft automatisch, wenn die Tests auf main grün sind, oder per Knopf
+# ("Actions" → "Deploy to Fly.io" → "Run workflow"). Ohne das Secret FLY_API_TOKEN passiert nichts.
+#
+# Einstellungen im Repo unter Settings → Secrets and variables → Actions:
+#   Secrets:   FLY_API_TOKEN (Pflicht), RESEND_API_KEY (für Login-Mails), MAIL_FROM (optional)
+#   Variables: ADMIN_EMAILS (deine E-Mail), FLY_APP (App-Name, Standard spielhafen-demo),
+#              FLY_REGION (Standard iad = USA Ost), FLY_ORG (Standard personal)
+name: Deploy to Fly.io
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
+    branches: [main]
+concurrency:
+  group: deploy-fly
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      APP: ${{ vars.FLY_APP || 'spielhafen-demo' }}
+      REGION: ${{ vars.FLY_REGION || 'iad' }}
+      ORG: ${{ vars.FLY_ORG || 'personal' }}
+    steps:
+      - name: Check setup
+        id: setup
+        run: |
+          if [ -z "$FLY_API_TOKEN" ]; then
+            echo "::notice::FLY_API_TOKEN is not set, skipping deployment."
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.setup.outputs.skip != '1'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+        if: steps.setup.outputs.skip != '1'
+      - name: Create app and volume (first time only)
+        if: steps.setup.outputs.skip != '1'
+        run: |
+          flyctl status --app "$APP" >/dev/null 2>&1 || flyctl apps create "$APP" --org "$ORG"
+          if [ "$(flyctl volumes list --app "$APP" --json | jq length)" = "0" ]; then
+            flyctl volumes create spielhafen_data --app "$APP" --region "$REGION" --size 1 --yes
+          fi
+      - name: Set secrets
+        if: steps.setup.outputs.skip != '1'
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}
+        run: |
+          args=()
+          [ -n "$RESEND_API_KEY" ] && args+=("RESEND_API_KEY=$RESEND_API_KEY")
+          [ -n "$MAIL_FROM" ] && args+=("MAIL_FROM=$MAIL_FROM")
+          [ -n "$ADMIN_EMAILS" ] && args+=("ADMIN_EMAILS=$ADMIN_EMAILS")
+          if [ ${#args[@]} -gt 0 ]; then flyctl secrets set --app "$APP" --stage "${args[@]}"; fi
+      - name: Deploy
+        if: steps.setup.outputs.skip != '1'
+        run: flyctl deploy --app "$APP" --primary-region "$REGION" --remote-only --ha=false --env "BASE_URL=https://$APP.fly.dev"
+      - name: Check that it is online
+        if: steps.setup.outputs.skip != '1'
+        run: |
+          for i in 1 2 3 4 5 6; do curl -fsS "https://$APP.fly.dev/health" && break; sleep 10; done
+          curl -fsS "https://$APP.fly.dev/.well-known/oauth-protected-resource/mcp"
+          echo
+          echo "::notice::Online: https://$APP.fly.dev · Connector address: https://$APP.fly.dev/mcp"

@@ -77,11 +77,19 @@ Grenzen (in `CONFIG` in `server.js`): 20 MB pro Spiel, 5 MB pro Datei, 300 Datei
 Drei Wege, vom einfachsten zum bequemsten:
 
 1. **Einfüge-Seite `/new`** (vorerst nicht in der Oberfläche verlinkt, weil Spiele oft mehr als eine Datei sind; der richtige Upload-Weg ist noch offen) (geht in jedem Chat, ohne Einrichtung): Die KI gibt den HTML-Code aus, man fügt ihn ein und bekommt den Link. Markdown-Codeblöcke (```` ```html ````) werden automatisch entfernt. Wer nicht angemeldet ist, wird zum Login geschickt und landet danach wieder auf `/new`, der Code bleibt erhalten.
-2. **MCP-Connector `/mcp`** (Streamable HTTP, zustandslos, `lib/mcp.js`): Werkzeuge `get_game_guide`, `publish_game`, `update_game`, `list_my_games`. `publish_game` nimmt `html` (eine Datei) oder `files` (Liste aus `path`, `content`, `encoding` `utf8`/`base64`); `update_game` ersetzt nur die gesendeten Dateien, `remove_files` löscht, `replace_all` ersetzt alles. Anmeldung vorerst nur mit dem API-Schlüssel (`Authorization: Bearer sk_…`), kein Cookie. Beispiel Claude Code:
+2. **MCP-Connector `/mcp`** (Streamable HTTP, zustandslos, `lib/mcp.js`): Werkzeuge `get_game_guide`, `publish_game`, `update_game`, `list_my_games`. `publish_game` nimmt `html` (eine Datei) oder `files` (Liste aus `path`, `content`, `encoding` `utf8`/`base64`); `update_game` ersetzt nur die gesendeten Dateien, `remove_files` löscht, `replace_all` ersetzt alles. Anmeldung per OAuth (claude.ai, ChatGPT, Gemini, Claude Code) oder mit dem API-Schlüssel (`Authorization: Bearer sk_…`), nie per Cookie. Beispiel Claude Code mit Schlüssel (ohne `--header` meldet man sich stattdessen über `/mcp` im Browser an):
 
        claude mcp add --transport http spielhafen http://localhost:8080/mcp --header "Authorization: Bearer sk_…"
 
-   Danach reicht „Bau mir ein Partyspiel und stell es online“. claude.ai, ChatGPT und Gemini brauchen eine öffentliche HTTPS-Adresse und OAuth; das ist der nächste Schritt.
+   Danach reicht „Bau mir ein Partyspiel und stell es online“. claude.ai, ChatGPT und Gemini brauchen eine öffentliche HTTPS-Adresse (siehe [Online-Demo](docs/online-demo.md)).
+
+## OAuth für den Connector (`lib/oauth.js`)
+
+So wie claude.ai es verlangt: `/mcp` ohne Token antwortet `401` mit `WWW-Authenticate: Bearer resource_metadata=…`. Metadaten unter `/.well-known/oauth-protected-resource[/mcp]` und `/.well-known/oauth-authorization-server`. Apps registrieren sich selbst (`POST /oauth/register`, nur öffentliche Clients, Rücksprung https oder Loopback mit beliebigem Port), `/oauth/authorize` mit PKCE S256 führt auf die Zustimmungsseite `/connect` (vorher Login per Mail-Link, falls nötig), `/oauth/token` gibt Access-Token (1 h) und Refresh-Token (30 Tage, rotiert; ein wiederverwendeter alter Refresh-Token trennt die Verbindung), `/oauth/revoke`. Tokens und Codes nur als Hash gespeichert. Verbundene Apps sieht und trennt man im Dashboard; gesperrte Accounts verlieren sofort alle Verbindungen. Noch nicht: CIMD (Claude nimmt dann automatisch die Selbst-Registrierung).
+
+## Online-Demo (Fly.io)
+
+`Dockerfile`, `fly.toml` und `.github/workflows/deploy.yml`: Wenn die Tests auf `main` grün sind (oder per Knopf), legt der Workflow App und Volume an, setzt die Secrets und deployt. Ohne das Secret `FLY_API_TOKEN` passiert nichts. Login-Mails über Resend (`RESEND_API_KEY`, optional `MAIL_FROM`, `lib/mail.js`); ohne Schlüssel steht der Login-Link im Server-Log. Schritt-für-Schritt ohne Terminal: [docs/online-demo.md](docs/online-demo.md).
 3. **REST-API** (siehe oben), z. B. für ein ChatGPT-GPT mit Actions.
 
 Die **Bauanleitung für die KI** steht in `docs/ki-anleitung.md` (Englisch, damit sie für Nutzer in jeder Sprache taugt) und wird über `get_game_guide`, unter `/guide.md` und als herunterladbarer Skill unter `/SKILL.md` (mit Skill-Kopf) ausgeliefert. `test/fixtures/rechenduell.html` ist ein Beispielspiel, das genau nach dieser Anleitung gebaut ist (Host-Muster mit Host-Wechsel).
@@ -95,6 +103,7 @@ Die **Bauanleitung für die KI** steht in `docs/ki-anleitung.md` (Englisch, dami
     node test/multi-file.js   # mehrere Dateien: ZIP, Ordner, JSON, Connector, Sandbox-Auslieferung, Limits, Pfad-Tricks, Prüfung, alte Spiele
     node test/chat-upload.js  # MCP: Anleitung, veröffentlichen, ändern, Rechte; Rechenduell mit 3 Spielern und Host-Wechsel; /neu
     node test/security.js     # Betrieb: BASE_URL-Pflicht, Admin, Proxy-IP, Login-Bestätigung, CSRF, Header, Relay-Limits/Origin, Reconnect
+    node test/oauth.js        # OAuth wie claude.ai: 401, Metadaten, Registrierung, Login + Zustimmung, PKCE, Refresh-Rotation, Trennen, Resend
     node test/zwei-tabs.js    # alter Relay-Test mit /kreidejagd.html (Server muss auf 8080 laufen)
 
 `SHOTS=1 node test/hosting.js` schreibt Screenshots nach `screenshots/`.
@@ -108,4 +117,4 @@ Server an Client: `{t:"welcome", id, key, resumed, peers:[{peer,presence}]}` · 
 
 ## Bewusst noch nicht dabei
 
-E-Mail-Benachrichtigung an den Admin (lokal: im Admin-Bereich und im Terminal), externe Prüfdienste (auch für Bilder und Sounds in Spielen aus mehreren Dateien; lokal werden nur Textdateien geprüft), Einspruch für Uploader, Pläne (Free/Pro), Testlink ohne Account, echter Mailversand und Google-Login, Deployment, Schutz gegen Schummeln, OAuth für den MCP-Connector.
+E-Mail-Benachrichtigung an den Admin (lokal: im Admin-Bereich und im Terminal), externe Prüfdienste (auch für Bilder und Sounds in Spielen aus mehreren Dateien; lokal werden nur Textdateien geprüft), Einspruch für Uploader, Pläne (Free/Pro), Testlink ohne Account, Google-Login, eigene Domains, CIMD für OAuth, Schutz gegen Schummeln.
