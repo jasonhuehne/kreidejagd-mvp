@@ -49,7 +49,7 @@
   const qs = new URLSearchParams(location.search);
   const id = qs.get("req") || "";
   const $ = (s) => document.getElementById(s);
-  const H = { "content-type": "application/json", "x-requested-with": "spielhafen" };
+  const H = { "content-type": "application/json", "x-requested-with": "app" };
   const show = (text, sad) => {
     $("msg").replaceChildren(UI.el("div", { class: "notice err", textContent: text }));
     if (sad) $("face").src = "/img/mascot-sad.svg";

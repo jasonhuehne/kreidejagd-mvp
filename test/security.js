@@ -14,7 +14,7 @@ const WebSocket = require("ws");
 const ROOT = path.join(__dirname, "..");
 const ok = (m) => console.log("✓", m);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const H = { "content-type": "application/json", "x-requested-with": "spielhafen" };
+const H = { "content-type": "application/json", "x-requested-with": "app" };
 const procs = [];
 
 // Server starten; liefert { base, out() } mit der bisherigen Ausgabe (dort steht online der Login-Link)
