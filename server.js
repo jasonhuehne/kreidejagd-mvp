@@ -15,7 +15,10 @@ const { createModeration, REPORT_REASONS } = require("./lib/moderation");
 const { createGames, GameError } = require("./lib/games");
 const { createMcpHandler } = require("./lib/mcp");
 const { createOAuth, OAuthError } = require("./lib/oauth");
-const { createMailer } = require("./lib/mail");
+const { createMailer, createSender } = require("./lib/mail");
+const { createComms } = require("./lib/comms");
+const auditLog = require("./lib/audit");
+const markdown = require("./lib/markdown");
 const bundle = require("./lib/bundle");
 const { parseTrustProxy, createClientInfo, APP_SECURITY_HEADERS } = require("./lib/net");
 const { ADDRESS_MIN, ADDRESS_MAX } = require("./lib/address");
@@ -60,6 +63,8 @@ const auth = createAuth({ store, mailer, secureCookies: !CONFIG.devMode, firstUs
 const client = createClientInfo(CONFIG.trustProxy);
 const log = (s) => { if (!process.env.QUIET) console.log(new Date().toISOString().slice(11, 19), s); };
 const mod = createModeration({ store, log, killSwitchEnv: CONFIG.killSwitch });
+// Mails vom Admin (einzeln, Newsletter, Service-Hinweise) und Blog (lib/comms.js)
+const comms = createComms({ store, sender: createSender({ siteName: CONFIG.siteName, log: (s) => console.log(s) }), siteName: CONFIG.siteName, audit: mod.audit, log });
 setInterval(() => store.sweep(), 10 * 60 * 1000).unref();
 
 // ---------- kleine Helfer ----------
@@ -157,6 +162,26 @@ const games = createGames({
   checkUpload: (draft, files) => ({ ...mod.checkUpload(draft, files), blocks: detectBlocks(files) }), // genutzte Bausteine bei jedem Upload neu erkennen
   afterSave: (g) => { if (mod.offlineReason(g)) relay.closeGame(g.id); },
 });
+
+// Jeder Upload und jede Änderung landet im Audit-Log (REST, Dashboard und Connector laufen alle hier durch)
+{
+  const publish = games.publish, update = games.update;
+  games.publish = (user, ...args) => {
+    const g = publish(user, ...args);
+    mod.audit(user.email, "game-upload", g.id, `${g.title} · ${Math.round((g.bytes || 0) / 1024)} KB${g.status === "review" ? " · held for review" : ""}`, { userId: user.id, gameId: g.id });
+    return g;
+  };
+  games.update = (user, id, o = {}) => {
+    const cur = store.gameById(id), before = cur && { ...cur }; // Kopie: der Speicher ändert Objekte direkt
+    const g = update(user, id, o);
+    const refs = { userId: user.id, gameId: g.id };
+    if ([o.html, o.files, o.zip, o.removeFiles].some(x => x !== undefined)) mod.audit(user.email, "game-update", g.id, `${g.title} · new version · ${Math.round((g.bytes || 0) / 1024)} KB`, refs);
+    if (before && before.title !== g.title) mod.audit(user.email, "game-title", g.id, `${before.title} → ${g.title}`, refs);
+    if (before && before.visibility !== g.visibility) mod.audit(user.email, "game-visibility", g.id, `${g.title} · ${g.visibility}`, refs);
+    if (before && (before.address || null) !== (g.address || null)) mod.audit(user.email, "game-address", g.id, `${g.title} · ${before.address || "random"} → ${g.address || "random"}`, refs);
+    return g;
+  };
+}
 
 // Genutzte Bausteine eines Spiels (beim Upload erkannt; ältere Spiele werden beim ersten Bedarf nachgeprüft)
 function blocksOf(g) {
@@ -316,6 +341,56 @@ function serveStatic(req, res, rel) {
   });
 }
 
+// ---------- Serverseitig gerenderte Seiten (Blog, Abmelden) mit gemeinsamem Kopf und Fuß ----------
+function sendPage(req, res, { title, description = "", body, noindex = false, canonical = "", og = {}, status = 200, extraHead = "" }) {
+  const desc = description ? `<meta name="description" content="${esc(description)}">` : "";
+  const ogTags = Object.entries({ "og:site_name": CONFIG.siteName, "og:title": title, ...(description ? { "og:description": description } : {}), ...og })
+    .map(([k, v]) => `<meta property="${esc(k)}" content="${esc(v)}">`).join("");
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)} – ${esc(CONFIG.siteName)}</title>${desc}${noindex ? '<meta name="robots" content="noindex">' : ""}${canonical ? `<link rel="canonical" href="${esc(canonical)}">` : ""}${ogTags}
+<link rel="icon" href="/img/mark.svg"><link rel="stylesheet" href="/style.css">
+<link rel="alternate" type="application/rss+xml" title="${esc(CONFIG.siteName)} blog" href="/blog/rss.xml">${extraHead}</head>
+<body>${PARTIALS.header}<main class="page" id="main">${body}</main>${PARTIALS.footer}<script src="/ui.js"></script></body></html>`
+    .replaceAll("{{SITE_NAME_LC}}", CONFIG.siteName.toLowerCase()).replaceAll("{{SITE_NAME}}", CONFIG.siteName);
+  res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", ...APP_SECURITY_HEADERS });
+  res.end(html);
+}
+const BLOG_CSS = `<style>
+.blog-head{margin:28px 0 26px}.blog-head h1{margin:8px 0 6px}
+.posts{display:grid;gap:16px;margin-bottom:48px}.post-card{display:block;text-decoration:none;padding:22px 24px}.post-card:hover{border-color:var(--line-strong);color:inherit}
+.post-card h2{margin:4px 0 6px;font:700 24px/1.2 var(--display);letter-spacing:-.01em}.post-card p{margin:0;color:var(--muted)}.post-date{color:var(--faint);font-size:14px}
+article.post{margin:28px auto 56px}article.post h1{font:800 42px/1.1 var(--display);letter-spacing:-.02em;margin:10px 0 10px}
+article.post .body{font-size:17.5px;line-height:1.7}article.post .body h2{font:700 27px/1.25 var(--display);margin:36px 0 10px}article.post .body h3{font:700 21px/1.3 var(--display);margin:28px 0 8px}
+article.post .body img{max-width:100%;border-radius:var(--radius);border:1px solid var(--line)}article.post .body blockquote{margin:18px 0;padding:6px 18px;border-left:3px solid var(--signal);color:var(--muted)}
+article.post .body pre{background:var(--sunk);padding:14px;border-radius:var(--radius-sm);overflow-x:auto}article.post .body code{font-family:var(--mono);font-size:.9em}
+.post-foot{margin-top:40px;padding-top:20px;border-top:1px solid var(--line);display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+</style>`;
+const fmtDate = (t) => new Date(t).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+function sendBlogIndex(req, res) {
+  const posts = comms.published();
+  const list = posts.length ? posts.map(p => `<a class="card post-card" href="/blog/${esc(p.slug)}"><span class="post-date">${fmtDate(p.publishedAt)}</span><h2>${esc(p.title)}</h2><p>${esc(comms.postExcerpt(p))}</p></a>`).join("")
+    : `<div class="card empty-state"><p class="muted">No posts yet. Check back soon.</p></div>`;
+  sendPage(req, res, { title: "Blog", description: `News, updates and stories from ${CONFIG.siteName}.`, canonical: `${appUrl(req)}/blog`, extraHead: BLOG_CSS,
+    body: `<div class="wrap narrow"><div class="blog-head"><span class="eyebrow">Blog</span><h1>News and updates</h1><p class="muted">What's new on ${esc(CONFIG.siteName)}, tips for building games with AI, and games we love. <a href="/blog/rss.xml">RSS</a></p></div><div class="posts">${list}</div></div>` });
+}
+function sendPost(req, res, slug) {
+  const p = store.postBySlug(slug);
+  if (!p || p.status !== "published") return sendPage(req, res, { status: 404, title: "Post not found", noindex: true, body: `<div class="wrap narrow"><h1>Post not found</h1><p class="muted"><a href="/blog">Back to the blog</a></p></div>` });
+  const url = `${appUrl(req)}/blog/${p.slug}`;
+  sendPage(req, res, { title: p.title, description: comms.postExcerpt(p), canonical: url, extraHead: BLOG_CSS,
+    og: { "og:type": "article", "og:url": url, "article:published_time": new Date(p.publishedAt).toISOString(), ...(p.cover ? { "og:image": p.cover.startsWith("/") ? appUrl(req) + p.cover : p.cover } : {}) },
+    body: `<div class="wrap narrow"><article class="post"><a class="post-date" href="/blog">← Blog</a> <span class="post-date">· ${fmtDate(p.publishedAt)}</span><h1>${esc(p.title)}</h1>
+${p.cover ? `<p><img src="${esc(p.cover)}" alt="" style="max-width:100%;border-radius:12px"></p>` : ""}<div class="body">${markdown.render(p.body)}</div>
+<div class="post-foot"><span class="muted">Want updates by email?</span><a class="btn small" href="/dashboard#email">Get the newsletter</a><a class="btn small ghost" href="/blog/rss.xml">RSS</a></div></article></div>` });
+}
+function sendRss(req, res) {
+  const base = appUrl(req);
+  const x = (s) => esc(s);
+  const items = comms.published().slice(0, 30).map(p => `<item><title>${x(p.title)}</title><link>${x(base)}/blog/${x(p.slug)}</link><guid>${x(base)}/blog/${x(p.slug)}</guid><pubDate>${new Date(p.publishedAt).toUTCString()}</pubDate><description>${x(comms.postExcerpt(p))}</description></item>`).join("");
+  res.writeHead(200, { "content-type": "application/rss+xml; charset=utf-8", "cache-control": "no-cache" });
+  res.end(`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>${x(CONFIG.siteName)} blog</title><link>${x(base)}/blog</link><description>News and updates from ${x(CONFIG.siteName)}</description>${items}</channel></rss>`);
+}
+
 // ---------- Admin-Bereich (nur Admins, nur mit Cookie) ----------
 function adminGame(g, req) {
   const owner = store.userById(g.ownerId);
@@ -356,11 +431,92 @@ async function handleAdmin(req, res, p, admin, url) {
   if (p === "/api/admin/users" && req.method === "GET") {
     return json(res, 200, { users: store.allUsers().map(u => ({
       id: u.id, email: u.email, role: isAdmin(u) ? "admin" : "user", plan: u.plan, createdAt: u.createdAt,
+      lastLoginAt: u.lastLoginAt || null, lastActive: comms.lastActive(u), newsletter: !!u.newsletter,
       blocked: !!u.blocked, blockedNote: u.blockedNote || "", games: store.gamesByOwner(u.id).length,
       reports: store.allReports().filter(r => r.ownerId === u.id).length,
     })) });
   }
-  if (p === "/api/admin/audit" && req.method === "GET") return json(res, 200, { audit: store.audit(300) });
+  // Audit-Log: ?category=games,accounts&q=…&from=<ms>&to=<ms>&sort=asc|desc&offset=&limit=
+  if ((p === "/api/admin/audit" || p === "/api/admin/audit.csv") && req.method === "GET") {
+    const f = Object.fromEntries(url.searchParams);
+    if (p.endsWith(".csv")) {
+      const { entries } = auditLog.query(store.allAudit(), { ...f, offset: 0, limit: 1e9 });
+      res.writeHead(200, { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="audit-${new Date().toISOString().slice(0, 10)}.csv"`, "cache-control": "no-store", ...APP_SECURITY_HEADERS });
+      return res.end(auditLog.toCsv(entries));
+    }
+    const r = auditLog.query(store.allAudit(), f);
+    return json(res, 200, { audit: r.entries, total: r.total, categories: auditLog.CATEGORIES });
+  }
+  // Verlauf eines Accounts bzw. Spiels: alle Einträge, Mails, Spiele
+  const hu = p.match(/^\/api\/admin\/users\/([\w-]+)\/history$/);
+  if (hu && req.method === "GET") {
+    const u = store.userById(hu[1]);
+    if (!u) return fail(res, 404, "Account not found.");
+    return json(res, 200, {
+      user: { id: u.id, email: u.email, plan: u.plan || "free", createdAt: u.createdAt, lastLoginAt: u.lastLoginAt || null, newsletter: !!u.newsletter, blocked: !!u.blocked },
+      games: store.gamesByOwner(u.id).map(g => ({ id: g.id, title: g.title, status: g.status || "active", createdAt: g.createdAt, updatedAt: g.updatedAt, url: gameUrl(g, req) })),
+      audit: auditLog.query(store.allAudit(), { userId: u.id, email: u.email, limit: 500 }).entries,
+      mails: store.mails({ userId: u.id, limit: 100 }).map(m => ({ id: m.id, at: m.at, kind: m.kind, subject: m.subject, status: m.status, by: m.by })),
+    });
+  }
+  const hg = p.match(/^\/api\/admin\/games\/([a-z0-9]+)\/history$/);
+  if (hg && req.method === "GET") {
+    const g = store.gameById(hg[1]);
+    const entries = auditLog.query(store.allAudit(), { gameId: hg[1], limit: 500 }).entries;
+    if (!g && !entries.length) return fail(res, 404, "Game not found.");
+    const owner = g && store.userById(g.ownerId);
+    return json(res, 200, { game: g ? { id: g.id, title: g.title, status: g.status || "active", ownerEmail: owner ? owner.email : "?", ownerId: g.ownerId, createdAt: g.createdAt, url: gameUrl(g, req) } : { id: hg[1], title: "(deleted)", status: "deleted" }, audit: entries });
+  }
+
+  // ----- Mails -----
+  const mu = p.match(/^\/api\/admin\/users\/([\w-]+)\/mail$/);
+  if (mu && req.method === "POST") {
+    const u = store.userById(mu[1]);
+    if (!u) return fail(res, 404, "Account not found.");
+    const b = await readJson(req);
+    try { return json(res, 200, { mail: await comms.sendDirect(admin, u, b, appUrl(req)) }); }
+    catch (e) { return fail(res, e.status || 500, e.message); }
+  }
+  if (p === "/api/admin/mails" && req.method === "GET") {
+    const kind = url.searchParams.get("kind");
+    return json(res, 200, { mails: store.mails({ limit: 1000 }).filter(m => !kind || m.kind === kind).slice(0, 300).map(m => ({ id: m.id, at: m.at, to: m.to, kind: m.kind, subject: m.subject, status: m.status, by: m.by, userId: m.userId, campaignId: m.campaignId })) });
+  }
+  if (p === "/api/admin/mail/preview" && req.method === "POST") {
+    const b = await readJson(req);
+    const m = comms.preview(["newsletter", "notice"].includes(b.kind) ? b.kind : "direct", { subject: String(b.subject || ""), body: String(b.body || "") }, appUrl(req));
+    return json(res, 200, { subject: m.subject, html: m.html, text: m.text });
+  }
+  if (p === "/api/admin/campaigns" && req.method === "GET") {
+    return json(res, 200, { campaigns: store.allCampaigns(), audience: comms.audienceCounts(), segments: comms.SEGMENTS, kinds: comms.KINDS,
+      sender: CONFIG.devMode && !process.env.RESEND_API_KEY ? "log" : (process.env.RESEND_API_KEY ? "resend" : "none") });
+  }
+  try {
+    if (p === "/api/admin/campaigns" && req.method === "POST") return json(res, 201, { campaign: comms.saveCampaign(admin, await readJson(req)) });
+    const cm = p.match(/^\/api\/admin\/campaigns\/(c_[a-f0-9]+)(?:\/(test|send))?$/);
+    if (cm) {
+      const c = store.campaignById(cm[1]);
+      if (!c) return fail(res, 404, "Mail not found.");
+      if (!cm[2] && req.method === "PUT") return json(res, 200, { campaign: comms.saveCampaign(admin, await readJson(req), c) });
+      if (!cm[2] && req.method === "DELETE") {
+        if (c.status !== "draft") return fail(res, 409, "Sent mails stay in the list.");
+        store.deleteCampaign(c.id); return json(res, 200, { ok: true });
+      }
+      if (cm[2] === "test" && req.method === "POST") return json(res, 200, await comms.testCampaign(admin, c, appUrl(req)));
+      if (cm[2] === "send" && req.method === "POST") return json(res, 200, { campaign: await comms.sendCampaign(admin, c, appUrl(req)) });
+    }
+    // ----- Blog -----
+    if (p === "/api/admin/posts" && req.method === "GET") return json(res, 200, { posts: store.allPosts() });
+    if (p === "/api/admin/posts" && req.method === "POST") return json(res, 201, { post: comms.savePost(admin, await readJson(req)) });
+    if (p === "/api/admin/markdown" && req.method === "POST") return json(res, 200, { html: markdown.render(String((await readJson(req)).body || "")) });
+    const pm = p.match(/^\/api\/admin\/posts\/(p_[a-f0-9]+)(\/newsletter)?$/);
+    if (pm) {
+      const post = store.postById(pm[1]);
+      if (!post) return fail(res, 404, "Post not found.");
+      if (!pm[2] && req.method === "PUT") return json(res, 200, { post: comms.savePost(admin, await readJson(req), post) });
+      if (!pm[2] && req.method === "DELETE") { comms.deletePost(admin, post); return json(res, 200, { ok: true }); }
+      if (pm[2] && req.method === "POST") return json(res, 201, { campaign: comms.campaignFromPost(admin, post, appUrl(req)) });
+    }
+  } catch (e) { if (e.status) return fail(res, e.status, e.message); throw e; }
   if (p === "/api/admin/notifications" && req.method === "GET") return json(res, 200, { notifications: store.notifications(100) });
   if (p === "/api/admin/notifications/read" && req.method === "POST") { store.markNotificationsRead(); return json(res, 200, { ok: true }); }
 
@@ -548,6 +704,28 @@ async function handle(req, res) {
     res.writeHead(301, { location: OLD[p] + (qs ? "?" + qs : "") }); return res.end();
   }
 
+  // ----- Blog (öffentlich, serverseitig gerendert für Suchmaschinen und Link-Vorschauen) -----
+  if (p === "/blog/rss.xml" && req.method === "GET") return sendRss(req, res);
+  const bm = p.match(/^\/blog(?:\/([a-z0-9-]{1,80}))?\/?$/);
+  if (bm && req.method === "GET") return bm[1] ? sendPost(req, res, bm[1]) : sendBlogIndex(req, res);
+
+  // ----- Newsletter abbestellen (Link in jeder Newsletter-Mail; POST = Ein-Klick-Abmeldung aus dem Mailprogramm) -----
+  if (p === "/unsubscribe" && (req.method === "GET" || req.method === "POST")) {
+    const uid = url.searchParams.get("u") || "", t = url.searchParams.get("t") || "";
+    const u = store.userById(uid);
+    const valid = !!u && comms.checkToken(uid, t);
+    if (req.method === "POST") {
+      if (valid) comms.setNewsletter(u, false, "unsubscribe-link");
+      if (/application\/json/.test(String(req.headers.accept || ""))) return json(res, valid ? 200 : 400, valid ? { ok: true } : { error: "invalid link" });
+      res.writeHead(valid ? 200 : 400, { "content-type": "text/plain; charset=utf-8" }); return res.end(valid ? "Unsubscribed." : "Invalid link.");
+    }
+    return sendPage(req, res, { title: "Unsubscribe", noindex: true, body: valid
+      ? `<div class="wrap narrow"><h1>Unsubscribe from updates</h1><p class="muted">${esc(u.email)} will stop getting newsletter emails from ${esc(CONFIG.siteName)}. Important service messages about your account still arrive.</p>
+<form method="post" id="unsub"><button class="btn primary" type="submit">Unsubscribe</button></form><p id="unsubDone" class="notice" hidden>Done. You won't get newsletter emails anymore. You can switch them back on in your <a href="/dashboard#email">dashboard</a>.</p>
+<script>document.getElementById("unsub").addEventListener("submit",async(e)=>{e.preventDefault();const r=await fetch(location.href,{method:"POST",headers:{accept:"application/json"}});if(r.ok){e.target.hidden=true;document.getElementById("unsubDone").hidden=false;}});</script></div>`
+      : `<div class="wrap narrow"><h1>Link not valid</h1><p class="muted">This unsubscribe link doesn't work. You can switch off emails in your <a href="/dashboard#email">dashboard</a>.</p></div>` });
+  }
+
   // ----- Anmeldung -----
   if (p === "/auth/login" && req.method === "POST") {
     // Nur JSON (wie unsere Login-Seite es schickt): ein Formular einer fremden Seite kann das nicht und löst keine Mails aus
@@ -571,6 +749,9 @@ async function handle(req, res) {
     const r = auth.verifyLogin(b.token);
     if (!r) return fail(res, 410, "expired");
     if (r.blocked) return fail(res, 403, "blocked");
+    if (!r.user.lastLoginAt) mod.audit(r.user.email, "account-create", r.user.email, "", { userId: r.user.id });
+    mod.audit(r.user.email, "login", r.user.email, "", { userId: r.user.id });
+    store.updateUser(r.user.id, { lastLoginAt: Date.now() });
     // Neuer Account ohne besonderes Ziel (z. B. nicht mitten im Connector-Verbinden): erst das Onboarding
     const next = safeNext(b.next);
     return json(res, 200, { ok: true, next: next && !(r.isNew && next === "/dashboard") ? next : r.isNew ? "/welcome" : "/dashboard" }, { "set-cookie": auth.sessionCookie(r.sid) });
@@ -643,7 +824,14 @@ async function handle(req, res) {
 
     if (p === "/api/me" && req.method === "GET") {
       return json(res, 200, { email: user.email, role: user.role, isAdmin: isAdmin(user), plan: user.plan, apiKeyHint: user.apiKeyHint || null,
-        limits: userLimits(user), onboarding: onboardingOf(user) });
+        newsletter: !!user.newsletter, limits: userLimits(user), onboarding: onboardingOf(user) });
+    }
+    // E-Mail-Einstellungen: Newsletter an/aus (Dashboard, Onboarding)
+    if (p === "/api/me/email" && (req.method === "PUT" || req.method === "PATCH")) {
+      const b = await readJson(req);
+      if (typeof b.newsletter !== "boolean") return fail(res, 400, "Send { newsletter: true } or { newsletter: false }.");
+      const u = comms.setNewsletter(user, b.newsletter, String(b.via || "dashboard").slice(0, 30));
+      return json(res, 200, { newsletter: !!u.newsletter });
     }
     // Onboarding: Schritt gesehen, überspringen, fertig, Karte ausblenden, neu starten
     if (p === "/api/onboarding" && req.method === "POST") {
@@ -673,6 +861,7 @@ async function handle(req, res) {
     }
     if (p === "/api/key" && req.method === "POST") {
       if (who.via !== "cookie") return fail(res, 403, "New keys can only be created in the dashboard.");
+      mod.audit(user.email, "api-key", user.email, "new key", { userId: user.id });
       return json(res, 200, { apiKey: auth.newApiKey(user.id) });
     }
     if (p === "/api/games" && req.method === "GET") {
@@ -724,6 +913,7 @@ async function handle(req, res) {
       }
       if (req.method === "DELETE") {
         store.deleteGame(game.id);
+        mod.audit(user.email, "game-delete-own", game.id, game.title, { userId: user.id, gameId: game.id });
         relay.closeGame(game.id);
         return json(res, 200, { ok: true });
       }

@@ -39,6 +39,26 @@
   [hidden] { display: none !important; }
   .find { font-size: 12px; color: var(--muted); }
   .find.high { color: var(--danger); }
+  th[data-sort] { cursor: pointer; user-select: none; white-space: nowrap; }
+  th[data-sort]:hover { color: var(--ink); }
+  th[data-sort].asc::after { content: " ▲"; font-size: 10px; } th[data-sort].desc::after { content: " ▼"; font-size: 10px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font: 500 13px var(--font); border: 1px solid var(--line-strong); background: var(--surface); color: var(--muted); border-radius: 999px; padding: 4px 11px; cursor: pointer; }
+  .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .cat { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 7px; border-radius: 6px; background: var(--sunk); color: var(--muted); }
+  .cat-games { background: var(--signal-soft); color: var(--signal-deep); } .cat-moderation { background: var(--danger-soft); color: var(--danger); }
+  .cat-billing { background: var(--warn-soft); color: var(--warn); } .cat-mail, .cat-content { background: #e8eef8; color: #2f5596; }
+  .linkish { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; cursor: pointer; }
+  .linkish:hover { color: var(--signal-deep); }
+  .form { display: grid; gap: 12px; } .form label { display: grid; gap: 4px; font-weight: 600; font-size: 14px; } .form input, .form select, .form textarea { font-weight: 400; width: 100%; }
+  .form textarea { font-family: var(--mono); font-size: 14px; }
+  .row-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .mailprev { width: 100%; min-height: 520px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: #f6f5f0; }
+  .postprev { font-size: 16px; line-height: 1.65; } .postprev img { max-width: 100%; }
+  dialog.ui-dlg.wide { width: min(860px, calc(100vw - 32px)); max-height: calc(100vh - 60px); }
+  dialog.ui-dlg .dlg-head { display: flex; align-items: center; gap: 10px; } dialog.ui-dlg .dlg-head h2 { margin: 0; }
+  #histBody h3 { margin: 18px 0 6px; font-size: 16px; }
+  #histBody table { font-size: 14px; }
 </style>
 </head>
 <body>
@@ -55,6 +75,8 @@
       <button data-tab="games">Games <span class="n" id="nReview" hidden></span></button>
       <button data-tab="users">Accounts</button>
       <button data-tab="audit">Audit log</button>
+      <button data-tab="mail">Mail</button>
+      <button data-tab="blog">Blog</button>
     </div>
 
     <section data-panel="overview">
@@ -104,22 +126,105 @@
         <select id="gameFilter"><option value="all">All games</option><option value="attention">Needs attention</option><option value="review">In review</option><option value="blocked">Blocked</option></select>
         <input type="text" id="gameSearch" placeholder="Title, ID or email">
       </div>
-      <div class="card"><table><thead><tr><th>Game</th><th>Owner</th><th>Status</th><th>Check</th><th>Reports</th><th>Plays</th><th></th></tr></thead><tbody id="games"></tbody></table></div>
+      <div class="card"><table data-sortable="games"><thead><tr><th data-sort="title">Game</th><th data-sort="ownerEmail">Owner</th><th data-sort="status">Status</th><th>Check</th><th data-sort="reportsOpen">Reports</th><th data-sort="views">Plays</th><th data-sort="createdAt">Created</th><th data-sort="updatedAt">Updated</th><th></th></tr></thead><tbody id="games"></tbody></table></div>
     </section>
 
     <section data-panel="users" hidden>
-      <div class="filters"><input type="text" id="userSearch" placeholder="Email"></div>
-      <div class="card"><table><thead><tr><th>Email</th><th>Role</th><th>Since</th><th>Games</th><th>Reports</th><th>Status</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
+      <div class="filters"><input type="text" id="userSearch" placeholder="Email">
+        <select id="userFilter"><option value="all">All accounts</option><option value="pro">Pro</option><option value="free">Free</option><option value="newsletter">Newsletter on</option><option value="blocked">Blocked</option></select></div>
+      <div class="card"><table data-sortable="users"><thead><tr><th data-sort="email">Email</th><th data-sort="plan">Role · plan</th><th data-sort="createdAt">Since</th><th data-sort="lastActive">Last active</th><th data-sort="games">Games</th><th data-sort="reports">Reports</th><th data-sort="newsletter">News</th><th data-sort="blocked">Status</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
     </section>
 
     <section data-panel="audit" hidden>
-      <div class="card"><table><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Details</th></tr></thead><tbody id="audit"></tbody></table></div>
+      <div class="filters" id="auditFilters">
+        <div class="chips" id="auditCats"></div>
+        <input type="text" id="auditQ" placeholder="Search email, game, action …">
+        <label class="small muted">From <input type="date" id="auditFrom"></label>
+        <label class="small muted">To <input type="date" id="auditTo"></label>
+        <button class="btn small" id="auditSort" type="button" data-dir="desc">Newest first</button>
+        <a class="btn small" id="auditCsv" href="/api/admin/audit.csv">Export CSV</a>
+      </div>
+      <p class="muted small" id="auditCount"></p>
+      <div class="card"><table><thead><tr><th>When</th><th>Type</th><th>Who</th><th>Action</th><th>Target</th><th>Details</th></tr></thead><tbody id="audit"></tbody></table></div>
+      <div style="text-align:center;margin:14px 0"><button class="btn small" id="auditMore" type="button" hidden>Load more</button></div>
+    </section>
+
+    <section data-panel="mail" hidden>
+      <div class="cols mailcols">
+        <div class="card">
+          <h2 id="campTitle">New mail</h2>
+          <div class="form">
+            <label>Type <select id="campKind"></select></label>
+            <label>To <select id="campSeg"></select></label>
+            <p class="muted small" id="campCount"></p>
+            <label>Subject <input type="text" id="campSubject" maxlength="200"></label>
+            <label>Text <span class="muted small">(Markdown: **bold**, [link](https://…), - lists, # headings)</span><textarea id="campBody" rows="12"></textarea></label>
+            <div class="row-btns">
+              <button class="btn" id="campSave" type="button">Save draft</button>
+              <button class="btn" id="campTest" type="button">Send test to me</button>
+              <button class="btn primary" id="campSend" type="button">Send …</button>
+              <button class="btn ghost" id="campNew" type="button">New</button>
+            </div>
+            <p class="muted small" id="senderInfo"></p>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Preview</h2>
+          <iframe id="campPreview" class="mailprev" sandbox title="Mail preview"></iframe>
+        </div>
+      </div>
+      <h2 style="margin:26px 0 10px">Sent and drafts</h2>
+      <div class="card"><table><thead><tr><th>Created</th><th>Type</th><th>Subject</th><th>To</th><th>Status</th><th></th></tr></thead><tbody id="campaigns"></tbody></table></div>
+      <h2 style="margin:26px 0 10px">Mail log</h2>
+      <div class="filters"><select id="mailKind"><option value="">All mails</option><option value="direct">To one person</option><option value="newsletter">Newsletter</option><option value="notice">Service notice</option><option value="test">Tests</option></select></div>
+      <div class="card"><table><thead><tr><th>When</th><th>To</th><th>Type</th><th>Subject</th><th>By</th><th>Status</th></tr></thead><tbody id="mails"></tbody></table></div>
+    </section>
+
+    <section data-panel="blog" hidden>
+      <div class="filters"><button class="btn primary" id="postNew" type="button">New post</button><a class="btn small ghost" href="/blog" target="_blank">Open blog</a></div>
+      <div class="card"><table><thead><tr><th>Title</th><th>Status</th><th>Published</th><th>Updated</th><th></th></tr></thead><tbody id="posts"></tbody></table></div>
+      <div class="cols" id="postEditor" hidden style="margin-top:18px">
+        <div class="card">
+          <h2 id="postTitleH">New post</h2>
+          <div class="form">
+            <label>Title <input type="text" id="postTitle" maxlength="160"></label>
+            <label>Address <span class="muted small">/blog/<span id="postSlugHint">…</span></span><input type="text" id="postSlug" maxlength="80" placeholder="made from the title"></label>
+            <label>Short summary <span class="muted small">(optional, for the list, Google and link previews)</span><input type="text" id="postExcerpt" maxlength="300"></label>
+            <label>Cover image URL <span class="muted small">(optional)</span><input type="text" id="postCover" maxlength="500" placeholder="https://…"></label>
+            <label>Text <span class="muted small">(Markdown)</span><textarea id="postBody" rows="18"></textarea></label>
+            <div class="row-btns">
+              <button class="btn" id="postSave" type="button">Save draft</button>
+              <button class="btn primary" id="postPublish" type="button">Publish</button>
+              <button class="btn" id="postToMail" type="button" hidden>Use as newsletter</button>
+              <button class="btn ghost" id="postClose" type="button">Close</button>
+            </div>
+          </div>
+        </div>
+        <div class="card"><h2>Preview</h2><div class="postprev" id="postPreview"></div></div>
+      </div>
     </section>
   </div>
 </div>
 </main>
 {{FOOTER}}
+
+<dialog class="ui-dlg wide" id="historyDlg">
+  <div class="dlg-head"><h2 id="histTitle"></h2><span class="spacer"></span><button class="btn small ghost" type="button" data-close>Close</button></div>
+  <div id="histMeta" class="muted small"></div>
+  <div id="histBody"></div>
+</dialog>
+
+<dialog class="ui-dlg wide" id="mailDlg">
+  <div class="dlg-head"><h2>Email <span id="mailTo"></span></h2><span class="spacer"></span><button class="btn small ghost" type="button" data-close>Close</button></div>
+  <div class="form">
+    <label>Subject <input type="text" id="dmSubject" maxlength="200"></label>
+    <label>Text <span class="muted small">(Markdown)</span><textarea id="dmBody" rows="9"></textarea></label>
+  </div>
+  <div class="row"><button class="btn" id="dmPreview" type="button">Preview</button><button class="btn primary" id="dmSend" type="button">Send email</button></div>
+  <iframe id="dmPrev" class="mailprev" sandbox title="Preview" hidden></iframe>
+</dialog>
 <script src="/ui.js"></script>
+<script src="/admin-more.js" defer></script>
 <script>
 const H = { "x-requested-with": "app" };
 const $ = (s, el = document) => el.querySelector(s);
@@ -128,7 +233,11 @@ const BY = { scan: "automatic check", reports: "reports" };
 const ACTIONS = { report: "Report", "auto-hide": "Taken offline automatically", "scan-hold": "Held by check", "scan-flag": "Flagged by check",
   "game-block": "Game blocked", "game-approve": "Game approved", "game-delete": "Game deleted", "user-block": "Account blocked",
   "user-unblock": "Account unblocked", "report-dismissed": "Report dismissed", "report-resolved": "Report resolved", "report-open": "Report reopened",
-  settings: "Rules changed", "game-reset-address": "Address reset", "user-plan": "Plan changed", "game-release-address": "Address released", "kill-on": "Kill switch ON", "kill-off": "Kill switch OFF" };
+  settings: "Rules changed", "game-reset-address": "Address reset", "user-plan": "Plan changed", "game-release-address": "Address released", "kill-on": "Kill switch ON", "kill-off": "Kill switch OFF",
+  "account-create": "Account created", login: "Signed in", "api-key": "API key created", "oauth-connect": "AI app connected",
+  "game-upload": "Game uploaded", "game-update": "New version", "game-title": "Title changed", "game-visibility": "Visibility changed", "game-address": "Address changed", "game-delete-own": "Game deleted by owner",
+  "mail-direct": "Email sent", "mail-draft": "Mail drafted", "newsletter-send": "Newsletter sent", "mail-notice": "Service notice sent", subscribe: "Newsletter on", unsubscribe: "Newsletter off",
+  "post-create": "Post created", "post-edit": "Post edited", "post-publish": "Post published", "post-unpublish": "Post unpublished", "post-delete": "Post deleted" };
 let reasons = {}, overview = null, tab = "overview";
 
 // Kleiner DOM-Helfer: Texte immer per textContent, damit Titel/Meldungen keinen Code einschleusen
@@ -143,6 +252,31 @@ function h(tag, attrs = {}, ...kids) {
 }
 const when = (t) => t ? new Date(t).toLocaleString("en-US", { dateStyle: "short", timeStyle: "short" }) : "–";
 const pill = (status, text) => h("span", { class: "pill st-" + status }, text || STATUS[status] || status);
+const day = (t) => t ? new Date(t).toLocaleDateString("en-US", { dateStyle: "medium" }) : "–";
+
+// Sortierbare Tabellen: Klick auf eine Spaltenüberschrift (data-sort) sortiert, zweiter Klick dreht um
+const sorts = { games: { key: "createdAt", dir: "desc" }, users: { key: "createdAt", dir: "desc" } };
+function sortList(name, list) {
+  const { key, dir } = sorts[name], m = dir === "asc" ? 1 : -1;
+  return [...list].sort((a, b) => {
+    const x = a[key] ?? "", y = b[key] ?? "";
+    return (typeof x === "string" ? x.localeCompare(y) : (x > y) - (x < y)) * m;
+  });
+}
+document.addEventListener("click", (e) => {
+  const th = e.target.closest("th[data-sort]"); if (!th) return;
+  const name = th.closest("table").dataset.sortable, st = sorts[name];
+  st.dir = st.key === th.dataset.sort && st.dir === "desc" ? "asc" : "desc"; st.key = th.dataset.sort;
+  loaders[name === "users" ? "users" : "games"]();
+});
+function markSort(name) {
+  for (const th of document.querySelectorAll(`table[data-sortable="${name}"] th[data-sort]`)) {
+    th.classList.toggle("asc", th.dataset.sort === sorts[name].key && sorts[name].dir === "asc");
+    th.classList.toggle("desc", th.dataset.sort === sorts[name].key && sorts[name].dir === "desc");
+  }
+}
+// Verlauf (History) und Mail-Dialog kommen aus /admin-more.js
+const history_ = (kind, id) => window.openHistory && window.openHistory(kind, id);
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { ...H, ...(opts.body ? { "content-type": "application/json" } : {}), ...(opts.headers || {}) } });
@@ -244,22 +378,24 @@ async function loadGames() {
   const f = $("#gameFilter").value, q = $("#gameSearch").value.trim().toLowerCase();
   const list = games.filter(g => (f === "all" || (f === "attention" ? (g.status !== "active" || g.reportsOpen || (g.scan && g.scan.level !== "none" && g.scan.level !== "low")) : g.status === f))
     && (!q || [g.title, g.id, g.ownerEmail, g.address || ""].some(x => x.toLowerCase().includes(q))));
-  $("#games").replaceChildren(...(list.length ? list.map(g => h("tr", { "data-game": g.id },
-    h("td", {}, h("strong", {}, g.title), h("div", { class: "muted small mono" }, g.id + (g.address ? " · " + g.address : "")), g.visibility === "unlisted" ? h("div", { class: "muted small" }, "link only") : null,
+  markSort("games");
+  $("#games").replaceChildren(...(list.length ? sortList("games", list).map(g => h("tr", { "data-game": g.id },
+    h("td", {}, h("button", { class: "linkish", onclick: () => history_("game", g.id) }, h("strong", {}, g.title)), h("div", { class: "muted small mono" }, g.id + (g.address ? " · " + g.address : "")), g.visibility === "unlisted" ? h("div", { class: "muted small" }, "link only") : null,
       g.files && g.files.length > 1 ? h("details", { class: "small files" }, h("summary", {}, `${g.files.length} files`),
         ...g.files.map(f => h("div", {}, h("a", { class: "mono", href: `/api/admin/games/${g.id}/source?file=${encodeURIComponent(f.path)}`, target: "_blank", rel: "noopener" }, f.path),
           h("span", { class: "muted" }, ` ${Math.max(1, Math.round(f.bytes / 1024))} KB`)))) : null,
       g.scan && g.scan.unchecked ? h("div", { class: "muted small" }, `${g.scan.unchecked} images/sounds not checked`) : null),
-    h("td", { class: "small" }, g.ownerEmail, g.ownerBlocked ? h("div", {}, pill("blocked", "Account blocked")) : null),
+    h("td", { class: "small" }, h("button", { class: "linkish", onclick: () => history_("user", g.ownerId) }, g.ownerEmail), g.ownerBlocked ? h("div", {}, pill("blocked", "Account blocked")) : null),
     h("td", {}, pill(g.status), g.statusBy ? h("div", { class: "muted small" }, "by " + (BY[g.statusBy] || g.statusBy)) : null, g.statusNote ? h("div", { class: "small" }, g.statusNote) : null),
     h("td", {}, g.scan && g.scan.findings.length ? g.scan.findings.map(x => h("div", { class: "find " + x.level }, x.label)) : h("span", { class: "muted small" }, g.scan ? "clean" : "–")),
     h("td", {}, g.reportsOpen ? h("strong", {}, `${g.reportsOpen} open`) : h("span", { class: "muted" }, "0"), g.reportsTotal > g.reportsOpen ? h("div", { class: "muted small" }, `${g.reportsTotal} total`) : null),
     h("td", {}, g.views, g.live.players ? h("div", { class: "small", style: "color:var(--ok)" }, `${g.live.players} live`) : null),
-    h("td", {}, gameButtons(g), h("button", { class: "btn small danger", onclick: async () => {
+    h("td", { class: "small" }, day(g.createdAt)), h("td", { class: "small" }, day(g.updatedAt)),
+    h("td", {}, h("button", { class: "btn small act-history", onclick: () => history_("game", g.id) }, "History"), gameButtons(g), h("button", { class: "btn small danger", onclick: async () => {
       if (!await UI.confirm(`Delete “${g.title}” for good?`, { ok: "Delete game", danger: true })) return;
       act(() => post(`/api/admin/games/${g.id}`, { action: "delete" }), `“${g.title}” deleted`);
     } }, "Delete")),
-  )) : [h("tr", {}, h("td", { colspan: 7, class: "muted" }, "No games."))]));
+  )) : [h("tr", {}, h("td", { colspan: 9, class: "muted" }, "No games."))]));
 }
 $("#gameFilter").addEventListener("change", loadGames);
 $("#gameSearch").addEventListener("input", loadGames);
@@ -267,14 +403,18 @@ $("#gameSearch").addEventListener("input", loadGames);
 // ---------- Accounts ----------
 async function loadUsers() {
   const { users } = await api("/api/admin/users");
-  const q = $("#userSearch").value.trim().toLowerCase();
-  const list = users.filter(u => !q || u.email.includes(q));
-  $("#users").replaceChildren(...list.map(u => h("tr", { "data-user": u.email },
-    h("td", {}, u.email), h("td", {}, u.role === "admin" ? "Admin" : "User", " · ", u.plan === "pro" ? "Pro" : "Free", " ",
+  const q = $("#userSearch").value.trim().toLowerCase(), f = $("#userFilter").value;
+  const list = users.filter(u => (!q || u.email.includes(q)) && (f === "all" || (f === "pro" ? u.plan === "pro" : f === "free" ? u.plan !== "pro" : f === "newsletter" ? u.newsletter : u.blocked)));
+  markSort("users");
+  $("#users").replaceChildren(...sortList("users", list).map(u => h("tr", { "data-user": u.email },
+    h("td", {}, h("button", { class: "linkish", onclick: () => history_("user", u.id) }, u.email)), h("td", {}, u.role === "admin" ? "Admin" : "User", " · ", u.plan === "pro" ? "Pro" : "Free", " ",
       h("button", { class: "btn small ghost", title: "Set the plan by hand (no billing yet)", onclick: () => act(() => post(`/api/admin/users/${u.id}`, { action: "plan", plan: u.plan === "pro" ? "free" : "pro" }), `${u.email} is now on ${u.plan === "pro" ? "Free" : "Pro"}`) }, u.plan === "pro" ? "Make Free" : "Make Pro")), h("td", {}, when(u.createdAt)),
+    h("td", { class: "small" }, day(u.lastActive)),
     h("td", {}, u.games), h("td", {}, u.reports || h("span", { class: "muted" }, "0")),
+    h("td", {}, u.newsletter ? pill("active", "On") : h("span", { class: "muted small" }, "off")),
     h("td", {}, u.blocked ? pill("blocked") : pill("active", "Active"), u.blockedNote ? h("div", { class: "small" }, u.blockedNote) : null),
-    h("td", {}, u.blocked
+    h("td", {}, h("button", { class: "btn small act-history", onclick: () => history_("user", u.id) }, "History"),
+      h("button", { class: "btn small act-mail", onclick: () => window.openMail && window.openMail(u) }, "Email"), u.blocked
       ? h("button", { class: "btn small", onclick: () => act(() => post(`/api/admin/users/${u.id}`, { action: "unblock" }), `${u.email} unblocked`) }, "Unblock")
       : u.role === "admin" ? null : h("button", { class: "btn small danger act-block-user", onclick: async () => {
         const note = await UI.ask(`Block ${u.email}? All their games go offline. Reason:`, { ok: "Block account" }); if (note === null) return;
@@ -283,20 +423,62 @@ async function loadUsers() {
   )));
 }
 $("#userSearch").addEventListener("input", loadUsers);
+$("#userFilter").addEventListener("change", loadUsers);
 
 // ---------- Protokoll ----------
-async function loadAudit() {
-  const { audit } = await api("/api/admin/audit");
-  $("#audit").replaceChildren(...(audit.length ? audit.map(a => h("tr", {},
-    h("td", {}, when(a.at)), h("td", { class: "small" }, a.actor), h("td", {}, ACTIONS[a.action] || a.action), h("td", { class: "small mono" }, a.target), h("td", { class: "small" }, a.detail),
-  )) : [h("tr", {}, h("td", { colspan: 5, class: "muted" }, "No entries yet."))]));
+let auditCats = null, auditOn = new Set(), auditShown = 0;
+function auditParams(extra = {}) {
+  const q = new URLSearchParams();
+  if (auditOn.size) q.set("category", [...auditOn].join(","));
+  if ($("#auditQ").value.trim()) q.set("q", $("#auditQ").value.trim());
+  if ($("#auditFrom").value) q.set("from", new Date($("#auditFrom").value + "T00:00").getTime());
+  if ($("#auditTo").value) q.set("to", new Date($("#auditTo").value + "T23:59:59").getTime());
+  q.set("sort", $("#auditSort").dataset.dir);
+  for (const [k, v] of Object.entries(extra)) q.set(k, v);
+  return q;
 }
+function auditRow(a) {
+  const target = a.gameId || (/^[a-z0-9]{8}$/.test(a.target) ? a.target : null);
+  return h("tr", {},
+    h("td", { class: "small" }, when(a.at)), h("td", {}, h("span", { class: "cat cat-" + a.category }, (auditCats || {})[a.category] || a.category)),
+    h("td", { class: "small" }, a.userId && a.actor !== "system" ? h("button", { class: "linkish", onclick: () => history_("user", a.userId) }, a.actor) : a.actor),
+    h("td", {}, ACTIONS[a.action] || a.action),
+    h("td", { class: "small mono" }, target ? h("button", { class: "linkish", onclick: () => history_("game", target) }, a.target) : a.target),
+    h("td", { class: "small" }, a.detail));
+}
+async function loadAudit(more = false) {
+  const d = await api("/api/admin/audit?" + auditParams({ offset: more ? auditShown : 0, limit: 200 }));
+  if (!auditCats) {
+    auditCats = d.categories;
+    $("#auditCats").replaceChildren(h("button", { class: "chip on", "data-cat": "", type: "button" }, "All"),
+      ...Object.entries(auditCats).map(([k, v]) => h("button", { class: "chip", "data-cat": k, type: "button" }, v)));
+  }
+  const rows = d.audit.map(auditRow);
+  if (more) $("#audit").append(...rows);
+  else $("#audit").replaceChildren(...(rows.length ? rows : [h("tr", {}, h("td", { colspan: 6, class: "muted" }, "No entries match."))]));
+  auditShown = (more ? auditShown : 0) + d.audit.length;
+  $("#auditCount").textContent = `${d.total} entr${d.total === 1 ? "y" : "ies"}${auditShown < d.total ? `, showing ${auditShown}` : ""}`;
+  $("#auditMore").hidden = auditShown >= d.total;
+  $("#auditCsv").href = "/api/admin/audit.csv?" + auditParams();
+}
+$("#auditCats").addEventListener("click", (e) => {
+  const c = e.target.closest(".chip"); if (!c) return;
+  if (!c.dataset.cat) auditOn.clear(); else auditOn.has(c.dataset.cat) ? auditOn.delete(c.dataset.cat) : auditOn.add(c.dataset.cat);
+  for (const x of $("#auditCats").children) x.classList.toggle("on", x.dataset.cat ? auditOn.has(x.dataset.cat) : !auditOn.size);
+  loadAudit();
+});
+let auditTimer;
+$("#auditQ").addEventListener("input", () => { clearTimeout(auditTimer); auditTimer = setTimeout(() => loadAudit(), 250); });
+$("#auditFrom").addEventListener("change", () => loadAudit()); $("#auditTo").addEventListener("change", () => loadAudit());
+$("#auditSort").addEventListener("click", (e) => { const b = e.currentTarget; b.dataset.dir = b.dataset.dir === "desc" ? "asc" : "desc"; b.textContent = b.dataset.dir === "desc" ? "Newest first" : "Oldest first"; loadAudit(); });
+$("#auditMore").addEventListener("click", () => loadAudit(true));
 
 // ---------- Tabs ----------
 const loaders = { overview: loadOverview, reports: loadReports, games: loadGames, users: loadUsers, audit: loadAudit };
-async function refresh() {
+async function refresh(auto = false) {
   await loadOverview().catch(() => {});
-  if (tab !== "overview") await loaders[tab]().catch((e) => console.warn(e));
+  // Audit-Log nicht automatisch neu laden (sonst springt "Load more" zurück)
+  if (tab !== "overview" && !(auto && (tab === "audit" || tab === "mail" || tab === "blog"))) await loaders[tab]().catch((e) => console.warn(e));
 }
 $("#tabs").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-tab]"); if (!b) return;
@@ -312,9 +494,10 @@ $("#tabs").addEventListener("click", (e) => {
   if (!me) return;
   if (!me.isAdmin) { $("#denied").hidden = false; return; }
   $("#app").hidden = false;
+  await new Promise((r) => (document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", r, { once: true }) : r()));
   const start = location.hash.slice(1);
   if (loaders[start]) $(`#tabs button[data-tab="${start}"]`).click(); else refresh();
-  setInterval(() => { if (!document.activeElement || !document.activeElement.matches("input,textarea,select")) refresh(); }, 10000);
+  setInterval(() => { if (!document.activeElement || !document.activeElement.matches("input,textarea,select")) refresh(true); }, 10000);
 })();
 </script>
 </body>

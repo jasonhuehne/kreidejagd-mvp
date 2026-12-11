@@ -48,6 +48,14 @@ Einstellungen über Umgebungsvariablen: `PORT`, `SITE_NAME` (Platzhalter „Lobb
 - **Notschalter**: alle Spiele sofort offline (503 mit eigenem Text), alle Spieler getrennt, Uploads pausiert. Login, Dashboard und Admin laufen weiter.
 - **Protokoll**: jede Meldung und jede Admin- oder Systemaktion mit Zeit und Urheber (Nachweis für Takedowns). Melder werden nur als Hash gespeichert, keine IP.
 
+## Audit-Log, Mails, Newsletter und Blog (Admin)
+
+- **Audit-Log** (`lib/audit.js`): neue Accounts, Anmeldungen, API-Schlüssel, verbundene KI-Apps, Uploads, neue Versionen, Titel/Sichtbarkeit/Adresse, Löschen, Planwechsel (Kategorie *Billing*, später auch Käufe), Mails, Blog, Moderation und Admin-Aktionen. Im Admin unter „Audit log“ nach Kategorie, Text und Zeitraum filtern, sortieren, als CSV exportieren. Spiele- und Account-Tabellen sind nach Spalten sortierbar; „History“ zeigt den Verlauf eines Accounts oder Spiels.
+- **Mail an eine Person**: Accounts → „Email“. Markdown, Vorschau, Versand über Resend (`RESEND_API_KEY`), ohne Schlüssel nur ins Server-Log.
+- **Rundmails** (Tab „Mail“, `lib/comms.js`): *Newsletter* nur an Accounts mit Zustimmung (Dashboard → Email, standardmäßig aus), mit Abmeldelink und `List-Unsubscribe` (Ein-Klick). *Service-Hinweise* an alle aktiven Accounts, nur für Wichtiges. Gruppen: alle, Free, Pro, aktiv in 30 Tagen. Testmail an sich selbst, dann Versand in Paketen zu 100. Absender: `MAIL_FROM_NEWS` (sonst `MAIL_FROM`), Antwortadresse `MAIL_REPLY_TO`.
+- **Blog**: `/blog`, `/blog/<adresse>`, `/blog/rss.xml`, serverseitig gerendert mit Beschreibung und Open-Graph-Daten. Schreiben im Tab „Blog“ (Markdown, Vorschau, Entwurf/Veröffentlicht); ein Artikel lässt sich als Newsletter-Entwurf übernehmen.
+- API für das Onboarding: `PUT /api/me/email { newsletter: true }` (optional `via: "onboarding"`), `GET /api/me` liefert `newsletter`.
+
 ## Zwei Domains
 
 Online sollen Spiele auf einer eigenen Domain laufen (eigene eTLD+1), getrennt von Login, Dashboard und Admin:
@@ -99,6 +107,7 @@ Die **Bauanleitung für die KI** steht in `docs/ki-anleitung.md` (Englisch, dami
     npm install               # Playwright ist Dev-Abhängigkeit; einmal: npx playwright install chromium
     npm test                  # alle Suites (läuft auch per GitHub Actions bei jedem Push/PR)
     node test/hosting.js      # anmelden, Original-Artifact hochladen, zwei Tabs bis zum Sieg, Entdecken, API, Löschen
+    node test/admin-panel.js  # Audit-Log, Mails, Newsletter mit Abmeldung, Blog
     node test/moderation.js   # Prüfung, Melden, Grenzen, Admin, Sperren, Notschalter, getrennte Domains
     node test/multi-file.js   # mehrere Dateien: ZIP, Ordner, JSON, Connector, Sandbox-Auslieferung, Limits, Pfad-Tricks, Prüfung, alte Spiele
     node test/chat-upload.js  # MCP: Anleitung, veröffentlichen, ändern, Rechte; Rechenduell mit 3 Spielern und Host-Wechsel; /neu

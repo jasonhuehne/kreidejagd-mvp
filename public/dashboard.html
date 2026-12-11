@@ -268,6 +268,16 @@
       </details>
     </div>
   </section>
+
+  <section id="email">
+    <div class="sh"><h2>Email</h2></div>
+    <div class="card" style="padding:18px 22px">
+      <label class="row" style="display:flex;gap:12px;align-items:center;cursor:pointer">
+        <input type="checkbox" id="newsletter">
+        <span><strong>Send me news and updates</strong><br><span class="muted small">New features, tips and games we love. A few emails a month at most, unsubscribe any time. Important messages about your account always arrive.</span></span>
+      </label>
+    </div>
+  </section>
 </div>
 </main>
 {{FOOTER}}
@@ -786,6 +796,18 @@ $("#newKey").addEventListener("click", async (e) => {
 });
 
 loadMe().then(loadGames).then(loadDiscover).catch(() => {});
+// Newsletter an/aus (Zustimmung, standardmäßig aus)
+(async () => {
+  const box = document.getElementById("newsletter");
+  const me = await fetch("/api/me").then(r => r.ok ? r.json() : null).catch(() => null);
+  if (!me) return;
+  box.checked = !!me.newsletter;
+  box.addEventListener("change", async () => {
+    const r = await fetch("/api/me/email", { method: "PUT", headers: { "x-requested-with": "app", "content-type": "application/json" }, body: JSON.stringify({ newsletter: box.checked }) });
+    if (r.ok) UI.toast(box.checked ? "You'll get our updates by email" : "No more update emails");
+    else { box.checked = !box.checked; UI.fail(null, "That didn't work. Please try again."); }
+  });
+})();
 setInterval(() => loadGames().catch(() => {}), 5000); // Live-Spielerzahlen
 </script>
 </body>
