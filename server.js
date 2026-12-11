@@ -442,7 +442,7 @@ async function handle(req, res) {
   catch { res.writeHead(400, { "content-type": "text/plain; charset=utf-8" }); return res.end("Bad request"); }
   const ip = client.ip(req);
 
-  if (p === "/health") return json(res, 200, { ok: true, ...relay.stats() });
+  if (p === "/health") return json(res, 200, { ok: true, version: VERSION, ...relay.stats() });
 
   // Subdomain pro Spiel: meinspiel.<spiele-domain>/img/a.png wird intern zu /g/meinspiel/img/a.png
   const sub = subdomainOf(req);
@@ -723,7 +723,10 @@ const server = http.createServer((req, res) => {
 // Bauanleitung für die KI: eine Datei, ausgeliefert per MCP-Werkzeug und unter /guide.md
 const GUIDE_FILE = path.join(__dirname, "docs", "ki-anleitung.md");
 const FREE = limitsFor(DEFAULT_PLAN);
-const guideText = (base) => fs.readFileSync(GUIDE_FILE, "utf8").replaceAll("{{SITE_NAME}}", CONFIG.siteName).replaceAll("{{BASE_URL}}", base)
+// Welcher Stand läuft? Das Deployment setzt GIT_SHA; sichtbar unter /health und in der KI-Anleitung.
+const VERSION = (process.env.GIT_SHA || "local").slice(0, 7);
+const TEMPLATE_FILE = path.join(__dirname, "docs", "vorlage-spiel.html"); // Spielvorlage mit Lobby, Raumzustand und Bestenliste (test/vorlage.js)
+const guideText = (base) => fs.readFileSync(GUIDE_FILE, "utf8").replace("{{VERSION}}", VERSION).replace("{{TEMPLATE}}", () => fs.readFileSync(TEMPLATE_FILE, "utf8").trim()).replaceAll("{{SITE_NAME}}", CONFIG.siteName).replaceAll("{{BASE_URL}}", base)
   .replaceAll("{{MAX_GAME_MB}}", FREE.hosting.maxGameBytes / 1048576).replaceAll("{{MAX_FILE_MB}}", FREE.hosting.maxFileBytes / 1048576).replaceAll("{{MAX_FILES}}", FREE.hosting.maxFiles)
   .replaceAll("{{MAX_PLAYERS}}", FREE.relay.maxPlayersPerRoom).replaceAll("{{MAX_MESSAGE_KB}}", FREE.relay.maxMessageBytes / 1024).replaceAll("{{MSGS_PER_SECOND}}", FREE.relay.msgsPerSecond)
   .replaceAll("{{MAX_ROOMS}}", FREE.relay.maxRoomsPerGame)

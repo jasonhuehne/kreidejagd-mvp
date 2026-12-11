@@ -1,5 +1,7 @@
 # Building a multiplayer game for {{SITE_NAME}}
 
+_Guide version {{VERSION}}. If you read an older copy of this guide earlier (or one saved in a project), this one replaces it._
+
 {{SITE_NAME}} puts browser games made in chat online with one link. Friends open the link and play together; they need no account and no install. This guide tells you (the AI) how to build a game that works there. Answer the user in their own language.
 
 ## What works well
@@ -22,6 +24,20 @@
 6. **Must also run alone.** In the chat preview there is usually no multiplayer: the game must start in single-player (or "waiting for players") mode instead of crashing.
 7. **No secrets, no tracking, no login forms**, nothing that asks players for personal data. Content must be suitable for a public link.
 8. The game runs in a sandbox: no cookies, no localStorage guarantees, no access to the parent page. Use in-memory state.
+
+## Starter template (start here)
+
+Unless the user wants something very different, **start from this template and change the game part**. It already has the right structure:
+
+- On {{SITE_NAME}} the platform injects `window.Multiplayer`: the game shows the ready-made lobby, the host starts, the shared state drives the rounds, and every player's result goes to the leaderboard at the end.
+- In the chat preview `window.Multiplayer` does not exist. The template then runs **solo** and shows a small note that lobby, multiplayer and leaderboard switch on once the game is online. Tell the user the same: the preview is for trying the game alone; to play together, put it online.
+- Only the host changes `room.state`, always with **one** `setState` per step (state updates arrive a moment later, so never read `room.state` right after writing it). Other players send their moves to the host with `room.send`.
+
+Keep the `MP`/`room`/`S()`/`setS()` skeleton and the start block at the bottom; replace the rules, drawing and controls. Remove the leaderboard lines if the game has no scores worth keeping, add `Multiplayer.chatBox(room)` only if players need to talk.
+
+```html
+{{TEMPLATE}}
+```
 
 ## The room API
 
