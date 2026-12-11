@@ -22,6 +22,16 @@
   .sh h2 { margin: 0; font-size: 24px; }
   .sh .spacer { flex: 1; }
 
+  /* ---------- Onboarding noch nicht fertig ---------- */
+  .setup { display: flex; align-items: center; gap: 18px; padding: 16px 20px; margin: -4px 0 22px; border-color: var(--ink); background: var(--signal-soft); flex-wrap: wrap; }
+  .setup img { width: 48px; height: 48px; image-rendering: pixelated; }
+  .setup .txt { flex: 1; min-width: 240px; }
+  .setup ol { list-style: none; display: flex; gap: 6px 18px; flex-wrap: wrap; margin: 6px 0 0; padding: 0; font-size: 14px; }
+  .setup li { display: flex; align-items: center; gap: 7px; color: var(--muted); }
+  .setup li::before { content: ""; width: 12px; height: 12px; border: 1.5px solid var(--ink); background: var(--surface); }
+  .setup li.done { color: var(--ink); text-decoration: line-through; text-decoration-color: var(--faint); }
+  .setup li.done::before { background: var(--signal); }
+
   /* ---------- Plan und Nutzung ---------- */
   .plan { display: grid; grid-template-columns: 300px 1fr; padding: 0; overflow: hidden; }
   .plan .mine { background: var(--ink); color: #e8efe9; padding: 24px; display: flex; flex-direction: column; gap: 10px; }
@@ -165,6 +175,14 @@
     <div><h1>Welcome back</h1><p class="muted" id="liveLine">&nbsp;</p></div>
     <span class="spacer"></span>
     <a class="btn primary" href="#put" id="putBtn">Put a game online</a>
+  </div>
+
+  <div class="card setup" id="setup" hidden>
+    <img src="/img/mascot.svg" alt="">
+    <div class="txt"><strong>Finish setting up</strong> <span class="muted" id="setupCount"></span>
+      <ol id="setupSteps"></ol></div>
+    <a class="btn primary" href="/welcome" id="setupGo">Continue setup</a>
+    <button class="btn ghost small" type="button" id="setupHide" title="Hide this. You find the welcome tour in the footer.">Hide</button>
   </div>
 
   <nav class="subnav" aria-label="Sections">
@@ -320,6 +338,7 @@
 </template>
 
 <script src="/ui.js"></script>
+<script src="/upload.js"></script>
 <script>
 const H = { "x-requested-with": "app" };
 const $ = (s, el = document) => el.querySelector(s);
@@ -357,9 +376,27 @@ async function loadMe() {
   $("#keyHint").textContent = me.apiKeyHint || "none";
   renderCurl(me.apiKeyHint ? "YOUR_KEY" : null);
   renderPlan();
+  renderSetup(me.onboarding);
   if (location.hash === "#connect") { $("#connect").open = true; $("#connect").scrollIntoView(); }
   loadApps();
 }
+
+// Karte "Finish setting up", solange das Onboarding nicht fertig ist (lib/onboarding.js)
+const SETUP_LABELS = { name: "Pick your name", ai: "Connect your AI", game: "Put a game online", plan: "See what's free" };
+function renderSetup(ob) {
+  const card = $("#setup");
+  if (!ob || !ob.showCard) { card.hidden = true; return; }
+  card.hidden = false;
+  $("#setupCount").textContent = `· ${ob.doneCount} of ${ob.total} done`;
+  $("#setupGo").href = "/welcome?step=" + (ob.order.find(s => !ob.steps[s]) || ob.order[0]);
+  $("#setupSteps").replaceChildren(...ob.order.map(s => UI.el("li", { class: ob.steps[s] ? "done" : "", textContent: SETUP_LABELS[s] })));
+}
+$("#setupHide").addEventListener("click", async (e) => {
+  try { await UI.run(e.currentTarget, () => api("/api/onboarding", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "hide" }) }), { done: "Hidden" }); }
+  catch { return; }
+  $("#setup").hidden = true;
+  UI.toast("Hidden. The welcome tour is in the footer if you need it.", "info");
+});
 
 function renderPlan() {
   const l = limits, pro = l.plan === "pro";
@@ -704,49 +741,9 @@ async function loadDiscover() {
 }
 
 // ---------- Hochladen: HTML-Datei, ZIP oder Ordner ----------
-// Gezogene Dateien und Ordner einsammeln: [{ path, file }]
-async function droppedFiles(dt) {
-  const entries = [...dt.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
-  if (!entries.length) return [...dt.files].map(f => ({ path: f.name, file: f }));
-  const out = [];
-  async function walk(entry, prefix) {
-    if (entry.isFile) { out.push({ path: prefix + entry.name, file: await new Promise((res, rej) => entry.file(res, rej)) }); return; }
-    const reader = entry.createReader();
-    for (;;) { // readEntries liefert in Portionen
-      const batch = await new Promise((res, rej) => reader.readEntries(res, rej));
-      if (!batch.length) break;
-      for (const child of batch) await walk(child, prefix + entry.name + "/");
-    }
-  }
-  for (const e of entries) await walk(e, "");
-  return out;
-}
-
-async function toBase64(file) {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let bin = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
-
-// Eine Datei: direkt senden (HTML oder ZIP). Mehrere Dateien/Ordner: als Dateiliste (JSON).
-async function send(path, method, picked) {
-  const JUNK = /(^|\/)(__MACOSX|\.DS_Store|Thumbs\.db|desktop\.ini|\.git|node_modules)(\/|$)|(^|\/)\._/;
-  picked = picked.filter(p => !JUNK.test(p.path));
-  const total = picked.reduce((n, p) => n + p.file.size, 0);
-  const most = limits.spMaxBytes || limits.maxBytes; // genaue Grenze je Spieltyp prüft der Server
-  if (total > most) throw new Error(`That's too big (${size(total)}, max ${size(most)} for a singleplayer game, ${size(limits.maxBytes)} for multiplayer).`);
-  if (picked.length === 1) {
-    const f = picked[0].file;
-    const zip = /\.zip$/i.test(f.name) || /zip/.test(f.type);
-    return api(path, { method, headers: { "content-type": zip ? "application/zip" : "text/html" }, body: f });
-  }
-  const mostFiles = limits.spMaxFiles || limits.maxFiles;
-  if (picked.length > mostFiles) throw new Error(`Too many files (${picked.length}, max ${mostFiles}).`);
-  const files = [];
-  for (const p of picked) files.push({ path: p.path, content: await toBase64(p.file), encoding: "base64" });
-  return api(path, { method, headers: { "content-type": "application/json" }, body: JSON.stringify({ files }) });
-}
+// Helfer liegen in /upload.js (auch vom Onboarding /welcome genutzt)
+const droppedFiles = Upload.droppedFiles, pickedFrom = Upload.pickedFrom;
+const send = (path, method, picked) => Upload.send(path, method, picked, limits, api);
 
 function done(el, text, warnings, link) {
   el.replaceChildren();
@@ -780,7 +777,6 @@ async function upload(picked) {
 }
 
 const drop = $("#drop");
-const pickedFrom = (input) => [...input.files].map(f => ({ path: f.webkitRelativePath || f.name, file: f }));
 $("#pickFile").addEventListener("click", () => $("#file").click());
 $("#pickFolder").addEventListener("click", () => $("#folder").click());
 $("#file").addEventListener("change", (e) => { upload(pickedFrom(e.target)); e.target.value = ""; });

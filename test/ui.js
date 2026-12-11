@@ -14,7 +14,7 @@ const BASE = `http://localhost:${PORT}`;
 const ROOT = path.join(__dirname, "..");
 const FIXTURE = path.join(__dirname, "fixtures", "example-game-artifact.html");
 const ok = (m) => console.log("✓", m);
-const PAGES = ["/", "/discover", "/developers", "/login", "/report", "/new", "/dashboard", "/customize", "/connect", "/admin"];
+const PAGES = ["/", "/welcome", "/discover", "/developers", "/login", "/report", "/new", "/dashboard", "/customize", "/connect", "/admin"];
 
 (async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "ui-test-"));
@@ -62,8 +62,10 @@ const PAGES = ["/", "/discover", "/developers", "/login", "/report", "/new", "/d
     await page.waitForFunction(() => /Sign-in link sent/.test(document.getElementById("toasts").textContent));
     await page.click("#devLink");
     await page.click("#signin");
-    await page.waitForURL(/\/dashboard/);
+    await page.waitForURL(/\/welcome/); // neuer Account: Onboarding zuerst
     await page.waitForFunction(() => /signed in/.test(document.getElementById("toasts").textContent));
+    await page.click("#skip");
+    await page.waitForURL(/\/dashboard/);
     ok("Rückmeldung beim Anmelden (Link verschickt, angemeldet)");
     for (const p of PAGES) {
       await page.goto(BASE + p);
