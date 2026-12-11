@@ -128,6 +128,7 @@
         <span class="pill live"></span>
         <span class="views"></span>
         <span class="files"></span>
+        <span class="blocks" title="Building blocks found in the game's code"></span>
         <span class="when"></span>
         <button type="button" class="pill lbbtn" hidden></button>
       </div>
@@ -213,7 +214,13 @@ function renderGame(g) {
   const t = $(".t", el); t.value = g.title;
   t.addEventListener("change", () => api(`/api/games/${g.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: t.value }) }).catch(e => alert(e.message)));
   t.addEventListener("keydown", (e) => { if (e.key === "Enter") t.blur(); });
-  $(".customize", el).href = "/customize?game=" + encodeURIComponent(g.id);
+  // Customize nur für Spiele, die eine fertige Lobby, Chat oder Bestenliste nutzen (beim Upload erkannt)
+  const NAMES = { lobby: "Lobby", chat: "Chat", leaderboard: "Leaderboard", state: "Shared state", host: "Host", moderation: "Moderation" };
+  const blocks = g.blocks || [];
+  $(".blocks", el).textContent = blocks.length ? "Uses " + blocks.map(b => NAMES[b] || b).join(", ") : "";
+  const custom = $(".customize", el);
+  if (blocks.some(b => ["lobby", "chat", "leaderboard"].includes(b))) custom.href = "/customize?game=" + encodeURIComponent(g.id);
+  else custom.remove();
   $(".open", el).href = g.url; $(".th", el).href = g.url; $(".th img", el).src = UI.thumb(g.id);
   $(".link", el).textContent = g.url;
   $(".copy", el).addEventListener("click", async (e) => {

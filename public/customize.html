@@ -41,7 +41,7 @@
   </nav>
   <div class="eyebrow">Building blocks</div>
   <h1 style="font-size:32px">Customize <span id="gtitle">…</span></h1>
-  <p class="muted">Change how the ready-made lobby, leaderboard and chat look in this game. Changes apply right away, no new upload needed. Games that build their own interface ignore this.</p>
+  <p class="muted">Change how the ready-made lobby, leaderboard and chat look in this game. Only the blocks found in the game's code are shown. Changes apply right away, no new upload needed.</p>
   <div id="msg"></div>
 
   <div class="cz">
@@ -54,6 +54,17 @@
       <fieldset><legend>Layout</legend><div class="variants" id="variants"></div></fieldset>
       <fieldset id="posBox" hidden><legend>Position</legend>
         <select id="position"><option value="left">Bottom left</option><option value="right">Bottom right</option></select>
+      </fieldset>
+      <fieldset id="lbBox" hidden><legend>Scores</legend>
+        <div class="grid2">
+          <label style="grid-column:1/-1">Counts for<select id="scope">
+            <option value="game">Whole game: all lobbies, kept permanently</option>
+            <option value="lobby">This lobby only: gone when the lobby closes</option>
+            <option value="both">Both: tabs "This lobby" and "All time"</option></select></label>
+          <label style="grid-column:1/-1">Show<select id="show">
+            <option value="manual">When the game opens it (e.g. after a round)</option>
+            <option value="always">Always on screen, in the corner</option></select></label>
+        </div>
       </fieldset>
       <fieldset><legend>Look <span class="muted small">(all blocks)</span></legend>
         <div class="grid2">
@@ -107,6 +118,8 @@ function render() {
   }));
   $("#posBox").hidden = block !== "chat";
   $("#position").value = c.chat.position;
+  $("#lbBox").hidden = block !== "leaderboard";
+  $("#scope").value = c.leaderboard.scope; $("#show").value = c.leaderboard.show;
   for (const k of ["accent", "background", "text"]) $("#" + k).value = c.theme[k];
   $("#font").value = c.theme.font; $("#radius").value = c.theme.radius; $("#radiusVal").textContent = c.theme.radius + " px";
   Multiplayer.preview($("#stage"), block, c, { title: gameTitle });
@@ -117,6 +130,7 @@ for (const k of ["accent", "background", "text"]) $("#" + k).addEventListener("i
 $("#font").addEventListener("change", (e) => setTheme("font", e.target.value));
 $("#radius").addEventListener("input", (e) => setTheme("radius", Number(e.target.value)));
 $("#position").addEventListener("change", (e) => { ui.chat = { ...(ui.chat || {}), position: e.target.value }; render(); });
+for (const k of ["scope", "show"]) $("#" + k).addEventListener("change", (e) => { ui.leaderboard = { ...(ui.leaderboard || {}), [k]: e.target.value }; render(); });
 document.querySelectorAll("[role=tab]").forEach(b => b.addEventListener("click", () => { block = b.dataset.block; render(); }));
 
 async function api(path, opts = {}) {
@@ -138,6 +152,15 @@ $("#reset").addEventListener("click", () => save(null));
 
 api(`/api/games/${id}`).then((g) => {
   gameTitle = g.title; $("#gtitle").textContent = "“" + g.title + "”"; document.title = "Customize " + g.title;
+  // Nur Bausteine, die das Spiel nutzt (beim Upload aus dem Code erkannt)
+  const used = ["lobby", "leaderboard", "chat"].filter(b => (g.blocks || []).includes(b));
+  document.querySelectorAll("[role=tab]").forEach(b => { b.hidden = !used.includes(b.dataset.block); });
+  if (!used.length) {
+    $(".cz").hidden = true;
+    say("This game doesn't use a ready-made lobby, chat or leaderboard, so there is nothing to customize. Once a new version uses one of them, it shows up here.");
+    return;
+  }
+  block = used[0];
   ui = g.ui || {}; render();
 }).catch((e) => say(e.message, true));
 </script>

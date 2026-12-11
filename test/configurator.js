@@ -19,6 +19,8 @@ const ok = (m) => console.log("✓", m);
       lobby: { variant: "sidebar", evil: "x" }, chat: { variant: "bubbles", position: "top" }, leaderboard: { variant: "<script>" }, other: 1 }),
       { theme: { accent: "#ff00aa", radius: 24 }, lobby: { variant: "sidebar" }, chat: { variant: "bubbles" } });
     assert.equal(sanitizeUi({}), null); assert.equal(sanitizeUi("x"), null);
+    assert.deepEqual(sanitizeUi({ leaderboard: { scope: "both", show: "always" } }), { leaderboard: { scope: "both", show: "always" } });
+    assert.equal(sanitizeUi({ leaderboard: { scope: "world", show: "blink" } }), null);
     ok("sanitizeUi: nur feste Auswahlwerte, Farben #rrggbb, Ecken 0–24");
 
     const port = 8000 + Math.floor(Math.random() * 900);
@@ -30,7 +32,7 @@ const ok = (m) => console.log("✓", m);
     const v = await fetch(B + "/auth/verify", { method: "POST", headers: { "content-type": "application/json", "x-requested-with": "app" }, body: JSON.stringify({ token: new URL(devLink).searchParams.get("token") }) });
     const cookie = v.headers.get("set-cookie").split(";")[0];
     const H = { cookie, "x-requested-with": "app" };
-    const html = `<!doctype html><html><head><title>Party</title></head><body><script>Multiplayer.lobby({ minPlayers: 1 }).then(r => { window.room = r; });</script></body></html>`;
+    const html = `<!doctype html><html><head><title>Party</title></head><body><script>Multiplayer.lobby({ minPlayers: 1 }).then(r => { window.room = r; }); window.showScores = () => Multiplayer.leaderboardBox("main");</script></body></html>`;
     const game = await (await fetch(B + "/api/games?title=Party", { method: "POST", headers: { ...H, "content-type": "text/html" }, body: html })).json();
 
     // Speichern über das Dashboard
@@ -82,6 +84,21 @@ const ok = (m) => console.log("✓", m);
     const after = await (await fetch(`${B}/api/games/${game.id}`, { headers: H })).json();
     assert.equal(after.ui, null);
     ok("Konfigurator: Vorschau aller Varianten mit Beispieldaten, Zurücksetzen");
+
+    // Nur genutzte Bausteine: Spiel ohne Bausteine hat kein Customize, Spiel nur mit Chat nur den Chat-Reiter
+    const plain = await (await fetch(B + "/api/games?title=Plain", { method: "POST", headers: { ...H, "content-type": "text/html" }, body: "<!doctype html><title>Plain</title><p>solo</p>" })).json();
+    const chatOnly = await (await fetch(B + "/api/games?title=Talk", { method: "POST", headers: { ...H, "content-type": "text/html" }, body: "<!doctype html><title>Talk</title><script>Multiplayer.join().then(r => Multiplayer.chatBox(r));</script>" })).json();
+    await cz.goto(`${B}/dashboard`);
+    await cz.waitForFunction((id) => document.querySelector(`[data-id="${id}"]`), plain.id);
+    assert.equal(await cz.locator(`[data-id="${plain.id}"] .customize`).count(), 0, "kein Customize ohne Bausteine");
+    assert.equal(await cz.locator(`[data-id="${game.id}"] .customize`).count(), 1);
+    assert.match(await cz.locator(`[data-id="${game.id}"] .blocks`).textContent(), /Lobby, Chat, Leaderboard/);
+    await cz.goto(`${B}/customize?game=${plain.id}`);
+    await cz.waitForFunction(() => /nothing to customize/.test(document.getElementById("msg").textContent));
+    await cz.goto(`${B}/customize?game=${chatOnly.id}`);
+    await cz.waitForFunction(() => document.querySelector("#stage #__mp_chat"));
+    assert.deepEqual(await cz.evaluate(() => [...document.querySelectorAll("[role=tab]")].filter(b => b.offsetParent !== null).map(b => b.dataset.block)), ["chat"]);
+    ok("Customize nur für Bausteine, die im Code des Spiels stecken");
     assert.deepEqual(errors, []);
     ok("keine JavaScript-Fehler");
     console.log("\nAlle Prüfungen bestanden.");
