@@ -193,6 +193,10 @@ dialog.ui-dlg .row { display: flex; gap: 10px; justify-content: flex-end; }
 dialog.ui-dlg select, dialog.ui-dlg textarea { width: 100%; margin-bottom: 16px; }
 
 /* ---------- Pro-only features (UI.proLock): same look everywhere ---------- */
+.pro-on { background: var(--signal-soft); border-radius: 6px; }
+.btn.pro-on { border-color: var(--signal-deep, #3b7a2c); }
+h4.pro-on { display: inline-flex; align-items: center; gap: 6px; padding: 3px 6px; margin-left: -6px; }
+.btn.pro-on .pro-badge { margin-left: 6px; }
 .pill.boosted { background: var(--ink); color: var(--signal); }
 .gcard .thumb { position: relative; }
 .gcard .thumb .pill.boosted { position: absolute; top: 8px; left: 8px; }

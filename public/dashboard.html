@@ -107,7 +107,8 @@
   .nums .on b { color: var(--signal-deep); }
   .mini { height: 4px; background: var(--sunk); margin-top: 4px; } .mini i { display: block; height: 100%; background: var(--signal-deep); max-width: 100%; }
   .mini.warn i { background: var(--warn); }
-  .game .actions { display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
+  .game .actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: center; }
+  .boostslot:empty { display: none; }
   details.menu { position: relative; }
   details.menu > summary { list-style: none; width: 34px; padding: 7px 0; }
   details.menu > summary::-webkit-details-marker { display: none; }
@@ -332,7 +333,6 @@
           <option value="unlisted">Link only</option>
           <option value="private" disabled>🔒 Private · Pro</option>
         </select>
-        <span class="boostslot"></span>
       </div>
     </div>
     <div class="nums">
@@ -342,6 +342,7 @@
     </div>
     <div class="actions">
       <a class="btn small primary open" target="_blank" rel="noopener">Play</a>
+      <span class="boostslot"></span>
       <button class="btn small copy" type="button">Copy link</button>
       <a class="btn small customize" title="Settings of the ready-made lobby, chat and leaderboard">Customize</a>
       <details class="menu">
@@ -381,9 +382,9 @@
       </div>
       <div class="det">
         <div><h4>Files</h4><div class="filelist muted small">Loading…</div></div>
-        <div><div class="addrbox"><h4>Address</h4><div class="addr"></div></div><h4>Versions</h4><div class="small muted when"></div></div>
+        <div><div class="addrbox"><h4 class="addrh">Address</h4><div class="addr"></div></div><h4>Versions</h4><div class="small muted when"></div></div>
         <div class="lbbox"><h4>Leaderboard</h4><div class="lbpanel small muted"></div></div>
-        <div class="statbox"><h4>Stats · last 30 days</h4><div class="statpanel small muted"></div></div>
+        <div class="statbox"><h4 class="stath">Stats · last 30 days</h4><div class="statpanel small muted"></div></div>
       </div>
     </details>
   </div>
@@ -703,6 +704,9 @@ function renderGame(g, detailsOpen) {
   // Eigene Adresse nur, wo man sie einstellen kann (Pro) oder schon eine hat; sonst kein Abschnitt und kein Hinweis
   if (limits.customAddress || g.address || (g.oldAddresses || []).length) renderAddress(g, $(".addr", el)); else $(".addrbox", el).remove();
   renderBoost(g, $(".boostslot", el));
+  // Pro-Nutzer sehen, was sie mit Pro bekommen: dieselben Stellen, grün unterlegt mit PRO
+  if ((limits.perks || {}).stats) UI.proMark($(".stath", el));
+  if (limits.plan === "pro" && $(".addrh", el)) UI.proMark($(".addrh", el));
   $(".when", el).textContent = `Updated ${ago(g.updatedAt)} · created ${ago(g.createdAt)}`;
   // Neue Version
   const replace = async (picked) => {
@@ -797,8 +801,8 @@ function renderBoost(g, slot) {
   const perks = limits.perks || {}, hours = limits.boostHours || 24;
   if (!perks.boost) return slot.replaceChildren(UI.proLock("Boost", `Put “${g.title}” at the top of Discover for ${hours} hours.`));
   if (g.boostedUntil) return slot.replaceChildren(UI.el("span", { class: "pill boosted", title: "Shown at the top of Discover, marked as boosted", textContent: `Boosted · ${hoursLeft(g.boostedUntil)} left` }));
-  const b = UI.el("button", { type: "button", class: "btn small", title: `Shows “${g.title}” at the top of Discover for ${hours} hours, marked as boosted. One boost per week.`, textContent: "Boost on Discover" });
-  if (limits.boostNextAt) { b.disabled = true; b.textContent = `Next boost in ${hoursLeft(limits.boostNextAt)}`; b.title = "You can boost one game per week."; }
+  const b = UI.proMark(UI.el("button", { type: "button", class: "btn small", title: `Shows “${g.title}” at the top of Discover for ${hours} hours, marked as boosted. One boost per week.`, textContent: "Boost" }));
+  if (limits.boostNextAt) { b.disabled = true; b.firstChild.textContent = `Boost in ${hoursLeft(limits.boostNextAt)}`; b.title = "You can boost one game per week."; }
   b.addEventListener("click", async () => {
     if (!await UI.confirm(`Boost “${g.title}”? It shows at the top of Discover for ${hours} hours, marked as boosted. You can boost one game per week.`, { ok: "Boost now" })) return;
     try { await UI.run(b, () => api(`/api/games/${g.id}/boost`, { method: "POST" }), { done: "Boosted" }); UI.toast(`“${g.title}” is boosted on Discover`); await loadMe(); loadGames(); }
@@ -818,7 +822,7 @@ function renderStats(g, panel) {
     panel.replaceChildren(
       UI.el("div", { class: "bars", "aria-label": "Plays per day" }, ...d.days.map(x => UI.el("i", { class: x.plays ? "" : "zero", style: `height:${Math.max(4, x.plays / max * 100)}%`, title: `${x.day}: ${UI.plural(x.plays, "play", "plays")}` + (mp ? `, up to ${x.peak} playing` : "") }))),
       UI.el("div", { class: "statnums" }, stat(num(t.plays7), "plays, 7 days"), stat(num(t.plays30), "plays, 30 days"),
-        mp ? stat(num(t.peak30), "most playing at once") : null, mp ? stat(t.avgMinutes + " min", "avg. time in a lobby") : null));
+        mp ? stat(num(t.peak30), "peak players") : null, mp ? stat(t.avgMinutes + " min", "per player") : null));
   }).catch(err => { panel.textContent = err.message; });
 }
 

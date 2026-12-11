@@ -61,6 +61,13 @@
     return b;
   }
 
+  // The counterpart for Pro accounts: the same spot, tinted green with a PRO badge, so they see what Pro gives them
+  function proMark(target) {
+    target.classList.add("pro-on");
+    target.append(el("span", { class: "pro-badge", title: "Included in your Pro plan", textContent: "Pro" }));
+    return target;
+  }
+
   // ---------- Feedback: every action answers visibly ----------
   // Toast bottom right. kind: "ok" (default), "err", "info". Optional action: { label, onClick }.
   function toast(text, kind = "ok", action) {
@@ -152,5 +159,5 @@
   const toastAfterReload = (text) => sessionStorage.setItem("ui-toast", text);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initHeader); else initHeader();
 
-  global.UI = { thumb, el, ago, plural, gameCard, avatar, proLock, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, me, toastAfterReload };
+  global.UI = { thumb, el, ago, plural, gameCard, avatar, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, me, toastAfterReload };
 })(window);
