@@ -125,7 +125,7 @@ When the host changes (`onHost`), the new host continues from `room.state`; noth
 
 ## Limits (the server enforces them)
 
-{{MAX_PLAYERS}} players per room. Messages up to {{MAX_MESSAGE_KB}} KB, about {{MSGS_PER_SECOND}} per second per player (more are dropped). Presence up to {{MAX_PRESENCE_KB}} KB, shared state up to {{STATE_KB}} KB, chat lines up to 300 characters and 1 per second. Rooms without any message for 30 minutes close. Design for these numbers; never work around them by sending more often.
+{{MAX_PLAYERS}} players per room. Messages up to {{MAX_MESSAGE_KB}} KB, about {{MSGS_PER_SECOND}} per second per player (more are dropped). Presence up to {{MAX_PRESENCE_KB}} KB, shared state up to {{STATE_KB}} KB, chat lines up to {{CHAT_CHARS}} characters and {{CHAT_PER_SECOND}} per second. Rooms without any message for {{IDLE_MIN}} minutes close. Design for these numbers; never work around them by sending more often.
 
 ## Checklist before publishing
 
