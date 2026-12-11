@@ -9,6 +9,7 @@ const { createStore } = require("./lib/store");
 const { createAuth, createDevMailer } = require("./lib/auth");
 const { attachRelay, cleanText } = require("./lib/relay");
 const { createLeaderboards } = require("./lib/leaderboard");
+const { sanitizeUi } = require("./lib/ui-config");
 const { createModeration, REPORT_REASONS } = require("./lib/moderation");
 const { createGames, GameError } = require("./lib/games");
 const { createMcpHandler } = require("./lib/mcp");
@@ -158,6 +159,7 @@ function gameView(g, req) {
     createdAt: g.createdAt, updatedAt: g.updatedAt,
     live: relay.gameStats(g.id),
     leaderboards: store.leaderboardNames(g.id).length,
+    ui: g.ui || null,
     status: g.status || "active", statusBy: g.statusBy || null,
     ...(g.warnings && g.warnings.length ? { warnings: g.warnings } : {}),
   };
@@ -190,7 +192,9 @@ async function readGameInput(req) {
 
 // SDK und Artifact-Adapter in jedes hochgeladene Spiel einsetzen
 function injectRuntime(html, gameId, req) {
-  const site = { name: CONFIG.siteName, app: appUrl(req), report: `${appUrl(req)}/report?game=${gameId}` };
+  const g = store.gameById(gameId);
+  // ui: Aussehen der fertigen SDK-Ansichten aus dem Baustein-Konfigurator (gilt sofort, ohne neuen Upload)
+  const site = { name: CONFIG.siteName, app: appUrl(req), report: `${appUrl(req)}/report?game=${gameId}`, ...(g && g.ui ? { ui: g.ui } : {}) };
   const tags = `<script>window.MULTIPLAYER_GAME=${JSON.stringify(gameId)};window.HOST_INFO=${JSON.stringify(site).replace(/</g, "\\u003c")};</script>` +
     `<script src="/multiplayer.js"></script><script src="/host.js"></script>`;
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + tags);
@@ -454,7 +458,7 @@ async function handle(req, res) {
   }
 
   // Hübsche Pfade für die Plattform-Seiten
-  const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html", "/connect": "/connect.html" };
+  const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html", "/connect": "/connect.html", "/customize": "/customize.html" };
   if (req.method === "GET" && pages[p]) return serveStatic(req, res, pages[p]);
   // Alte deutsche Pfade (frühere Links, Tests, Anleitung) leiten auf die englischen um
   const OLD = { "/entdecken": "/discover", "/melden": "/report", "/neu": "/new", "/anleitung.md": "/guide.md" };
@@ -623,6 +627,8 @@ async function handle(req, res) {
       }
       if (req.method === "PATCH") {
         const b = await readJson(req);
+        if (b.ui !== undefined) store.updateGame(game.id, { ui: b.ui === null ? null : sanitizeUi(b.ui) }); // Baustein-Konfigurator
+        if (b.title === undefined && b.visibility === undefined) return json(res, 200, gameView(store.gameById(game.id), req));
         return json(res, 200, gameView(games.update(user, game.id, { title: b.title, visibility: b.visibility }), req));
       }
       if (req.method === "DELETE") {

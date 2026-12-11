@@ -115,6 +115,20 @@ Multiplayer.leaderboardBox("main");                          // ready-made overl
 - Scores are numbers. Names are filtered and cut to {{NAME_CHARS}} characters. Scores come from the browser, so don't promise prizes.
 - `submit`/`top` throw when not hosted (e.g. in a chat preview): wrap them in `try`.
 
+### Look of the ready-made blocks
+
+`Multiplayer.lobby()`, `Multiplayer.chatBox()` and `Multiplayer.leaderboardBox()` need **no design code**. Don't pass colors, fonts or sizes. The game's creator picks the layout (e.g. lobby as card, sidebar or top bar; leaderboard as list, podium or small corner list; chat panel or bubbles, left or right) and the colors in their {{SITE_NAME}} dashboard under "Customize". Changes apply without a new upload. Tell the user they can do that.
+
+If the user wants a look that the dashboard can't give, style the blocks from the game's own CSS with `::part()`, hover included:
+
+```css
+::part(button primary) { background: #222; color: #fff; }
+::part(button):hover { filter: brightness(1.1); }
+::part(player me) { outline: 2px solid gold; }
+```
+
+Parts: `lobby`, `lobby-header`, `lobby-title`, `code`, `players`, `player`, `me`, `avatar`, `host-tag`, `button`, `primary`, `start`, `invite`, `waiting`, `chat`, `chat-head`, `chat-lines`, `chat-input`, `chat-send`, `chat-message`, `mine`, `leaderboard`, `leaderboard-title`, `leaderboard-list`, `entry`, `rank`, `score`, `podium`, `podium-place`. For a completely own interface, skip the ready-made blocks and use the calls above (`room.peers`, `room.state`, `room.chat`, `lb.top`).
+
 ## Patterns that work
 
 **Host decides, everyone sees:** only the host writes the game flow into `room.state`; players send their moves to the host with `room.send`. Example quiz:

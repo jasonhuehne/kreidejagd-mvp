@@ -136,6 +136,7 @@
     <div class="actions">
       <a class="btn small primary open" target="_blank" rel="noopener">Play</a>
       <button class="btn small copy">Copy link</button>
+      <a class="btn small customize" title="Look of the ready-made lobby, leaderboard and chat">Customize</a>
       <label class="btn small" title="Choose an HTML file or a ZIP, or drop a folder onto this card">New version<input type="file" class="replace" accept=".html,.htm,.zip,text/html,application/zip" hidden></label>
       <button class="btn small ghost danger del">Delete</button>
     </div>
@@ -212,6 +213,7 @@ function renderGame(g) {
   const t = $(".t", el); t.value = g.title;
   t.addEventListener("change", () => api(`/api/games/${g.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: t.value }) }).catch(e => alert(e.message)));
   t.addEventListener("keydown", (e) => { if (e.key === "Enter") t.blur(); });
+  $(".customize", el).href = "/customize?game=" + encodeURIComponent(g.id);
   $(".open", el).href = g.url; $(".th", el).href = g.url; $(".th img", el).src = UI.thumb(g.id);
   $(".link", el).textContent = g.url;
   $(".copy", el).addEventListener("click", async (e) => {
