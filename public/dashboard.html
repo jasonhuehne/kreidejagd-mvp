@@ -133,7 +133,7 @@
   .profile-card .avatar { width: 48px; height: 48px; }
   .profile-card form { display: flex; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 240px; }
   .profile-card input { flex: 1; min-width: 160px; }
-  .det { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin-top: 12px; font-size: 13.5px; }
+  .det { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 22px; margin-top: 12px; font-size: 13.5px; }
   .det h4 { margin: 0 0 6px; font: 400 11px var(--pixel); text-transform: uppercase; color: var(--faint); letter-spacing: .03em; }
   .det h4 + * { margin-top: 0; }
   .det > div > h4:not(:first-child) { margin-top: 14px; }
@@ -364,8 +364,8 @@
       </div>
       <div class="det">
         <div><h4>Files</h4><div class="filelist muted small">Loading…</div></div>
-        <div><h4>Address</h4><div class="addr"></div><h4>Who can find it</h4><div class="small muted vistext"></div></div>
-        <div><h4>Leaderboard</h4><div class="lbpanel small muted"></div><h4>Versions</h4><div class="small muted when"></div></div>
+        <div><h4>Address</h4><div class="addr"></div><h4>Versions</h4><div class="small muted when"></div></div>
+        <div class="lbbox"><h4>Leaderboard</h4><div class="lbpanel small muted"></div></div>
       </div>
     </details>
   </div>
@@ -475,6 +475,8 @@ function renderPlansTable() {
 }
 const openPlans = (e) => { e.preventDefault(); $("#plansDlg").showModal(); };
 $("#comparePlans").addEventListener("click", openPlans);
+// Gesperrte Pro-Funktionen (UI.proLock) öffnen hier den Planvergleich
+document.addEventListener("ui:pro", (e) => { e.preventDefault(); $("#plansDlg").showModal(); });
 $("#closePlans").addEventListener("click", () => $("#plansDlg").close());
 $("#plansDlg").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
@@ -638,7 +640,8 @@ function renderGame(g, detailsOpen) {
   // Sichtbarkeit (Punkt zeigt den Zustand) und genutzte Bausteine
   const vis = $(".vis", el); vis.value = g.visibility; vis.classList.add(g.visibility);
   const VIS = { public: "Everyone: listed on Discover.", unlisted: "Only people who have the link." };
-  $(".vistext", el).textContent = VIS[g.visibility] || "";
+  vis.title = VIS[g.visibility] || "";
+
   vis.addEventListener("change", () => api(`/api/games/${g.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ visibility: vis.value }) })
     .then(() => { UI.toast(vis.value === "public" ? `“${g.title}” is now listed on Discover` : `“${g.title}” is now only for people with the link`); return loadGames(); })
     .catch(e => { vis.value = g.visibility; UI.fail(null, e.message); }));
@@ -664,9 +667,12 @@ function renderGame(g, detailsOpen) {
     if (loaded) return; loaded = true;
     api(`/api/games/${g.id}`).then(d => renderFiles($(".filelist", el), d.files || [])).catch(err => { $(".filelist", el).textContent = err.message; });
     const panel = $(".lbpanel", el);
+    if (!panel) return;
     if (g.leaderboards) { panel.textContent = "Loading…"; api(`/api/games/${g.id}/leaderboards`).then(d => renderBoards(g, panel, d)).catch(err => { panel.textContent = err.message; }); }
-    else panel.textContent = blocks.includes("leaderboard") ? "No scores yet." : "Not used by this game.";
+    else panel.textContent = "No scores yet.";
   };
+  if (!blocks.includes("leaderboard")) $(".lbbox", el).remove(); // nur zeigen, was das Spiel nutzt
+  $("summary", more).textContent = "Details: picture & description, files, address" + (blocks.includes("leaderboard") ? ", leaderboard" : "");
   more.addEventListener("toggle", () => { if (more.open) loadDetails(); });
   if (detailsOpen) { more.open = true; loadDetails(); }
   renderAddress(g, $(".addr", el));
@@ -780,7 +786,7 @@ function renderAddress(g, box) {
     const kids = [UI.el("span", { class: "pre", style: "flex-basis:100%", textContent: g.address ? g.address : "Random: " + g.id })];
     if (g.oldAddresses && g.oldAddresses.length) kids.push(UI.el("span", { style: "flex-basis:100%", textContent: `Old links still work: ${g.oldAddresses.join(", ")}` }));
     if (limits.customAddress) kids.push(btn(g.address ? "Change address" : "Choose your own address", "", edit));
-    else kids.push(UI.el("span", { class: "muted small", textContent: "With Pro you pick it, like my-game. " }), UI.el("span", { class: "pill", textContent: "Pro" }));
+    else kids.push(UI.proLock("Choose your own address", "Your own address like my-game instead of a random one."));
     if (g.address) kids.push(btn("Use random link", "ghost", async () => { if (await UI.confirm(`Remove the address “${g.address}”? Old links keep redirecting to the game.`, { ok: "Use random link" })) save(null); }));
     box.replaceChildren(...kids);
   };

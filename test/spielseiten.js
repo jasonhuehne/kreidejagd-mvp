@@ -270,6 +270,20 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     await page.goto(B + "/dashboard");
     await page.waitForSelector("#profHandle");
     assert.equal(await page.inputValue("#profHandle"), "reader");
+    // Ersteller (Free): Details zeigen nur, was geht; Pro-Funktionen einheitlich gesperrt
+    const cctx = await browser.newContext();
+    await cctx.addCookies([{ name: creator.cookie.split("=")[0], value: creator.cookie.split("=").slice(1).join("="), url: B }]);
+    const cp = await cctx.newPage();
+    cp.on("pageerror", (e) => errors.push(e.message));
+    await cp.goto(B + "/dashboard");
+    await cp.waitForSelector(`.game[data-id="${game.id}"]`);
+    await cp.click(`.game[data-id="${game.id}"] details.more > summary`);
+    const card = `.game[data-id="${game.id}"]`;
+    assert.ok(await cp.isVisible(`${card} .addr .pro-lock`), "eigene Adresse: Pro-Schloss");
+    assert.equal(await cp.locator(`${card} .lbbox`).count(), 0, "keine Bestenliste, wenn nicht genutzt");
+    assert.ok(!(await cp.textContent(card)).includes("Who can find it"));
+    await cp.click(`${card} .addr .pro-lock`);
+    assert.ok(await cp.isVisible("#plansDlg"), "Schloss öffnet den Planvergleich");
     assert.deepEqual(errors, []);
     ok("Browser: Discover → Spielseite, Like mit Rückmeldung, Kommentar posten, melden, Profil; ohne Account lesen und zur Anmeldung");
 

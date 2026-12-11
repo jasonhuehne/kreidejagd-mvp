@@ -191,3 +191,14 @@ dialog.ui-dlg .row { display: flex; gap: 10px; justify-content: flex-end; }
 .gcard .thumb.shot img, .page-cover.shot img { image-rendering: auto; }
 .avatar { image-rendering: pixelated; border-radius: 8px; border: 1px solid var(--line); flex: none; object-fit: cover; }
 dialog.ui-dlg select, dialog.ui-dlg textarea { width: 100%; margin-bottom: 16px; }
+
+/* ---------- Pro-only features (UI.proLock): same look everywhere ---------- */
+.pro-lock { display: inline-flex; align-items: center; gap: 8px; font: 600 14px/1 var(--font); color: var(--faint); background: var(--sunk);
+  border: 1.5px dashed var(--line-strong); border-radius: 8px; padding: 7px 8px 7px 10px; cursor: pointer; }
+.pro-lock:hover { color: var(--muted); border-color: var(--muted); }
+.pro-lock .lock { width: 10px; height: 12px; flex: none; background:
+  linear-gradient(currentColor, currentColor) 0 5px / 10px 7px no-repeat,
+  linear-gradient(currentColor, currentColor) 2px 0 / 2px 5px no-repeat,
+  linear-gradient(currentColor, currentColor) 6px 0 / 2px 5px no-repeat,
+  linear-gradient(currentColor, currentColor) 2px 0 / 6px 2px no-repeat; image-rendering: pixelated; }
+.pro-badge { font: 400 10px/1 var(--pixel); text-transform: uppercase; letter-spacing: .04em; padding: 4px 5px; background: var(--ink); color: var(--signal); }
