@@ -48,6 +48,9 @@
 <script>
 const id = new URLSearchParams(location.search).get("game") || new URLSearchParams(location.search).get("spiel") || "";
 const $ = (s) => document.querySelector(s);
+// Aus dem Chat gemeldet: Nachricht vorausfüllen
+const pre = new URLSearchParams(location.search).get("text");
+if (pre) $("#text").value = pre.slice(0, 2000);
 const box = $("#box");
 function done(text, err) {
   box.replaceChildren(UI.el("div", { id: "result" },

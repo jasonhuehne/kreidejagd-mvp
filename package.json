@@ -2,11 +2,11 @@
   "name": "kreidejagd-mvp",
   "version": "0.1.0",
   "private": true,
-  "description": "Hosting für Multiplayer-Browserspiele: Upload, öffentlicher Link, Relay und SDK",
+  "description": "Hosting f\u00fcr Multiplayer-Browserspiele: Upload, \u00f6ffentlicher Link, Relay und SDK",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/hosting.js && node test/moderation.js && node test/chat-upload.js && node test/multi-file.js && node test/security.js && node test/oauth.js"
+    "test": "node test/hosting.js && node test/moderation.js && node test/chat-upload.js && node test/multi-file.js && node test/security.js && node test/oauth.js && node test/bausteine.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

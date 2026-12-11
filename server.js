@@ -631,6 +631,7 @@ const mcp = createMcpHandler({
 });
 
 const relay = attachRelay(server, {
+  blockedWords: () => mod.settings().blockedWords || [], // gleiche Wortliste wie bei der Upload-Prüfung, auch für Chat und Namen
   gameExists: (id) => {
     if (mod.settings().killSwitch) return false;
     if (id === "_lokal") return CONFIG.devMode; // offener Test-Raum ohne Spiel (alte Demo /kreidejagd.html) nur lokal
