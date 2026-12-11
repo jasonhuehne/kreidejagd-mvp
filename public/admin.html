@@ -133,7 +133,7 @@ const BY = { scan: "automatic check", reports: "reports" };
 const ACTIONS = { report: "Report", "auto-hide": "Taken offline automatically", "scan-hold": "Held by check", "scan-flag": "Flagged by check",
   "game-block": "Game blocked", "game-approve": "Game approved", "game-delete": "Game deleted", "user-block": "Account blocked",
   "user-unblock": "Account unblocked", "report-dismissed": "Report dismissed", "report-resolved": "Report resolved", "report-open": "Report reopened",
-  settings: "Rules changed", "kill-on": "Kill switch ON", "kill-off": "Kill switch OFF" };
+  settings: "Rules changed", "game-reset-address": "Address reset", "user-plan": "Plan changed", "game-release-address": "Address released", "kill-on": "Kill switch ON", "kill-off": "Kill switch OFF" };
 let reasons = {}, overview = null, tab = "overview";
 
 // Kleiner DOM-Helfer: Texte immer per textContent, damit Titel/Meldungen keinen Code einschleusen
@@ -228,6 +228,14 @@ function gameButtons(g) {
     const note = prompt(`Block “${g.title}”. Reason (for the audit log):`); if (note === null) return;
     act(() => post(`/api/admin/games/${g.id}`, { action: "block", note }));
   } }, "Block"));
+  if (g.address) out.push(h("button", { class: "btn small", title: "Back to the random link. The name stays reserved for this game and old links redirect.", onclick: () => {
+    const note = prompt(`Reset the address “${g.address}” of “${g.title}”. Reason (for the audit log):`); if (note === null) return;
+    act(() => post(`/api/admin/games/${g.id}`, { action: "reset-address", note }));
+  } }, "Reset address"));
+  if (g.oldAddresses && g.oldAddresses.length && !g.address) out.push(h("button", { class: "btn small", title: "Free the old names for others. Old links stop working.", onclick: () => {
+    if (!confirm(`Release ${g.oldAddresses.join(", ")}? Others can then take these names and old links stop working.`)) return;
+    act(() => post(`/api/admin/games/${g.id}`, { action: "release-address" }));
+  } }, "Release old names"));
   if (g.status !== "active") out.push(h("button", { class: "btn small act-approve", onclick: () => act(() => post(`/api/admin/games/${g.id}`, { action: "approve" })) }, "Approve"));
   return out;
 }
@@ -237,9 +245,9 @@ async function loadGames() {
   const { games } = await api("/api/admin/games");
   const f = $("#gameFilter").value, q = $("#gameSearch").value.trim().toLowerCase();
   const list = games.filter(g => (f === "all" || (f === "attention" ? (g.status !== "active" || g.reportsOpen || (g.scan && g.scan.level !== "none" && g.scan.level !== "low")) : g.status === f))
-    && (!q || [g.title, g.id, g.ownerEmail].some(x => x.toLowerCase().includes(q))));
+    && (!q || [g.title, g.id, g.ownerEmail, g.address || ""].some(x => x.toLowerCase().includes(q))));
   $("#games").replaceChildren(...(list.length ? list.map(g => h("tr", { "data-game": g.id },
-    h("td", {}, h("strong", {}, g.title), h("div", { class: "muted small mono" }, g.id), g.visibility === "unlisted" ? h("div", { class: "muted small" }, "link only") : null,
+    h("td", {}, h("strong", {}, g.title), h("div", { class: "muted small mono" }, g.id + (g.address ? " · " + g.address : "")), g.visibility === "unlisted" ? h("div", { class: "muted small" }, "link only") : null,
       g.files && g.files.length > 1 ? h("details", { class: "small files" }, h("summary", {}, `${g.files.length} files`),
         ...g.files.map(f => h("div", {}, h("a", { class: "mono", href: `/api/admin/games/${g.id}/source?file=${encodeURIComponent(f.path)}`, target: "_blank", rel: "noopener" }, f.path),
           h("span", { class: "muted" }, ` ${Math.max(1, Math.round(f.bytes / 1024))} KB`)))) : null,
@@ -264,7 +272,8 @@ async function loadUsers() {
   const q = $("#userSearch").value.trim().toLowerCase();
   const list = users.filter(u => !q || u.email.includes(q));
   $("#users").replaceChildren(...list.map(u => h("tr", { "data-user": u.email },
-    h("td", {}, u.email), h("td", {}, u.role === "admin" ? "Admin" : "User"), h("td", {}, when(u.createdAt)),
+    h("td", {}, u.email), h("td", {}, u.role === "admin" ? "Admin" : "User", " · ", u.plan === "pro" ? "Pro" : "Free", " ",
+      h("button", { class: "btn small ghost", title: "Set the plan by hand (no billing yet)", onclick: () => act(() => post(`/api/admin/users/${u.id}`, { action: "plan", plan: u.plan === "pro" ? "free" : "pro" })) }, u.plan === "pro" ? "Make Free" : "Make Pro")), h("td", {}, when(u.createdAt)),
     h("td", {}, u.games), h("td", {}, u.reports || h("span", { class: "muted" }, "0")),
     h("td", {}, u.blocked ? pill("blocked") : pill("active", "Active"), u.blockedNote ? h("div", { class: "small" }, u.blockedNote) : null),
     h("td", {}, u.blocked

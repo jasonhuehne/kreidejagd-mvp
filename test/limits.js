@@ -21,7 +21,7 @@ const MB = 1024 * 1024;
   for (const group of Object.keys(PLANS.free)) {
     assert.deepEqual(Object.keys(PLANS.pro[group]).sort(), Object.keys(PLANS.free[group]).sort(), `pro.${group} hat dieselben Schlüssel wie free`);
     for (const [k, v] of Object.entries(PLANS.free[group])) {
-      assert.ok(Number.isFinite(v) && v > 0, `free.${group}.${k} ist eine positive Zahl`);
+      assert.ok(typeof v === "boolean" || (Number.isFinite(v) && v > 0), `free.${group}.${k} ist eine positive Zahl oder ein Schalter`);
       assert.ok(PLANS.pro[group][k] >= v, `pro.${group}.${k} ist nicht kleiner als free`);
     }
   }
