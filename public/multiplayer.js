@@ -27,6 +27,12 @@
  *   room.me.name / room.setName("Lea")             // Spielername (gefiltert), peers() enthält name
  *   room.chat.send("hi") / room.chat.messages() / room.chat.onMessage(m => …)  // m = { id, from, name, text, at }
  *
+ * Bestenliste (dauerhaft, pro Spiel, ohne Account; pro Name zählt der Bestwert):
+ *   const lb = Multiplayer.leaderboard("main", { order: "desc" })   // "asc" z. B. für Zeiten
+ *   await lb.submit(1234, { name: "Lea" })        // -> { rank, best, improved }
+ *   await lb.top(10)                               // -> { entries: [{ rank, name, score }] }
+ *   Multiplayer.leaderboardBox("main")             // fertige Anzeige (Overlay)
+ *
  * Multiplayer.join() lehnt mit err.code "full" | "locked" | "gone" ab, wenn man nicht in den Raum kommt.
  *
  * Reißt die Verbindung kurz ab (Handy-Bildschirm aus, WLAN-Wechsel), verbindet das SDK selbst neu und
@@ -40,7 +46,7 @@
   "use strict";
   if (global.Multiplayer) return; // schon geladen (z. B. vom Hosting automatisch eingefügt)
 
-  const PRESENCE_INTERVAL_MS = 50; // höchstens 20 Presence-Updates pro Sekunde
+  const PRESENCE_INTERVAL_MS = 50; // höchstens 20 Presence-Updates pro Sekunde (oder weniger, wenn der Plan weniger erlaubt)
 
   // Kurzer Raumcode ohne verwechselbare Zeichen (kein I, L, O, 0, 1), gut am Handy einzutippen
   const DEFAULT_ROOM = "MAIN";
@@ -68,6 +74,8 @@
   // Name merken, wo der Browser es erlaubt (in der Sandbox oft nicht)
   function loadName() { try { return sessionStorage.getItem("mp_name") || localStorage.getItem("mp_name") || ""; } catch { return ""; } }
   function saveName(n) { try { sessionStorage.setItem("mp_name", n); localStorage.setItem("mp_name", n); } catch { /* egal */ } }
+
+  let lastRoom = null; // für Namen in der Bestenliste
 
   function join(opts = {}) {
     const url = new URL(location.href);
@@ -109,6 +117,15 @@
       }
 
       // Presence wird gebündelt: nur der jeweils letzte Stand geht raus.
+      // Presence nie schneller schicken, als der Server erlaubt (sonst gehen Stände verloren). Die Hälfte des
+      // Nachrichtenbudgets bleibt für send/setState/Chat; das Budget gilt pro Spieler und pro Raum (geteilt).
+      let presenceInterval = PRESENCE_INTERVAL_MS, rate = null;
+      function applyRate(r = rate, players = peers.size + 1) {
+        rate = r;
+        if (!r || !r.perSecond) return;
+        const perPlayer = Math.min(r.perSecond, r.room ? r.room / Math.max(1, players) : Infinity);
+        presenceInterval = Math.max(PRESENCE_INTERVAL_MS, Math.ceil(1000 / (perPlayer * 0.5)));
+      }
       let pendingPresence, lastPresence, lastSentJson = "", flushTimer = null, lastFlush = 0;
       function flushPresence() {
         flushTimer = null;
@@ -157,7 +174,7 @@
           pendingPresence = state;
           lastPresence = state;
           if (!flushTimer) {
-            const wait = Math.max(0, PRESENCE_INTERVAL_MS - (performance.now() - lastFlush));
+            const wait = Math.max(0, presenceInterval - (performance.now() - lastFlush));
             flushTimer = setTimeout(flushPresence, wait);
           }
           return Promise.resolve();
@@ -240,6 +257,7 @@
               const first = !me;
               if (!m.resumed) me = { id: m.id, name: m.name }; // neuer Platz (z. B. zu lange weg): neue ID
               else me.name = m.name;
+              applyRate(m.rate, (m.peers || []).length + 1);
               myKey = m.key;
               singleRoom = !!m.singleRoom;
               if (m.room) roomId = m.room; // der Server kann einen anderen Raum zuweisen (z. B. ein Raum pro Spiel)
@@ -253,7 +271,7 @@
               if (m.lobby) lobby = Object.freeze({ ...m.lobby });
               host = m.host || null;
               setStatus("connected");
-              if (first) resolve(room);
+              if (first) { lastRoom = room; resolve(room); }
               else {
                 // eigenen Stand wieder verteilen und Liegengebliebenes nachsenden
                 if (lastPresence !== undefined) { lastSentJson = ""; pendingPresence = lastPresence; flushPresence(); }
@@ -298,10 +316,12 @@
               break;
             case "join":
               peers.set(m.peer, { peer: m.peer, name: m.name, presence: null });
+              applyRate();
               emitPeers();
               break;
             case "leave":
               peers.delete(m.peer);
+              applyRate();
               emitPeers();
               break;
             case "presence": {
@@ -610,5 +630,46 @@
     return started;
   }
 
-  global.Multiplayer = { join, lobby, chatBox };
+
+  // ---------- Bestenliste ----------
+  function leaderboard(board = "main", opts = {}) {
+    const game = opts.game || global.MULTIPLAYER_GAME;
+    const base = `${location.protocol}//${location.host}/g/${encodeURIComponent(game || "")}/_lb/${encodeURIComponent(board)}`;
+    async function call(method, body, query = "") {
+      if (!game) throw Object.assign(new Error("Leaderboards work only on the hosted game"), { code: "unavailable" });
+      // text/plain: kein CORS-Vorab-Request nötig (Spiele laufen in der Sandbox)
+      const r = await fetch(base + query, body ? { method, headers: { "content-type": "text/plain" }, body: JSON.stringify(body) } : { method });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw Object.assign(new Error(d.error || "Leaderboard error"), { code: r.status === 429 ? "too_fast" : r.status === 409 ? "too_many_boards" : "error" });
+      return d;
+    }
+    return {
+      board,
+      submit(score, o = {}) {
+        const name = o.name || (lastRoom && lastRoom.me && lastRoom.me.name) || loadName() || "Player";
+        return call("POST", { score, name, order: opts.order });
+      },
+      top(limit = 10) { return call("GET", null, `?limit=${encodeURIComponent(limit)}`); },
+    };
+  }
+  async function leaderboardBox(board = "main", opts = {}) {
+    await whenBody();
+    const { host, root } = mount("__mp_lb", 2147483603);
+    const list = el("ul", {}, el("li", { className: "empty" }, "Loading…"));
+    const card = el("div", { className: "card", role: "dialog", "aria-label": "Leaderboard" },
+      el("div", { className: "top" }, el("div", { className: "eyebrow" }, "Leaderboard"), el("h2", {}, opts.title || document.title || "Best scores")),
+      el("div", { className: "body" }, list,
+        el("div", { className: "sec" }, el("button", { type: "button", className: "primary wide", on: { click: () => host.remove() } }, "Close"))));
+    root.append(el("div", { className: "ov", on: { click: (e) => { if (e.target === e.currentTarget) host.remove(); } } }, card));
+    try {
+      const d = await leaderboard(board, opts).top(opts.limit || 10);
+      const me = (lastRoom && lastRoom.me && lastRoom.me.name) || "";
+      list.replaceChildren(...(d.entries.length ? d.entries.map(e => el("li", { className: e.name === me ? "me" : "" },
+        el("div", { className: "p" }, el("span", { className: "av", textContent: String(e.rank) }), el("span", { className: "n" }, e.name),
+          el("strong", {}, (opts.format || String)(e.score))))) : [el("li", { className: "empty" }, "No scores yet. Be the first!")]));
+    } catch (err) { list.replaceChildren(el("li", { className: "empty" }, err.message)); }
+    return { element: host, close() { host.remove(); } };
+  }
+
+  global.Multiplayer = { join, lobby, chatBox, leaderboard, leaderboardBox };
 })(window);
