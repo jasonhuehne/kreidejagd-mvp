@@ -118,7 +118,7 @@ const ok = (m) => console.log("✓", m);
     await cz.waitForFunction((id) => document.querySelector(`[data-id="${id}"]`), plain.id);
     assert.equal(await cz.locator(`[data-id="${plain.id}"] .customize`).count(), 0, "kein Customize ohne Bausteine");
     assert.equal(await cz.locator(`[data-id="${game.id}"] .customize`).count(), 1);
-    assert.match(await cz.locator(`[data-id="${game.id}"] .blocks`).textContent(), /Lobby, Chat, Leaderboard/);
+    assert.deepEqual(await cz.locator(`[data-id="${game.id}"] .tags .tag2`).allTextContents(), ["Lobby", "Chat", "Leaderboard"]);
     await cz.goto(`${B}/customize?game=${plain.id}`);
     await cz.waitForFunction(() => /nothing to customize/.test(document.getElementById("msg").textContent));
     await cz.goto(`${B}/customize?game=${chatOnly.id}`);

@@ -19,7 +19,7 @@ const { createMailer } = require("./lib/mail");
 const bundle = require("./lib/bundle");
 const { parseTrustProxy, createClientInfo, APP_SECURITY_HEADERS } = require("./lib/net");
 const { ADDRESS_MIN, ADDRESS_MAX } = require("./lib/address");
-const { limitsFor, maxOverPlans, SERVER: SERVER_LIMITS, DEFAULT_PLAN } = require("./lib/limits");
+const { PLANS, limitsFor, maxOverPlans, SERVER: SERVER_LIMITS, DEFAULT_PLAN } = require("./lib/limits");
 
 const CONFIG = {
   port: Number(process.env.PORT) || 8080,
@@ -184,7 +184,22 @@ function userLimits(user) {
   const usedBytes = store.gamesByOwner(user.id).reduce((n, g) => n + (g.bytes || 0), 0);
   return { plan: l.plan, maxGames: h.maxGamesPerUser, maxBytes: h.maxGameBytes, maxFileBytes: h.maxFileBytes, maxFiles: h.maxFiles,
     maxAccountBytes: h.maxAccountBytes, usedBytes, maxPlayersPerRoom: l.relay.maxPlayersPerRoom, leaderboards: l.leaderboard.maxBoards,
-    customAddress: h.customAddress || isAdmin(user), addressPattern: { min: ADDRESS_MIN, max: ADDRESS_MAX }, addressBase: addressBase() };
+    maxRoomsPerGame: l.relay.maxRoomsPerGame, maxPlayersPerGame: l.relay.maxPlayersPerGame, leaderboardEntries: l.leaderboard.maxEntries,
+    customAddress: h.customAddress || isAdmin(user), addressPattern: { min: ADDRESS_MIN, max: ADDRESS_MAX }, addressBase: addressBase(),
+    plans: planOverview() };
+}
+
+// Free und Pro nebeneinander (Planvergleich im Dashboard); Werte nur aus lib/limits.js
+function planOverview() {
+  const out = {};
+  for (const name of Object.keys(PLANS)) {
+    const l = PLANS[name];
+    out[name] = { maxGames: l.hosting.maxGamesPerUser, maxAccountBytes: l.hosting.maxAccountBytes, maxGameBytes: l.hosting.maxGameBytes,
+      maxFileBytes: l.hosting.maxFileBytes, maxFiles: l.hosting.maxFiles, maxRoomsPerGame: l.relay.maxRoomsPerGame,
+      maxPlayersPerRoom: l.relay.maxPlayersPerRoom, msgsPerSecond: l.relay.msgsPerSecond, stateBytes: l.state.maxBytes,
+      leaderboards: l.leaderboard.maxBoards, leaderboardEntries: l.leaderboard.maxEntries, customAddress: !!l.hosting.customAddress };
+  }
+  return out;
 }
 
 // Spielinhalt aus einer REST-Anfrage: HTML-Datei, ZIP oder JSON { files: [{ path, content, encoding }] }

@@ -105,6 +105,7 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
 
     // 6. Upload per API-Schlüssel (so wird später der Connector hochladen)
     await page.click("#connect summary");
+    await page.click("#connect details.nerd summary"); // „For developers“
     await page.click("#newKey");
     await page.waitForSelector("#keyOut .notice");
     const key = (await page.textContent("#keyOut")).match(/sk_[\w-]+/)[0];
@@ -120,6 +121,7 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     page.on("dialog", (d) => d.accept());
     await page.reload();
     await page.waitForSelector(`.game[data-id="${link.split("/").filter(Boolean).pop()}"]`);
+    await page.click(`.game[data-id="${link.split("/").filter(Boolean).pop()}"] .menu summary`); // ⋯-Menü
     await page.click(`.game[data-id="${link.split("/").filter(Boolean).pop()}"] .del`);
     await a.waitForFunction(() => /allein spielbar/.test(document.getElementById("status").textContent), null, { timeout: 5000 });
     assert.equal((await fetch(link)).status, 404);
