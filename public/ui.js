@@ -45,10 +45,96 @@
       ),
     );
   }
-  global.UI = { thumb, el, ago, plural, gameCard };
-  // Nav: show "Dashboard" instead of "Sign in" when logged in
-  document.addEventListener("DOMContentLoaded", () => {
-    const n = document.querySelector("[data-auth-link]");
-    if (n) fetch("/api/me").then((r) => { if (r.ok) { n.textContent = "Dashboard"; n.href = "/dashboard"; } }).catch(() => {});
-  });
+  // ---------- Feedback: every action answers visibly ----------
+  // Toast bottom right. kind: "ok" (default), "err", "info". Optional action: { label, onClick }.
+  function toast(text, kind = "ok", action) {
+    let box = document.getElementById("toasts");
+    if (!box) { box = el("div", { class: "toasts", id: "toasts", role: "status" }); box.setAttribute("aria-live", "polite"); document.body.append(box); }
+    const icon = kind === "err" ? "!" : kind === "info" ? "i" : "✓";
+    const t = el("div", { class: "toast " + kind }, el("span", { class: "ic", textContent: icon }), el("span", { textContent: text }));
+    if (action) t.append(el("button", { type: "button", textContent: action.label, onclick: () => { action.onClick(); close(); } }));
+    const close = () => { t.classList.add("out"); setTimeout(() => t.remove(), 230); };
+    box.append(t);
+    while (box.children.length > 3) box.firstChild.remove();
+    setTimeout(close, kind === "err" ? 5200 : 2800);
+    return t;
+  }
+  // Button confirms the click: "Saved ✓" for a moment, then back to its label.
+  function done(btn, text = "Saved") {
+    if (!btn) return;
+    if (btn._label == null) btn._label = btn.innerHTML;
+    clearTimeout(btn._t);
+    btn.classList.remove("is-busy", "is-err"); btn.classList.add("is-done"); btn.textContent = text + " ✓";
+    btn._t = setTimeout(() => { btn.classList.remove("is-done"); btn.innerHTML = btn._label; btn._label = null; }, 1600);
+  }
+  function fail(btn, message) {
+    toast(message || "That didn't work. Please try again.", "err");
+    if (!btn) return;
+    btn.classList.remove("is-busy", "is-done"); btn.classList.add("is-err"); btn.disabled = false;
+    setTimeout(() => btn.classList.remove("is-err"), 900);
+  }
+  function busy(btn, on = true) { if (!btn) return; btn.classList.toggle("is-busy", on); btn.disabled = on; }
+  // Run an action with a button: busy while it runs, then "Done ✓" + toast, or an error toast.
+  async function run(btn, fn, { done: label = "Saved", toast: msg } = {}) {
+    busy(btn, true);
+    try { const r = await fn(); busy(btn, false); done(btn, label); if (msg) toast(msg); return r; }
+    catch (e) { busy(btn, false); fail(btn, e && e.message); throw e; }
+  }
+  // Short green glow on an element (e.g. a field or row that was just saved)
+  function flash(node) { if (!node) return; node.classList.remove("flash-ok"); void node.offsetWidth; node.classList.add("flash-ok"); }
+  async function copy(text, btn, what = "Link") {
+    try { await navigator.clipboard.writeText(text); done(btn, "Copied"); toast(`${what} copied`); return true; }
+    catch { toast("Couldn't copy. Select the text and copy it yourself.", "err"); return false; }
+  }
+
+  // Dialogs in our own look instead of the browser's confirm()/prompt()
+  function dialog({ text, ok = "OK", cancel = "Cancel", danger = false, input = null }) {
+    return new Promise((resolve) => {
+      const d = el("dialog", { class: "ui-dlg" });
+      const field = input ? el("input", { type: "text", id: "uiInput", placeholder: input.placeholder || "", value: input.value || "" }) : null;
+      const okBtn = el("button", { type: "submit", class: "btn " + (danger ? "danger-solid" : "primary"), id: "uiOk", value: "ok", textContent: ok });
+      const form = el("form", { method: "dialog" },
+        el("p", { textContent: text }), field,
+        el("div", { class: "row" }, el("button", { type: "button", class: "btn", id: "uiCancel", textContent: cancel, onclick: () => d.close("cancel") }), okBtn));
+      d.append(form);
+      d.addEventListener("close", () => { const yes = d.returnValue !== "cancel" && d.returnValue !== ""; d.remove(); resolve(input ? (yes ? field.value : null) : yes); });
+      d.addEventListener("cancel", () => { d.returnValue = "cancel"; });
+      form.addEventListener("submit", () => { d.returnValue = "ok"; });
+      document.body.append(d); d.showModal(); (field || okBtn).focus();
+    });
+  }
+  const confirmBox = (text, opts = {}) => dialog({ text, ...opts });
+  const ask = (text, opts = {}) => dialog({ text, input: { placeholder: opts.placeholder, value: opts.value }, ok: opts.ok || "OK" });
+
+  // ---------- Shared header: signed-in state, admin tab, current page ----------
+  const me = fetch("/api/me").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  function initHeader() {
+    const here = location.pathname.replace(/\/$/, "") || "/";
+    for (const a of document.querySelectorAll("[data-nav]")) {
+      const on = a.dataset.nav === here || (a.dataset.nav === "/#pricing" && here === "/pricing");
+      a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page");
+    }
+    const head = document.querySelector("header.site");
+    if (head) { const s = () => head.classList.toggle("scrolled", scrollY > 4); addEventListener("scroll", s, { passive: true }); s(); }
+    me.then((u) => {
+      for (const n of document.querySelectorAll("[data-signed-in]")) n.hidden = !u;
+      for (const n of document.querySelectorAll("[data-signed-out]")) n.hidden = !!u;
+      for (const n of document.querySelectorAll("[data-admin]")) n.hidden = !(u && u.isAdmin);
+      const who = document.getElementById("who"); if (who && u) who.textContent = u.email;
+    });
+    const out = document.getElementById("logout");
+    if (out) out.addEventListener("click", async () => {
+      busy(out, true);
+      await fetch("/auth/logout", { method: "POST", headers: { "x-requested-with": "app" } }).catch(() => {});
+      sessionStorage.setItem("ui-toast", "You're signed out. See you soon!");
+      location.href = "/";
+    });
+    // A toast that should survive a page change (sign-out, sign-in, delete …)
+    const pending = sessionStorage.getItem("ui-toast");
+    if (pending) { sessionStorage.removeItem("ui-toast"); toast(pending); }
+  }
+  const toastAfterReload = (text) => sessionStorage.setItem("ui-toast", text);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initHeader); else initHeader();
+
+  global.UI = { thumb, el, ago, plural, gameCard, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, me, toastAfterReload };
 })(window);

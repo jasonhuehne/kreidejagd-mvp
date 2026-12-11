@@ -3,218 +3,212 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{SITE_NAME}} – Instantly host your multiplayer game with a single prompt</title>
-<meta name="description" content="Turn the game you made with Claude, ChatGPT or Gemini into a multiplayer game your friends can join from a link. One sentence, free to start.">
+<title>{{SITE_NAME}} – Deploy your own multiplayer game with one prompt</title>
+<meta name="description" content="Made a game with Claude, ChatGPT or Gemini? Say “put it online” and get a link your friends can join. Rooms, live sync and hosting included.">
 <link rel="icon" href="/img/mark.svg">
 <link rel="stylesheet" href="/style.css">
 <style>
-  :root { --nav-h: 66px; }
-  nav.top { height: var(--nav-h); padding: 0; }
+  /* ---------- Hero ---------- */
+  .hero { display: grid; grid-template-columns: 1.15fr 1fr; gap: 56px; align-items: center; padding: 48px 0 24px; }
+  .hero h1 { font-size: clamp(44px, 5.6vw, 70px); line-height: .98; letter-spacing: -.04em; margin: 14px 0 22px; }
+  .hero h1 .hl { background: linear-gradient(transparent 62%, var(--signal) 62%, var(--signal) 94%, transparent 94%); }
+  .hero .lead { max-width: 500px; margin: 0; font-size: 20px; }
+  .hero .cta { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 30px; }
+  .hero .cta small { color: var(--faint); font-size: 14px; width: 100%; }
+  .scene { position: relative; display: grid; place-items: center; min-height: 360px; }
+  .scene .buddy-big { position: absolute; right: 0; top: -18px; width: 116px; height: 116px; image-rendering: pixelated; z-index: 2; }
+  .chat { background: var(--surface); border: 1.5px solid var(--ink); border-radius: 18px; box-shadow: 6px 6px 0 var(--ink); padding: 20px; width: min(420px, 100%); display: grid; gap: 12px; }
+  .chat .m { font-size: 16px; max-width: 88%; }
+  .chat .m.u { justify-self: end; background: var(--sunk); border-radius: 14px 14px 4px 14px; padding: 10px 14px; }
+  .chat .result { display: flex; gap: 12px; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+  .chat .result img { width: 72px; height: 46px; border-radius: 6px; image-rendering: pixelated; }
+  .chat .result b { display: block; font-weight: 600; }
+  .chat .result small { color: var(--signal-deep); font-family: var(--mono); font-size: 12.5px; }
+  .chat .result .btn { margin-left: auto; }
 
-  /* ---------- Swipe slides: one step per screen ---------- */
-  .deck { position: relative; }
-  .track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: none; overscroll-behavior-x: contain; }
-  .track::-webkit-scrollbar { display: none; }
-  .slide { flex: 0 0 100%; scroll-snap-align: start; min-height: calc(100svh - var(--nav-h)); display: grid; align-items: center; }
-  .slide .inner { max-width: 1120px; margin: 0 auto; padding: 24px 28px 96px; width: 100%; display: grid; grid-template-columns: 1.1fr 1fr; gap: 56px; align-items: center; }
-  .slide:nth-child(1) { background: var(--bg); }
-  .slide:nth-child(2) { background: #eef4e6; }
-  .slide:nth-child(3) { background: #f3efe4; }
-
-  .top-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 26px; }
-  .free { display: inline-flex; align-items: center; gap: 8px; background: var(--signal); color: var(--ink); border: 1.5px solid var(--ink); padding: 5px 12px; font: 400 12px var(--pixel); text-transform: uppercase; }
-  .path { display: flex; gap: 4px; flex-wrap: wrap; }
-  .path span { display: inline-flex; align-items: center; gap: 8px; font: 600 14px var(--font); color: var(--faint); padding: 5px 12px 5px 5px; border-radius: 999px; border: 1.5px solid transparent; }
-  .path span b { width: 24px; height: 24px; display: grid; place-items: center; background: var(--line); color: var(--muted); font: 400 12px var(--pixel); }
-  .path span.on { background: var(--surface); color: var(--ink); border-color: var(--ink); }
-  .path span.on b, .path span.done b { background: var(--ink); color: var(--signal); }
-
-  .slide h1 { font-size: clamp(44px, 6vw, 80px); line-height: .98; letter-spacing: -.04em; margin: 0 0 20px; }
-  .slide h1.long { font-size: clamp(40px, 4.6vw, 64px); }
-  .slide h1 .hl { background: linear-gradient(transparent 62%, var(--signal) 62%, var(--signal) 94%, transparent 94%); }
-  .slide p.lead { font-size: 21px; max-width: 480px; margin: 0; color: var(--muted); }
-  .slide .cta { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 30px; }
-  .slide .cta small { color: var(--faint); font-size: 14px; }
-
-  .scene { position: relative; display: grid; place-items: center; min-height: 380px; }
-  .scene .buddy-big { position: absolute; width: 128px; height: 128px; image-rendering: pixelated; z-index: 2; }
-  .card-x { background: var(--surface); border: 1.5px solid var(--ink); border-radius: 18px; box-shadow: 6px 6px 0 var(--ink); padding: 20px; width: min(420px, 100%); display: grid; gap: 12px; }
-  .m { font-size: 16px; max-width: 88%; }
-  .m.u { justify-self: end; background: var(--sunk); border-radius: 14px 14px 4px 14px; padding: 10px 14px; }
-  .file { display: flex; align-items: center; gap: 14px; }
-  .file .ic { width: 52px; height: 64px; background: var(--signal-soft); border: 1.5px solid var(--ink); display: grid; place-items: center; font: 400 12px var(--pixel); flex: none; }
-  .file b { display: block; font: 600 18px var(--mono); }
-  .file small { color: var(--muted); font-size: 14px; }
-  .chip { justify-self: end; display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 5px 10px; font: 500 13px var(--mono); background: var(--surface); }
-  .chip i { width: 14px; height: 16px; background: var(--signal-soft); border: 1px solid var(--ink); }
-  .result { display: flex; gap: 12px; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
-  .result img { width: 72px; height: 46px; border-radius: 6px; image-rendering: pixelated; }
-  .result b { display: block; font-weight: 600; }
-  .result small { color: var(--signal-deep); font-family: var(--mono); font-size: 12.5px; }
-  .result .btn { margin-left: auto; }
-  .login { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); background: var(--bg); border-radius: 10px; padding: 8px 12px; }
-  .login .ok { width: 18px; height: 18px; background: var(--signal); border: 1.5px solid var(--ink); display: grid; place-items: center; font: 700 11px var(--font); color: var(--ink); }
-
-  .arrows { position: absolute; left: 0; right: 0; bottom: 28px; display: flex; justify-content: center; align-items: center; gap: 14px; pointer-events: none; }
-  .arrows > * { pointer-events: auto; }
-  .arrows button.arrow { width: 44px; height: 44px; border-radius: 10px; border: 1.5px solid var(--ink); background: var(--surface); font: 400 16px var(--pixel); cursor: pointer; }
-  .arrows button.arrow:disabled { opacity: .3; cursor: default; }
-  .dots { display: flex; gap: 8px; }
-  .dots button { width: 12px; height: 12px; padding: 0; border: 0; background: var(--line-strong); cursor: pointer; }
-  .dots button.on { background: var(--ink); }
-
-  /* ---------- Second section: what's inside ---------- */
-  section.more { padding: 88px 0 0; }
-  .shead { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 28px; }
+  /* ---------- Sections ---------- */
+  section.band { padding: 88px 0 0; }
+  .shead { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 26px; }
   .shead h2 { font-size: 36px; margin: 8px 0 0; }
   .shead p { margin: 8px 0 0; color: var(--muted); max-width: 560px; }
-  .parts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-  .part { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; display: flex; flex-direction: column; gap: 10px; }
-  .part .eyebrow { color: var(--faint); }
-  .part h3 { font-size: 21px; margin: 0; }
-  .part p { margin: 0; color: var(--muted); font-size: 15px; flex: 1; }
-  .part pre { margin: 6px 0 0; font-size: 12.5px; }
 
-  @media (max-width: 860px) {
-    .slide .inner { grid-template-columns: 1fr; gap: 24px; padding: 16px 20px 84px; }
-    .scene { min-height: 240px; }
-    .scene .buddy-big, .arrows button.arrow { display: none; }
-    .parts { grid-template-columns: 1fr; }
-    nav.top .hide-sm { display: none; }
+  /* Three ways */
+  .ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .way { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; display: flex; flex-direction: column; gap: 10px; text-decoration: none; color: inherit; transition: transform .12s, border-color .12s, box-shadow .12s; }
+  .way:hover { color: inherit; border-color: var(--ink); transform: translateY(-3px); box-shadow: 0 4px 0 var(--ink); }
+  .way .top { display: flex; align-items: center; gap: 10px; }
+  .way .n { width: 30px; height: 30px; display: grid; place-items: center; background: var(--ink); color: var(--signal); font: 400 14px var(--pixel); }
+  .way .rec { font: 400 11px var(--pixel); text-transform: uppercase; background: var(--signal); border: 1px solid var(--ink); padding: 2px 6px; margin-left: auto; }
+  .way h3 { font-size: 22px; margin: 6px 0 0; }
+  .way p { margin: 0; color: var(--muted); font-size: 15.5px; flex: 1; }
+  .way pre { margin: 6px 0 0; font-size: 12.5px; }
+  .way .go { font-weight: 600; font-size: 15px; margin-top: 4px; }
+  .way:hover .go { color: var(--signal-deep); }
+
+  /* Comparison */
+  .compare { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow-x: auto; }
+  .compare table { min-width: 640px; font-size: 15px; }
+  .compare th, .compare td { padding: 13px 18px; }
+  .compare thead th { font: 700 20px/1.2 var(--display); color: var(--ink); letter-spacing: -.01em; vertical-align: bottom; padding-top: 22px; }
+  .compare thead th small { display: block; font: 500 13.5px var(--font); color: var(--muted); margin-top: 4px; letter-spacing: 0; }
+  .compare tbody th { font-weight: 500; color: var(--muted); font-size: 14.5px; width: 28%; }
+  .compare .us { background: #fbfdf8; }
+  .compare .pro { background: var(--signal-soft); }
+  .compare td.no { color: var(--faint); }
+  .compare td.self { color: var(--muted); }
+  .compare tfoot td { border-bottom: 0; padding-bottom: 22px; }
+  .compare .yes::before { content: "✓ "; color: var(--signal-deep); font-weight: 700; }
+
+  /* Developers band */
+  .dev { background: var(--ink); color: #e8efe9; border-radius: 18px; padding: 40px; display: grid; grid-template-columns: 1fr 1.1fr; gap: 40px; align-items: center; }
+  .dev .eyebrow { color: var(--signal); }
+  .dev h2 { color: #fff; font-size: 34px; margin: 10px 0 12px; }
+  .dev p { color: #b9c4bd; margin: 0; }
+  .dev ul { list-style: none; padding: 0; margin: 18px 0 24px; display: grid; gap: 8px; }
+  .dev li::before { content: ""; display: inline-block; width: 8px; height: 8px; background: var(--signal); margin-right: 10px; vertical-align: 1px; }
+  .dev pre { background: #111815; margin: 0; font-size: 13px; }
+  .dev .btn:not(.primary) { background: transparent; color: #fff; border-color: #5f6a63; }
+  .dev .btn:not(.primary):hover { border-color: #fff; }
+
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: 1fr; gap: 28px; padding-top: 24px; }
+    .scene { min-height: 0; }
+    .scene .buddy-big { display: none; }
+    .ways { grid-template-columns: 1fr; }
+    .dev { grid-template-columns: 1fr; padding: 28px; }
+    .shead { flex-direction: column; align-items: start; }
   }
 </style>
 </head>
 <body>
+{{HEADER}}
+<main class="page" id="main">
 <div class="wrap">
-  <nav class="top">
-    <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
-    <span class="spacer"></span>
-    <a class="link hide-sm" href="/discover">Play games</a>
-    <a class="link hide-sm" href="#inside">How it's built</a>
-    <a class="link" href="/login" data-auth-link>Sign in</a>
-  </nav>
-</div>
 
-<main class="deck" aria-roledescription="carousel" aria-label="Get started in three steps">
-  <div class="track" id="track">
-    <section class="slide" aria-label="Step 1 of 3">
-      <div class="inner">
-        <div>
-          <div class="top-row"><span class="free">Free to start</span><div class="path"><span class="on"><b>1</b>Get the skill</span><span><b>2</b>Add it to your AI</span><span><b>3</b>Put it online</span></div></div>
-          <h1 class="long">Instantly host your multiplayer game <span class="hl">with a single prompt.</span></h1>
-          <p class="lead">Rooms, live sync and a link for your friends, without servers or code. It starts with our skill: one small file for your AI.</p>
-          <div class="cta"><a class="btn primary big" href="/SKILL.md" download="SKILL.md">Download the skill</a><small>Free to start · works with Claude, ChatGPT, Gemini</small></div>
-        </div>
-        <div class="scene" aria-hidden="true">
-          <div class="card-x">
-            <div class="file"><span class="ic">MD</span><div><b>SKILL.md</b><small>Multiplayer games for {{SITE_NAME}}</small></div></div>
-            <div class="login"><span class="ok">✓</span>How to build games for 2 to 16 players</div>
-            <div class="login"><span class="ok">✓</span>Works in the chat preview and online</div>
-            <div class="login"><span class="ok">✓</span>How to put it online in one sentence</div>
-          </div>
-          <img class="buddy-big" src="/img/mascot-wave.svg" alt="" style="right:2%;top:-40px">
-        </div>
+  <section class="hero">
+    <div>
+      <span class="eyebrow">Multiplayer hosting for games made in chat</span>
+      <h1>Deploy your own multiplayer game <span class="hl">with one prompt.</span></h1>
+      <p class="lead">Made a game with Claude, ChatGPT or Gemini? Say “put it online” and get a link your friends can join. Rooms, live sync and hosting are included.</p>
+      <div class="cta">
+        <a class="btn primary big" href="/dashboard" id="heroStart">Get started</a>
+        <a class="btn big" href="/SKILL.md" download="SKILL.md" id="heroSkill">Download the skill</a>
+        <small>Free to start · players never need an account</small>
       </div>
-    </section>
-    <section class="slide" aria-label="Step 2 of 3">
-      <div class="inner">
-        <div>
-          <div class="top-row"><span class="free">Free to start</span><div class="path"><span class="done"><b>1</b>Get the skill</span><span class="on"><b>2</b>Add it to your AI</span><span><b>3</b>Put it online</span></div></div>
-          <h1>Drop it into your AI. <span class="hl">Ask for a game.</span></h1>
-          <p class="lead">Add the file to a Claude project, a custom GPT or a Gemini Gem. Then just describe the game you want.</p>
-        </div>
-        <div class="scene" aria-hidden="true">
-          <div class="card-x">
-            <span class="chip"><i></i>SKILL.md</span>
-            <div class="m u">Make a game where my friends and I race to catch falling stars!</div>
-            <div class="m">Here's “Star Catch”, ready for up to 8 players. Want a timer?</div>
-          </div>
-          <img class="buddy-big" src="/img/mascot.svg" alt="" style="left:-10px;bottom:-26px">
-        </div>
-      </div>
-    </section>
-    <section class="slide" aria-label="Step 3 of 3">
-      <div class="inner">
-        <div>
-          <div class="top-row"><span class="free">Free to start</span><div class="path"><span class="done"><b>1</b>Get the skill</span><span class="done"><b>2</b>Add it to your AI</span><span class="on"><b>3</b>Put it online</span></div></div>
-          <h1>Say “put it online”. <span class="hl">Play with friends.</span></h1>
-          <p class="lead">A quick login with your email, and you get your link. Friends open it and play together, live. They don't need an account.</p>
-          <div class="cta"><a class="btn primary big" href="/SKILL.md" download="SKILL.md">Download the skill</a><a class="btn big" href="/discover">Play some games</a></div>
-        </div>
-        <div class="scene" aria-hidden="true">
-          <div class="card-x">
-            <div class="m u">Put it online!</div>
-            <div class="login"><span class="ok">✓</span>Signed in with mia@… · took 10 seconds</div>
-            <div class="m">Done! Send this link to your friends:</div>
-            <div class="result"><img class="t0" alt=""><div><b>Star Catch</b><small>play.example/star-catch</small></div><span class="btn small primary">Copy</span></div>
-          </div>
-          <img class="buddy-big" src="/img/mascot-cheer.svg" alt="" style="right:-6px;top:-46px">
-        </div>
-      </div>
-    </section>
-  </div>
-  <div class="arrows">
-    <button class="arrow" id="prev" aria-label="Previous step">&lt;</button>
-    <div class="dots" id="dots"><button aria-label="Step 1" class="on"></button><button aria-label="Step 2"></button><button aria-label="Step 3"></button></div>
-    <button class="arrow" id="nextS" aria-label="Next step">&gt;</button>
-  </div>
-</main>
-
-<section class="more" id="inside">
-  <div class="wrap">
-    <div class="shead"><div><span class="eyebrow">How it's built</span><h2>Three parts, all included</h2><p>You never need to touch these. If you're curious or want to go further, here's what's behind the three steps.</p></div><a class="btn small" href="/developers">Developer docs</a></div>
-    <div class="parts">
-      <div class="part"><span class="eyebrow">1 · Skill</span><h3>Teaches your AI</h3><p>Rules for games that run in one file, the room API and patterns for turns, hosts and scores.</p>
-<pre>const room = await Multiplayer.join();</pre></div>
-      <div class="part"><span class="eyebrow">2 · Connector</span><h3>Publishes from chat</h3><p>An MCP connector with <code>publish_game</code> and <code>update_game</code>. New versions keep the same link.</p>
-<pre>&gt; put it online</pre></div>
-      <div class="part"><span class="eyebrow">3 · Hosting &amp; SDK</span><h3>Runs the game</h3><p>Every link is a room. Presence and messages over a WebSocket relay, games sandboxed on their own domain.</p>
-<pre>room.send("guess", { word });</pre></div>
     </div>
-  </div>
-</section>
+    <div class="scene" aria-hidden="true">
+      <div class="chat">
+        <div class="m u">Make it multiplayer and put it online!</div>
+        <div class="m">Done! Send this link to your friends:</div>
+        <div class="result"><img class="t0" alt=""><div><b>Star Catch</b><small>star-catch.play.example</small></div><span class="btn small primary">Copy</span></div>
+      </div>
+      <img class="buddy-big" src="/img/mascot-cheer.svg" alt="">
+    </div>
+  </section>
 
-<section class="more" id="discover" hidden>
-  <div class="wrap">
-    <div class="shead"><div><span class="eyebrow">Made by people like you</span><h2>Games to play right now</h2></div><a class="btn small" href="/discover">See all</a></div>
+  <section class="band" id="ways">
+    <div class="shead"><div><span class="eyebrow">How it works</span><h2>Three ways to go online</h2><p>Pick whatever fits. All three end the same way: a link that friends open to play together, live.</p></div></div>
+    <div class="ways">
+      <a class="way" href="/dashboard#connect">
+        <div class="top"><span class="n">1</span><span class="rec">Easiest</span></div>
+        <h3>Publish from your AI chat</h3>
+        <p>Connect Claude, ChatGPT or Gemini once. From then on, one sentence puts your game online, and the next one updates it under the same link.</p>
+        <pre>&gt; put it online</pre>
+        <span class="go">Connect your AI →</span>
+      </a>
+      <a class="way" href="/developers#sdk">
+        <div class="top"><span class="n">2</span></div>
+        <h3>Use the SDK</h3>
+        <p>Add multiplayer to any browser game: rooms, players and messages, plus a ready-made lobby, chat and leaderboard if you want them.</p>
+        <pre>const room = await Multiplayer.join();</pre>
+        <span class="go">Read the SDK docs →</span>
+      </a>
+      <a class="way" href="/dashboard#put">
+        <div class="top"><span class="n">3</span></div>
+        <h3>Upload &amp; host</h3>
+        <p>Already have the files? Drop an HTML file, a ZIP or a whole folder and get a public link. New versions keep the same link.</p>
+        <pre>index.html · img/ · sounds/</pre>
+        <span class="go">Upload a game →</span>
+      </a>
+    </div>
+  </section>
+
+  <section class="band" id="pricing">
+    <div class="shead"><div><span class="eyebrow">Compare</span><h2>Start free, or do it all yourself</h2><p>What you get with {{SITE_NAME}}, and what you'd have to build and run if you host a multiplayer game on your own.</p></div></div>
+    <div class="compare">
+      <table>
+        <thead><tr><th></th><th class="us">Free<small>$0, to get started</small></th><th class="pro">Pro<small>$9/month or $79/year</small></th><th>Host it yourself<small>your server, your time</small></th></tr></thead>
+        <tbody id="cmp"></tbody>
+        <tfoot><tr><td><a class="small" href="/limits">Every limit in detail</a></td><td class="us"><a class="btn primary small" href="/dashboard">Start free</a></td><td class="pro"><span class="pill">Coming soon</span></td><td></td></tr></tfoot>
+      </table>
+    </div>
+  </section>
+
+  <section class="band" id="developers">
+    <div class="dev">
+      <div>
+        <span class="eyebrow">For developers</span>
+        <h2>Under the hood, it's yours.</h2>
+        <p>Everything the one-prompt flow uses is open to you too.</p>
+        <ul>
+          <li>Multiplayer SDK: rooms, presence, messages, shared state</li>
+          <li>MCP connector with OAuth for Claude, ChatGPT and Gemini</li>
+          <li>REST API for uploads from scripts and CI</li>
+          <li>SKILL.md and a build guide your AI can read</li>
+        </ul>
+        <a class="btn primary" href="/developers">Read the developer docs</a>
+        <a class="btn" href="/guide.md">Guide for AIs</a>
+      </div>
+<pre>const room = await Multiplayer.join();
+
+room.presence({ name: "Lea", score: 0 });
+room.on("star", (data, from) =&gt; {
+  /* someone caught a star */
+});
+room.send("star", { id: 3 });</pre>
+    </div>
+  </section>
+
+  <section class="band" id="discover" hidden>
+    <div class="shead"><div><span class="eyebrow">Made by people like you</span><h2>Games to play right now</h2></div><a class="btn small" href="/discover">See all games</a></div>
     <div class="ggrid" id="grid"></div>
-  </div>
-</section>
+  </section>
 
-<div class="wrap">
-  <footer class="site">
-    <span style="display:inline-flex;gap:8px;align-items:center"><img src="/img/mark.svg" alt="" width="18" height="18" style="image-rendering:pixelated">{{SITE_NAME}}</span>
-    <a href="/discover">Play games</a><a href="/dashboard">My games</a><a href="/developers">Developers</a>
-    <span class="spacer"></span><span>Free to start · Local demo</span>
-  </footer>
 </div>
-
+</main>
+{{FOOTER}}
 <script src="/ui.js"></script>
 <script>
   document.querySelectorAll(".t0").forEach((e) => { e.src = UI.thumb("star-catch", 0); });
 
-  // ---------- Slides ----------
-  const track = document.getElementById("track");
-  const slides = [...track.children];
-  const dots = [...document.querySelectorAll("#dots button")];
-  let cur = 0;
-  const go = (i) => track.scrollTo({ left: Math.max(0, Math.min(slides.length - 1, i)) * track.clientWidth });
-  function sync() {
-    cur = Math.round(track.scrollLeft / track.clientWidth);
-    dots.forEach((d, i) => d.classList.toggle("on", i === cur));
-    document.getElementById("prev").disabled = cur === 0;
-    document.getElementById("nextS").disabled = cur === slides.length - 1;
+  // Signed in: "Get started" goes straight to the dashboard and says so
+  UI.me.then((u) => { if (u) document.getElementById("heroStart").textContent = "Go to your dashboard"; });
+  document.getElementById("heroSkill").addEventListener("click", () => UI.toast("SKILL.md is downloading. Add it to your AI's project or instructions."));
+
+  // Comparison: Free and Pro values come from the server (lib/limits.js), self-hosting is a fixed list
+  const MB = 1024 * 1024;
+  const size = (b) => (b >= 1024 * MB ? `${Math.round(b / 1024 / MB)} GB` : `${Math.round(b / MB)} MB`);
+  const row = (label, free, pro, self) => {
+    const td = (v, cls) => UI.el("td", { class: cls + (v === "–" ? " no" : v === "✓" ? " yes" : ""), textContent: v === "✓" ? "Included" : v });
+    return UI.el("tr", {}, UI.el("th", { textContent: label }), td(free, "us"), td(pro, "pro"), UI.el("td", { class: "self", textContent: self }));
+  };
+  function renderCompare(p) {
+    const f = p.free, x = p.pro;
+    document.getElementById("cmp").replaceChildren(
+      row("Setup", "One prompt", "One prompt", "Server, domain, TLS, WebSockets"),
+      row("Games", String(f.maxGames), String(x.maxGames), "As many as your server holds"),
+      row("Players per lobby", String(f.maxPlayersPerRoom), String(x.maxPlayersPerRoom), "Depends on your code"),
+      row("Lobbies per game at once", String(f.maxRoomsPerGame), String(x.maxRoomsPerGame), "Build it yourself"),
+      row("Storage", size(f.maxAccountBytes), size(x.maxAccountBytes), "Pay per GB"),
+      row("Size per game (multiplayer / solo)", `${size(f.maxGameBytes)} / ${size(f.spMaxGameBytes)}`, `${size(x.maxGameBytes)} / ${size(x.spMaxGameBytes)}`, "Up to your server"),
+      row("Lobby, chat, leaderboard", "✓", "✓", "Build it yourself"),
+      row("Reports and moderation", "✓", "✓", "Build it yourself"),
+      row("Own game address", f.customAddress ? "✓" : "–", x.customAddress ? "✓" : "–", "Buy and set up a domain"),
+      row("Private games", "–", "✓", "Yes"),
+      row("Without “Hosted with” badge", "–", "✓", "Yes"),
+    );
   }
-  track.addEventListener("scroll", () => requestAnimationFrame(sync), { passive: true });
-  document.getElementById("prev").addEventListener("click", () => go(cur - 1));
-  document.getElementById("nextS").addEventListener("click", () => go(cur + 1));
-  dots.forEach((d, i) => d.addEventListener("click", () => go(i)));
-  document.addEventListener("keydown", (e) => {
-    if (e.target.closest("input, textarea")) return;
-    if (e.key === "ArrowRight") go(cur + 1);
-    if (e.key === "ArrowLeft") go(cur - 1);
-  });
-  sync();
+  fetch("/api/plans").then((r) => r.json()).then((d) => renderCompare(d.plans)).catch(() => {});
 
   fetch("/api/discover").then((r) => r.json()).then(({ games }) => {
     if (!games || !games.length) return;

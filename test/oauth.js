@@ -153,6 +153,7 @@ const form = (o) => ({ method: "POST", headers: { "content-type": "application/x
     assert.match(await page.textContent("#apps"), /Test AI/);
     await shot(page, "oauth-dashboard.png");
     await page.click("#apps .app button");
+    await page.click("#uiOk"); // Trennen bestätigen
     await page.waitForFunction(() => document.getElementById("apps").textContent.includes("None yet"));
     assert.equal((await mcpWith(at2)).status, 401);
     ok("Schon angemeldet: direkt Zustimmung; Trennen im Dashboard sperrt den Token sofort");

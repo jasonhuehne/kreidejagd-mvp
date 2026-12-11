@@ -20,10 +20,9 @@
 </style>
 </head>
 <body>
+{{HEADER}}
+<main class="page" id="main">
 <div class="wrap">
-  <nav class="top">
-    <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
-  </nav>
   <div class="card box">
     <img class="m" id="face" src="/img/mascot-wave.svg" alt="">
     <h1 id="title">Connect your AI</h1>
@@ -44,6 +43,8 @@
     <div id="msg"></div>
   </div>
 </div>
+</main>
+{{FOOTER}}
 <script src="/ui.js"></script>
 <script>
   const qs = new URLSearchParams(location.search);
@@ -78,11 +79,13 @@
     const d = r ? await r.json().catch(() => ({})) : {};
     if (r && r.ok && d.redirect) {
       if (what === "approve") { $("ask").hidden = true; $("title").textContent = "Connected!"; $("face").src = "/img/mascot-cheer.svg";
-        $("msg").replaceChildren(UI.el("p", { class: "muted", textContent: "Going back to your AI app… You can close this tab if nothing happens." })); }
+        $("msg").replaceChildren(UI.el("p", { class: "muted", textContent: "Going back to your AI app… You can close this tab if nothing happens." }));
+        UI.toast(`${$("app").textContent || "Your AI"} is connected`); }
       return location.assign(d.redirect);
     }
     $("allow").disabled = $("deny").disabled = false;
     show(d.error || "That didn't work. Please try again.", true);
+    UI.fail(null, d.error);
   }
   $("allow").addEventListener("click", () => decide("approve"));
   $("deny").addEventListener("click", () => decide("deny"));

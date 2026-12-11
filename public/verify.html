@@ -16,10 +16,9 @@
 </style>
 </head>
 <body>
+{{HEADER}}
+<main class="page" id="main">
 <div class="wrap">
-  <nav class="top">
-    <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
-  </nav>
   <div class="card box">
     <img class="m" id="face" src="/img/mascot-wave.svg" alt="">
     <h1>Almost there</h1>
@@ -28,6 +27,8 @@
     <div id="msg"></div>
   </div>
 </div>
+</main>
+{{FOOTER}}
 <script src="/ui.js"></script>
 <script>
   // The link from the email only opens this page. Signing in happens on click, so email scanners
@@ -42,11 +43,12 @@
     const r = await fetch("/auth/verify", { method: "POST", headers: { "content-type": "application/json", "x-requested-with": "app" },
       body: JSON.stringify({ token, next: qs.get("next") }) }).catch(() => null);
     const d = r ? await r.json().catch(() => ({})) : {};
-    if (r && r.ok) return location.replace(d.next || "/dashboard");
+    if (r && r.ok) { UI.toastAfterReload("You're signed in. Welcome!"); return location.replace(d.next || "/dashboard"); }
     if (r && r.status === 410) return location.replace("/login?expired=1");
     if (r && r.status === 403 && d.error === "blocked") return location.replace("/login?blocked=1");
     btn.disabled = false;
     msg.replaceChildren(UI.el("div", { class: "notice err", textContent: "That didn't work. Please try again." }));
+    UI.fail(btn);
   });
 </script>
 </body>

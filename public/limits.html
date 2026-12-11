@@ -11,7 +11,8 @@
   section.block { padding: 40px 0 20px; }
   .lim { display: grid; grid-template-columns: 300px 1fr; gap: 48px; align-items: start; }
   .lim .intro p { color: var(--muted); }
-  .lim table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  .lim table { width: 100%; border-collapse: collapse; font-size: 14.5px; table-layout: fixed; }
+  .lim th:first-child, .lim td:first-child { width: 56%; }
   .lim th, .lim td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
   .lim td:nth-child(n+2), .lim th:nth-child(n+2) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .lim h3 { margin: 28px 0 6px; }
@@ -21,20 +22,13 @@
 </style>
 </head>
 <body>
-<div class="wrap">
-  <nav class="top">
-    <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
-    <span class="spacer"></span>
-    <a class="link" href="/discover">Discover</a>
-    <a class="link" href="/developers">For developers</a>
-    <a class="link" href="/login" data-auth-link>Sign in</a>
-  </nav>
-</div>
-<section class="block">
+{{HEADER}}
+<main class="page" id="main">
+<section class="block" style="padding-top:12px">
   <div class="wrap lim">
     <div class="intro">
       <span class="eyebrow">Limits</span>
-      <h2 style="font-size:32px;margin-top:8px">Every limit, in one place</h2>
+      <h1 style="font-size:40px;margin-top:8px">Every limit, in one place</h1>
       <p>These are the exact numbers the server enforces. They keep games fast and the platform affordable, so the free plan can stay free.</p>
       <p><strong>Singleplayer or multiplayer?</strong> When you upload, {{SITE_NAME}} reads your game's code. If it joins a room (<code>Multiplayer.join()</code>, a lobby, chat or shared state), it's a multiplayer game. Otherwise it's a singleplayer game: it may be bigger, but it doesn't get a room. A leaderboard alone keeps a game singleplayer. Your dashboard shows the type of each game and why.</p>
       <p><strong>Network:</strong> games can only talk to their own address. Connections to other servers are blocked, so all multiplayer runs through {{SITE_NAME}}'s rooms and filters.</p>
@@ -43,7 +37,8 @@
     <div id="tables"><p class="muted">Loading…</p></div>
   </div>
 </section>
-<div class="wrap"><footer class="site"><span>{{SITE_NAME}}</span><a href="/">Home</a><a href="/discover">Discover</a><a href="/developers">For developers</a><a href="/guide.md">Guide for AIs</a></footer></div>
+</main>
+{{FOOTER}}
 <script src="/ui.js"></script>
 <script>
 (async () => {
