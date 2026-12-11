@@ -169,6 +169,19 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     // Leerlauf: Raum wird nach idleCloseMs geschlossen
     assert.equal(await closeCode(p3, 2500), 4008, "Raum ohne Nachrichten wird geschlossen");
     [p1, p2].forEach((x) => x.close());
+    // Ein Raum pro Spiel: Raum-ID egal, alle landen zusammen; mehrere Räume: Obergrenze
+    const R3 = await relayServer({ limitsFor: (game) => game === "einer" ? { relay: { maxRoomsPerGame: 1 } } : { relay: { maxRoomsPerGame: 2 } } });
+    servers.push(R3.server);
+    const s1 = wsOpen(`${R3.W}?game=einer&room=AAAAA`), s2 = wsOpen(`${R3.W}?game=einer&room=BBBBB`);
+    const ws1 = await s1.next("welcome"), ws2 = await s2.next("welcome");
+    assert.equal(ws1.room, "MAIN"); assert.equal(ws2.peers.length, 1, "beide im selben Raum");
+    s2.terminate(); await sleep(50);
+    const s3 = wsOpen(`${R3.W}?game=einer&room=CCCCC&peer=${ws2.id}&key=${ws2.key}`);
+    assert.ok((await s3.next("welcome")).resumed, "Wiederkehr klappt auch mit anderer Raum-ID");
+    const m1 = wsOpen(`${R3.W}?game=zwei&room=r1`), m2 = wsOpen(`${R3.W}?game=zwei&room=r2`);
+    await m1.next("welcome"); await m2.next("welcome");
+    assert.equal(await closeCode(wsOpen(`${R3.W}?game=zwei&room=r3`)), 4012, "maxRoomsPerGame");
+    [s1, s3, m1, m2].forEach((x) => x.close());
     ok("Grenzen pro Spiel aus limitsFor: Spieler pro Raum/Spiel, Presence, Nachricht, Zustand, Chat, Raum-Rate, Leerlauf");
 
     // ---------------- Teil 2: SDK und fertige Lobby im Browser ----------------
