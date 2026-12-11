@@ -23,9 +23,10 @@ const bundle = require("./lib/bundle");
 const { parseTrustProxy, createClientInfo, APP_SECURITY_HEADERS } = require("./lib/net");
 const { ADDRESS_MIN, ADDRESS_MAX } = require("./lib/address");
 const { createCommunity, CommunityError } = require("./lib/community");
+const { createPerks } = require("./lib/perks");
 const { createCovers } = require("./lib/cover");
 const onboarding = require("./lib/onboarding");
-const { PLANS, COMMUNITY, limitsFor, SERVER: SERVER_LIMITS, DEFAULT_PLAN, gameLimits: gameSizeLimits, largestGame } = require("./lib/limits");
+const { PLANS, COMMUNITY, BOOST, limitsFor, SERVER: SERVER_LIMITS, DEFAULT_PLAN, gameLimits: gameSizeLimits, largestGame } = require("./lib/limits");
 
 const CONFIG = {
   port: Number(process.env.PORT) || 8080,
@@ -171,6 +172,8 @@ const community = createCommunity({
   blockedWords: () => mod.settings().blockedWords || [],
   notify: (kind, text, ref) => mod.notify(kind, text, ref),
 });
+// Pro-Vorteile: Boost auf Discover, Statistik, PRO-Abzeichen (lib/perks.js)
+const perks = createPerks({ store, limitsFor });
 const covers = createCovers({ store, dataDir: CONFIG.dataDir, log, localUrl: (g) => `http://127.0.0.1:${CONFIG.port}/g/${g.id}/` });
 const coverUrl = (g) => g.cover && g.cover.file ? `/covers/${g.id}/${g.cover.file}` : null;
 // Info-Seite eines Spiels auf der Plattform (nicht das Spiel selbst)
@@ -242,6 +245,7 @@ function gameView(g, req) {
     commentsOff: !!g.commentsOff, likes: Object.keys(store.likesOf(g.id)).length,
     comments: store.commentsForGame(g.id).filter(c => c.status === "visible").length,
     status: g.status || "active", statusBy: g.statusBy || null,
+    boosted: !!(g.boostedUntil && g.boostedUntil > Date.now()), boostedUntil: g.boostedUntil > Date.now() ? g.boostedUntil : null, pro: perks.isPro(store.userById(g.ownerId)),
     ...(g.warnings && g.warnings.length ? { warnings: g.warnings } : {}),
   };
 }
@@ -254,7 +258,7 @@ function gamePage(g, req, me) {
   return {
     id: v.id, title: v.title, description: v.description || "", url: v.url, page: v.page, cover: v.cover, type: v.type, typeReason: v.typeReason,
     uses: v.blocks.map(b => BLOCK_LABELS[b] || b), views: v.views, live: v.live, createdAt: v.createdAt, updatedAt: v.updatedAt,
-    by: owner && owner.handle && !owner.blocked ? owner.handle : null,
+    by: owner && owner.handle && !owner.blocked ? owner.handle : null, pro: v.pro,
     ...community.likeInfo(g.id, me), comments: v.comments, commentsOff: v.commentsOff,
     viewer: me ? { signedIn: true, handle: me.handle || null, mine, admin: isAdmin(me), canComment: !v.commentsOff || mine || isAdmin(me) } : { signedIn: false },
     ...(mine || (me && isAdmin(me)) ? { notice: g.visibility !== "public" ? "unlisted" : (mod.offlineReason(g) || null) } : {}),
@@ -271,6 +275,7 @@ function userLimits(user) {
     spMaxBytes: sp.maxGameBytes, spMaxFileBytes: sp.maxFileBytes, spMaxFiles: sp.maxFiles,
     maxAccountBytes: h.maxAccountBytes, usedBytes, maxPlayersPerRoom: l.relay.maxPlayersPerRoom, leaderboards: l.leaderboard.maxBoards,
     maxRoomsPerGame: l.relay.maxRoomsPerGame, maxPlayersPerGame: l.relay.maxPlayersPerGame, leaderboardEntries: l.leaderboard.maxEntries,
+    perks: l.perks, boostNextAt: user.lastBoostAt && user.lastBoostAt + BOOST.cooldownMs > Date.now() ? user.lastBoostAt + BOOST.cooldownMs : null, boostHours: BOOST.durationMs / 3600000,
     customAddress: h.customAddress || isAdmin(user), addressPattern: { min: ADDRESS_MIN, max: ADDRESS_MAX }, addressBase: addressBase(),
     plans: planOverview() };
 }
@@ -305,7 +310,7 @@ function planOverview() {
     out[name] = { maxGames: l.hosting.maxGamesPerUser, maxAccountBytes: l.hosting.maxAccountBytes, maxGameBytes: l.hosting.maxGameBytes,
       maxFileBytes: l.hosting.maxFileBytes, maxFiles: l.hosting.maxFiles, spMaxGameBytes: l.hosting.singleplayer.maxGameBytes, maxRoomsPerGame: l.relay.maxRoomsPerGame,
       maxPlayersPerRoom: l.relay.maxPlayersPerRoom, msgsPerSecond: l.relay.msgsPerSecond, stateBytes: l.state.maxBytes,
-      leaderboards: l.leaderboard.maxBoards, leaderboardEntries: l.leaderboard.maxEntries, customAddress: !!l.hosting.customAddress };
+      leaderboards: l.leaderboard.maxBoards, leaderboardEntries: l.leaderboard.maxEntries, customAddress: !!l.hosting.customAddress, ...l.perks };
   }
   return out;
 }
@@ -862,10 +867,12 @@ async function handle(req, res) {
   // ----- Öffentliche API -----
   if (p === "/api/plans" && req.method === "GET") return json(res, 200, { plans: planOverview() }); // Planvergleich auf der Startseite
   if (p === "/api/discover" && req.method === "GET") {
-    return json(res, 200, { games: store.publicGames().filter(g => !mod.offlineReason(g)).slice(0, 100).map(g => {
+    const order = perks.discoverOrder(store.publicGames().filter(g => !mod.offlineReason(g)));
+    return json(res, 200, { games: order.games.slice(0, 100).map(g => {
       const v = gameView(g, req), owner = store.userById(g.ownerId);
       return { id: v.id, title: v.title, description: v.description, url: v.url, page: v.page, cover: v.cover, likes: v.likes, comments: v.comments,
-        type: v.type, by: owner && owner.handle && !owner.blocked ? owner.handle : null, views: v.views, live: v.live, updatedAt: v.updatedAt };
+        type: v.type, by: owner && owner.handle && !owner.blocked ? owner.handle : null, views: v.views, live: v.live, updatedAt: v.updatedAt,
+        pro: v.pro, ...(order.boosted.has(g.id) ? { boosted: true } : {}) };
     }).filter(g => { const o = store.userById(store.gameById(g.id).ownerId); return !(o && o.blocked); }) });
   }
 
@@ -914,7 +921,7 @@ async function handle(req, res) {
     if (!pub) return fail(res, 404, "This profile doesn't exist.");
     const me = viewer(req);
     const list = store.gamesByOwner(u.id).filter(g => g.visibility === "public" && pageVisible(g, null));
-    return json(res, 200, { ...pub, me: !!me && me.id === u.id, games: list.map(g => { const v = gameView(g, req);
+    return json(res, 200, { ...pub, pro: perks.isPro(u), me: !!me && me.id === u.id, games: list.map(g => { const v = gameView(g, req);
       return { id: v.id, title: v.title, description: v.description, page: v.page, url: v.url, cover: v.cover, likes: v.likes, comments: v.comments, type: v.type, views: v.views, live: v.live }; }) });
   }
 
@@ -1058,6 +1065,22 @@ async function handle(req, res) {
       if (!lbm[2] && req.method === "GET") return json(res, 200, { leaderboards: leaderboards.list(game.id), limits: leaderboards.limits(game.id) });
       if (lbm[2] && req.method === "DELETE") { leaderboards.reset(game.id, lbm[2]); return json(res, 200, { ok: true }); }
     }
+    // Pro: Boost auf Discover (POST startet, GET zeigt den Stand) und Statistik der letzten 30 Tage
+    const bm = p.match(/^\/api\/games\/([a-z0-9]+)\/(boost|stats)$/);
+    if (bm) {
+      const game = games.owned(user, bm[1]);
+      if (bm[2] === "stats" && req.method === "GET") {
+        if (!perks.perksOf(user).stats) return fail(res, 403, "Stats are part of Pro.");
+        return json(res, 200, perks.statsFor(game.id));
+      }
+      if (bm[2] === "boost" && req.method === "GET") return json(res, 200, { boost: perks.boostInfo(user, game) });
+      if (bm[2] === "boost" && req.method === "POST") {
+        const r = perks.boost(user, game);
+        if (r.error) return fail(res, r.error[0], r.error[1]);
+        log(`Boost: ${game.id} von ${user.email}`);
+        return json(res, 200, r);
+      }
+    }
     // Wunsch-Adresse (Pro): { address: "meinspiel" } setzen/ändern, { address: null } entfernen
     const am = p.match(/^\/api\/games\/([a-z0-9]+)\/address$/);
     if (am && req.method === "PUT") {
@@ -1158,7 +1181,7 @@ async function handle(req, res) {
       etag,
     };
     if (bundle.isHtml(rel)) {
-      if (rel === "index.html" && !covers.isShot(req)) store.updateGame(game.id, { views: (game.views || 0) + 1 });
+      if (rel === "index.html" && !covers.isShot(req)) { store.updateGame(game.id, { views: (game.views || 0) + 1 }); perks.recordPlay(game.id); }
       delete headers.etag; // HTML enthält eingesetzte Werte, immer frisch
       data = injectRuntime(data.toString("utf8"), game.id, req);
     } else if (req.headers["if-none-match"] === etag) { res.writeHead(304, headers); return res.end(); }
@@ -1206,6 +1229,8 @@ const mcp = createMcpHandler({
 
 const relay = attachRelay(server, {
   onRoomClosed: (gameId, room) => leaderboards.dropRoom(gameId, room),
+  onJoin: (gameId, players) => { if (store.gameById(gameId)) perks.recordJoin(gameId, players); }, // Statistik (lib/perks.js)
+  onLeave: (gameId, ms) => { if (store.gameById(gameId)) perks.recordLeave(gameId, ms); },
   // Chat und Raumzustand nur für Spiele, die sie nutzen (null = keine Prüfung, z. B. lokaler Test-Raum)
   featuresOf: (gameId) => { const g = store.gameById(gameId); return g ? blocksOf(g) : null; },
   typeOf: (gameId) => { const g = store.gameById(gameId); return g ? typeOf(g) : "multiplayer"; }, // Singleplayer-Spiele bekommen keinen Raum
