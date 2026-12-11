@@ -188,3 +188,6 @@ dialog.ui-dlg input { width: 100%; margin-bottom: 16px; }
 dialog.ui-dlg .row { display: flex; gap: 10px; justify-content: flex-end; }
 .btn.danger-solid { background: var(--danger); border-color: var(--danger); color: #fff; }
 .btn.danger-solid:hover { background: #9a3127; color: #fff; }
+.gcard .thumb.shot img, .page-cover.shot img { image-rendering: auto; }
+.avatar { image-rendering: pixelated; border-radius: 8px; border: 1px solid var(--line); flex: none; object-fit: cover; }
+dialog.ui-dlg select, dialog.ui-dlg textarea { width: 100%; margin-bottom: 16px; }

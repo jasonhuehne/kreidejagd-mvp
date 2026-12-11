@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Profile – {{SITE_NAME}}</title>
+<link rel="icon" href="/img/mark.svg">
+<link rel="stylesheet" href="/style.css">
+<style>
+  .prof { display: flex; gap: 22px; align-items: center; margin: 28px 0 10px; flex-wrap: wrap; }
+  .prof .avatar { width: 96px; height: 96px; border-radius: 14px; border: 1.5px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); }
+  .prof h1 { margin: 6px 0 4px; overflow-wrap: anywhere; }
+  .bio { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 620px; margin: 14px 0 0; font-size: 16.5px; }
+  .edit { margin-top: 22px; max-width: 620px; display: grid; gap: 12px; }
+  .edit .row { display: flex; gap: 10px; justify-content: flex-end; }
+  h2.games { margin: 44px 0 18px; }
+  .gcard .sub { display: flex; justify-content: space-between; gap: 8px; padding: 2px 2px 0; }
+</style>
+</head>
+<body>
+{{HEADER}}
+<main class="page" id="main">
+<div class="wrap">
+  <div id="root" aria-busy="true"></div>
+</div>
+</main>
+{{FOOTER}}
+<script src="/ui.js"></script>
+<script>
+const handle = decodeURIComponent(location.pathname.split("/")[2] || "");
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { "x-requested-with": "app", ...(opts.body ? { "content-type": "application/json" } : {}) } });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "That didn't work. Please try again.");
+  return d;
+}
+async function load() {
+  const root = document.getElementById("root");
+  let P;
+  try { P = await api("/api/page/user/" + encodeURIComponent(handle)); }
+  catch {
+    root.replaceChildren(UI.el("div", { class: "card empty-state", style: "margin-top:24px" }, UI.el("img", { src: "/img/mascot-sad.svg", alt: "" }),
+      UI.el("h2", { textContent: "Profile not found" }), UI.el("p", { textContent: "There's nobody with this username." }), UI.el("a", { class: "btn primary", href: "/discover", textContent: "Discover games" })));
+    return;
+  }
+  if (P.handle !== handle) history.replaceState(null, "", "/u/" + P.handle);
+  document.title = `${P.handle} – ${document.title.split(" – ").pop()}`;
+  root.removeAttribute("aria-busy");
+  const bio = UI.el("p", { class: "bio", id: "bio", textContent: P.bio });
+  bio.hidden = !P.bio;
+  const head = UI.el("div", { class: "prof" }, UI.avatar(P.handle, 96),
+    UI.el("div", {}, UI.el("span", { class: "eyebrow", textContent: "Creator" }), UI.el("h1", { id: "name", textContent: P.handle }),
+      UI.el("span", { class: "muted small", textContent: `Member since ${new Date(P.since).toLocaleDateString("en-US", { month: "long", year: "numeric" })} · ${UI.plural(P.games.length, "public game", "public games")}` })));
+  const kids = [head, bio];
+  if (P.me) kids.push(editor(P));
+  kids.push(UI.el("h2", { class: "games", textContent: "Games" }));
+  kids.push(P.games.length ? UI.el("div", { class: "ggrid" }, ...P.games.map((g) => {
+    const c = UI.gameCard(g);
+    if (g.description) c.append(UI.el("p", { class: "muted small", style: "margin:4px 2px 0", textContent: g.description.length > 110 ? g.description.slice(0, 110) + "…" : g.description }));
+    return c;
+  })) : UI.el("p", { class: "muted", textContent: P.me ? "You have no public games yet. Public games from your dashboard show up here." : "No public games yet." }));
+  root.replaceChildren(...kids);
+}
+function editor(P) {
+  const name = UI.el("input", { type: "text", id: "editHandle", value: P.handle, maxLength: 20, autocomplete: "off" });
+  const bio = UI.el("textarea", { id: "editBio", rows: 3, maxLength: 200, placeholder: "A few words about you and your games (no links)" });
+  bio.value = P.bio;
+  const save = UI.el("button", { class: "btn primary small", type: "submit", textContent: "Save profile" });
+  const box = UI.el("details", { class: "nerd edit-box", style: "margin-top:22px;max-width:620px" }, UI.el("summary", { textContent: "Edit your profile" }),
+    UI.el("form", { class: "body edit" },
+      UI.el("label", { class: "field" }, "Username (also your profile link)", name),
+      UI.el("label", { class: "field" }, "About you", bio),
+      UI.el("p", { class: "small muted", style: "margin:0", textContent: "Everyone can see this page. Your email is never shown. No links, no real name or address." }),
+      UI.el("div", { class: "row" }, save)));
+  box.querySelector("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try { const r = await UI.run(save, () => api("/api/profile", { method: "PUT", body: JSON.stringify({ handle: name.value.trim(), bio: bio.value }) }), { toast: "Profile saved" });
+      if (r.handle !== P.handle) { UI.toastAfterReload("Profile saved. Your new link is /u/" + r.handle); location.href = "/u/" + r.handle; return; }
+      P.bio = r.bio; const b = document.getElementById("bio"); b.textContent = r.bio; b.hidden = !r.bio; UI.flash(b);
+    } catch {}
+  });
+  return box;
+}
+load();
+</script>
+</body>
+</html>

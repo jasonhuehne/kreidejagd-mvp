@@ -19,7 +19,9 @@ const { createMailer } = require("./lib/mail");
 const bundle = require("./lib/bundle");
 const { parseTrustProxy, createClientInfo, APP_SECURITY_HEADERS } = require("./lib/net");
 const { ADDRESS_MIN, ADDRESS_MAX } = require("./lib/address");
-const { PLANS, limitsFor, SERVER: SERVER_LIMITS, DEFAULT_PLAN, gameLimits: gameSizeLimits, largestGame } = require("./lib/limits");
+const { createCommunity, CommunityError } = require("./lib/community");
+const { createCovers } = require("./lib/cover");
+const { PLANS, COMMUNITY, limitsFor, SERVER: SERVER_LIMITS, DEFAULT_PLAN, gameLimits: gameSizeLimits, largestGame } = require("./lib/limits");
 
 const CONFIG = {
   port: Number(process.env.PORT) || 8080,
@@ -121,7 +123,7 @@ function subdomainOf(req) {
 const isAdmin = (user) => !!user && (CONFIG.adminEmails.includes(user.email) || (CONFIG.devMode && user.role === "admin"));
 
 // Nach dem Login zurück zur Seite, von der man kam (nur eigene Seiten, z. B. /neu)
-const safeNext = (n) => (typeof n === "string" && (/^\/[a-z0-9-]*$/.test(n) || /^\/connect\?req=[A-Za-z0-9_-]{10,64}$/.test(n)) ? n : null);
+const safeNext = (n) => (typeof n === "string" && (/^\/[a-z0-9-]*$/.test(n) || /^\/connect\?req=[A-Za-z0-9_-]{10,64}$/.test(n) || /^\/(games\/[a-z0-9-]{1,30}|u\/[A-Za-z0-9_]{1,20})(#comments)?$/.test(n)) ? n : null);
 
 // Einfaches Zählfenster gegen Missbrauch (pro Schlüssel, z. B. IP oder Nutzer)
 const windows = new Map();
@@ -154,8 +156,27 @@ const games = createGames({
   blockedWords: () => mod.settings().blockedWords || [],
   uploadsPaused: () => mod.settings().killSwitch,
   checkUpload: (draft, files) => ({ ...mod.checkUpload(draft, files), blocks: detectBlocks(files) }), // genutzte Bausteine bei jedem Upload neu erkennen
-  afterSave: (g) => { if (mod.offlineReason(g)) relay.closeGame(g.id); },
+  afterSave: (g) => { if (mod.offlineReason(g)) relay.closeGame(g.id); covers.afterUpload(g); },
 });
+
+// Spielseiten: Profile, Likes, Kommentare (lib/community.js) und Titelbilder (lib/cover.js)
+const community = createCommunity({
+  store, isAdmin, allow, siteName: CONFIG.siteName, log,
+  blockedWords: () => mod.settings().blockedWords || [],
+  notify: (kind, text, ref) => mod.notify(kind, text, ref),
+});
+const covers = createCovers({ store, dataDir: CONFIG.dataDir, log, localUrl: (g) => `http://127.0.0.1:${CONFIG.port}/g/${g.id}/` });
+const coverUrl = (g) => g.cover && g.cover.file ? `/covers/${g.id}/${g.cover.file}` : null;
+// Info-Seite eines Spiels auf der Plattform (nicht das Spiel selbst)
+const pageUrl = (g, req) => `${appUrl(req)}/games/${g.address || g.id}`;
+// Darf jemand die Spielseite sehen? Öffentlich und online für alle; Ersteller und Admins immer (mit Hinweis)
+function pageVisible(g, viewer) {
+  if (!g || !g.version) return false;
+  if (viewer && (viewer.id === g.ownerId || isAdmin(viewer))) return true;
+  const owner = store.userById(g.ownerId);
+  return g.visibility === "public" && !mod.offlineReason(g) && !(owner && owner.blocked) && !mod.settings().killSwitch;
+}
+const viewer = (req) => { const w = auth.identify(req); return w && w.via === "cookie" && !w.user.blocked ? w.user : null; };
 
 // Genutzte Bausteine eines Spiels (beim Upload erkannt; ältere Spiele werden beim ersten Bedarf nachgeprüft)
 function blocksOf(g) {
@@ -185,8 +206,27 @@ function gameView(g, req) {
     live: relay.gameStats(g.id),
     leaderboards: store.leaderboardNames(g.id).length,
     blocks, type: typeOf(g), ui: uiForBlocks(sanitizeUi(g.ui), blocks),
+    page: pageUrl(g, req), cover: coverUrl(g), coverSource: g.cover ? g.cover.source : null, descriptionCustom: !!g.descriptionCustom,
+    commentsOff: !!g.commentsOff, likes: Object.keys(store.likesOf(g.id)).length,
+    comments: store.commentsForGame(g.id).filter(c => c.status === "visible").length,
     status: g.status || "active", statusBy: g.statusBy || null,
     ...(g.warnings && g.warnings.length ? { warnings: g.warnings } : {}),
+  };
+}
+
+// Alles für die Spielseite /games/<adresse>: öffentlich, ohne E-Mail des Erstellers
+const BLOCK_LABELS = { lobby: "Lobby", chat: "Chat", leaderboard: "Leaderboard", state: "Shared game state", host: "Host controls", moderation: "Kick & mute" };
+function gamePage(g, req, me) {
+  const v = gameView(g, req), owner = store.userById(g.ownerId);
+  const mine = !!me && me.id === g.ownerId;
+  return {
+    id: v.id, title: v.title, description: v.description || "", url: v.url, page: v.page, cover: v.cover, type: v.type,
+    uses: v.blocks.map(b => BLOCK_LABELS[b] || b), views: v.views, live: v.live, createdAt: v.createdAt, updatedAt: v.updatedAt,
+    by: owner && owner.handle && !owner.blocked ? owner.handle : null,
+    ...community.likeInfo(g.id, me), comments: v.comments, commentsOff: v.commentsOff,
+    viewer: me ? { signedIn: true, handle: me.handle || null, mine, admin: isAdmin(me), canComment: !v.commentsOff || mine || isAdmin(me) } : { signedIn: false },
+    ...(mine || (me && isAdmin(me)) ? { notice: g.visibility !== "public" ? "unlisted" : (mod.offlineReason(g) || null) } : {}),
+    limits: { commentMaxChars: COMMUNITY.commentMaxChars },
   };
 }
 
@@ -308,7 +348,7 @@ async function handleAdmin(req, res, p, admin, url) {
       counts: {
         users: store.allUsers().length, blockedUsers: store.allUsers().filter(u => u.blocked).length,
         games: games.length, review: games.filter(g => g.status === "review").length, blocked: games.filter(g => g.status === "blocked").length,
-        openReports: store.allReports().filter(r => r.status === "open").length, ...relay.stats(),
+        openReports: store.allReports().filter(r => r.status === "open").length, reportedComments: community.adminList().filter(c => c.reports).length, ...relay.stats(),
       },
       unread: store.notifications().filter(n => !n.read).length,
       origins: { app: appUrl(req), games: gamesUrl(req), separate: !!GAMES_HOST },
@@ -323,10 +363,23 @@ async function handleAdmin(req, res, p, admin, url) {
   if (p === "/api/admin/games" && req.method === "GET") return json(res, 200, { games: store.allGames().map(g => adminGame(g, req)) });
   if (p === "/api/admin/users" && req.method === "GET") {
     return json(res, 200, { users: store.allUsers().map(u => ({
-      id: u.id, email: u.email, role: isAdmin(u) ? "admin" : "user", plan: u.plan, createdAt: u.createdAt,
+      id: u.id, email: u.email, handle: u.handle || null, role: isAdmin(u) ? "admin" : "user", plan: u.plan, createdAt: u.createdAt,
       blocked: !!u.blocked, blockedNote: u.blockedNote || "", games: store.gamesByOwner(u.id).length,
       reports: store.allReports().filter(r => r.ownerId === u.id).length,
     })) });
+  }
+  // Gemeldete und ausgeblendete Kommentare
+  if (p === "/api/admin/comments" && req.method === "GET") return json(res, 200, { comments: community.adminList() });
+  const acm = p.match(/^\/api\/admin\/comments\/(c_[a-f0-9]+)$/);
+  if (acm && req.method === "POST") {
+    const c = store.commentById(acm[1]), game = c && store.gameById(c.gameId);
+    if (!c || !game) return fail(res, 404, "Comment not found.");
+    const b = await readJson(req);
+    if (b.action === "dismiss") { store.clearCommentReports(c.id); if (c.status === "hidden" && c.hiddenBy === "reports") store.updateComment(c.id, { status: "visible", hiddenBy: null }); }
+    else if (["hide", "show", "delete"].includes(b.action)) community.moderate(admin, c, b.action, game);
+    else return fail(res, 400, "Unknown action.");
+    mod.audit(actor, "comment-" + b.action, c.gameId, `${c.id} · ${c.text.slice(0, 80)}`);
+    return json(res, 200, { ok: true });
   }
   if (p === "/api/admin/audit" && req.method === "GET") return json(res, 200, { audit: store.audit(300) });
   if (p === "/api/admin/notifications" && req.method === "GET") return json(res, 200, { notifications: store.notifications(100) });
@@ -506,6 +559,8 @@ async function handle(req, res) {
   // Hübsche Pfade für die Plattform-Seiten
   const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html", "/connect": "/connect.html", "/customize": "/customize.html" };
   if (req.method === "GET" && pages[p]) return serveStatic(req, res, pages[p]);
+  if (req.method === "GET" && /^\/games\/[a-z0-9-]+\/?$/.test(p)) return serveStatic(req, res, "/game-page.html");
+  if (req.method === "GET" && /^\/u\/[A-Za-z0-9_]{1,40}\/?$/.test(p)) return serveStatic(req, res, "/profile.html");
   // Alte deutsche Pfade (frühere Links, Tests, Anleitung) leiten auf die englischen um
   const OLD = { "/entdecken": "/discover", "/melden": "/report", "/neu": "/new", "/anleitung.md": "/guide.md" };
   if (req.method === "GET" && OLD[p]) {
@@ -550,8 +605,59 @@ async function handle(req, res) {
   if (p === "/api/plans" && req.method === "GET") return json(res, 200, { plans: planOverview() }); // Planvergleich auf der Startseite
   if (p === "/api/discover" && req.method === "GET") {
     return json(res, 200, { games: store.publicGames().filter(g => !mod.offlineReason(g)).slice(0, 100).map(g => {
-      const v = gameView(g, req); return { id: v.id, title: v.title, description: v.description, url: v.url, views: v.views, live: v.live, updatedAt: v.updatedAt };
-    }) });
+      const v = gameView(g, req), owner = store.userById(g.ownerId);
+      return { id: v.id, title: v.title, description: v.description, url: v.url, page: v.page, cover: v.cover, likes: v.likes, comments: v.comments,
+        type: v.type, by: owner && owner.handle && !owner.blocked ? owner.handle : null, views: v.views, live: v.live, updatedAt: v.updatedAt };
+    }).filter(g => { const o = store.userById(store.gameById(g.id).ownerId); return !(o && o.blocked); }) });
+  }
+
+  // ----- Spielseiten und Profile (öffentlich lesbar, Liken/Kommentieren nur mit Account) -----
+  const cv = p.match(/^\/covers\/([a-z0-9]+)\/([a-z]+-[a-z0-9]+\.(?:png|jpg|webp))$/);
+  if (cv && req.method === "GET") {
+    const g = store.gameById(cv[1]);
+    const img = g && pageVisible(g, viewer(req)) ? covers.read(g.id, cv[2]) : null;
+    if (!img) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { "content-type": img.type, "cache-control": "public, max-age=86400", "content-security-policy": "default-src 'none'; sandbox", "x-content-type-options": "nosniff", "cross-origin-resource-policy": "same-origin" });
+    return res.end(img.data);
+  }
+  const gp = p.match(/^\/api\/page\/game\/([a-z0-9-]+)(\/comments|\/like)?$/);
+  if (gp) {
+    const found = findGame(gp[1]), game = found && found.game, me = viewer(req);
+    if (!game || !pageVisible(game, me)) return fail(res, 404, "This game doesn't exist (anymore).");
+    if (!gp[2] && req.method === "GET") return json(res, 200, gamePage(game, req, me));
+    if (gp[2] === "/comments" && req.method === "GET") return json(res, 200, community.listComments(game, me));
+    if (req.method === "POST") {
+      if (req.headers["x-requested-with"] !== "app") return fail(res, 403, "Request rejected.");
+      if (!me) return fail(res, 401, "Sign in to do that.");
+      const b = await readJson(req);
+      if (gp[2] === "/like") return json(res, 200, community.setLike(me, game, b.on !== false));
+      if (gp[2] === "/comments") { community.addComment(me, game, { text: b.text, parentId: b.parentId }); return json(res, 201, community.listComments(game, me)); }
+    }
+    return fail(res, 405, "Method not allowed.");
+  }
+  const cm = p.match(/^\/api\/comments\/(c_[a-f0-9]+)(\/report)?$/);
+  if (cm && req.method === "POST") {
+    if (req.headers["x-requested-with"] !== "app") return fail(res, 403, "Request rejected.");
+    const c = store.commentById(cm[1]), game = c && store.gameById(c.gameId), me = viewer(req);
+    if (!c || !game || c.status === "deleted" || !pageVisible(game, me)) return fail(res, 404, "This comment is gone.");
+    const b = await readJson(req);
+    if (cm[2]) { // melden geht auch ohne Account
+      if (!allow("creport:" + ip, COMMUNITY.commentReportsPerHour, 3600 * 1000)) return fail(res, 429, "Too many reports. Please try again later.");
+      if (!REPORT_REASONS[b.reason]) return fail(res, 400, "Please choose a reason.");
+      return json(res, 200, community.report(c, game, { reason: b.reason, reporterKey: me ? "u:" + me.id : "ip:" + ip }));
+    }
+    if (!me) return fail(res, 401, "Sign in to do that.");
+    community.moderate(me, c, b.action, game);
+    return json(res, 200, community.listComments(game, me));
+  }
+  const up = p.match(/^\/api\/page\/user\/([A-Za-z0-9_]{1,40})$/);
+  if (up && req.method === "GET") {
+    const u = store.userByHandle(up[1]), pub = community.publicUser(u);
+    if (!pub) return fail(res, 404, "This profile doesn't exist.");
+    const me = viewer(req);
+    const list = store.gamesByOwner(u.id).filter(g => g.visibility === "public" && pageVisible(g, null));
+    return json(res, 200, { ...pub, me: !!me && me.id === u.id, games: list.map(g => { const v = gameView(g, req);
+      return { id: v.id, title: v.title, description: v.description, page: v.page, url: v.url, cover: v.cover, likes: v.likes, comments: v.comments, type: v.type, views: v.views, live: v.live }; }) });
   }
 
   // ----- OAuth für den Connector (lib/oauth.js) -----
@@ -608,6 +714,7 @@ async function handle(req, res) {
 
     if (p === "/api/me" && req.method === "GET") {
       return json(res, 200, { email: user.email, role: user.role, isAdmin: isAdmin(user), plan: user.plan, apiKeyHint: user.apiKeyHint || null,
+        handle: user.handle || null, bio: user.bio || "",
         limits: userLimits(user) });
     }
     // ----- Verbundene Apps (OAuth): Zustimmungsseite und Dashboard, nur mit Cookie -----
@@ -629,6 +736,33 @@ async function handle(req, res) {
       const gd = p.match(/^\/api\/oauth\/grants\/(g_[A-Za-z0-9_-]+)$/);
       if (gd && req.method === "DELETE") return oauth.disconnect(user.id, gd[1]) ? json(res, 200, { ok: true }) : fail(res, 404, "Not found.");
       return fail(res, 404, "Unknown path.");
+    }
+    // Öffentliches Profil: Benutzername (auch Profil-Adresse /u/<name>) und kurze Info; die E-Mail bleibt privat
+    if (p === "/api/profile" && req.method === "PUT") {
+      if (who.via !== "cookie") return fail(res, 403, "Only in the browser.");
+      const b = await readJson(req);
+      const u = community.updateProfile(user, { handle: b.handle, bio: b.bio });
+      return json(res, 200, { handle: u.handle, bio: u.bio || "" });
+    }
+    // Titelbild: eigenes Bild hochladen (PUT, Bilddatei als Body), neu aufnehmen (POST …/capture), zurück zum Pixelbild (DELETE)
+    const cvm = p.match(/^\/api\/games\/([a-z0-9]+)\/cover(\/capture)?$/);
+    if (cvm) {
+      const game = games.owned(user, cvm[1]);
+      if (cvm[2] && req.method === "POST") {
+        if (!covers.available()) return fail(res, 501, "Automatic screenshots aren't available on this server. Upload your own picture instead.");
+        if (!allow("capture:" + user.id, 10, 3600 * 1000)) return fail(res, 429, "That's a lot of screenshots. Please try again later.");
+        const c = await covers.capture(game.id, { force: true });
+        if (!c) return fail(res, 502, "We couldn't take a screenshot of this game. Upload your own picture instead.");
+        return json(res, 200, gameView(store.gameById(game.id), req));
+      }
+      if (!cvm[2] && req.method === "PUT") {
+        if (!allow("cover:" + user.id, 30, 3600 * 1000)) return fail(res, 429, "Too many uploads. Please try again later.");
+        let img;
+        try { img = await readBody(req, COMMUNITY.coverMaxBytes + 1024); } catch (e) { if (e.status === 413) throw new CommunityError(413, `The picture can be at most ${COMMUNITY.coverMaxBytes / 1048576} MB.`); throw e; }
+        covers.upload(game, img);
+        return json(res, 200, gameView(store.gameById(game.id), req));
+      }
+      if (!cvm[2] && req.method === "DELETE") { covers.remove(game); return json(res, 200, gameView(store.gameById(game.id), req)); }
     }
     if (p === "/api/key" && req.method === "POST") {
       if (who.via !== "cookie") return fail(res, 403, "New keys can only be created in the dashboard.");
@@ -678,8 +812,9 @@ async function handle(req, res) {
           if (b.ui !== null && !viewsOf(blocksOf(game)).length) return json(res, 409, { error: "This game doesn't use a ready-made lobby, chat or leaderboard, so there is nothing to customize." });
           store.updateGame(game.id, { ui: b.ui === null ? null : uiForBlocks(sanitizeUi(b.ui), blocksOf(game)) });
         }
-        if (b.title === undefined && b.visibility === undefined) return json(res, 200, gameView(store.gameById(game.id), req));
-        return json(res, 200, gameView(games.update(user, game.id, { title: b.title, visibility: b.visibility }), req));
+        if (b.commentsOff !== undefined) store.updateGame(game.id, { commentsOff: !!b.commentsOff });
+        if (b.title === undefined && b.visibility === undefined && b.description === undefined) return json(res, 200, gameView(store.gameById(game.id), req));
+        return json(res, 200, gameView(games.update(user, game.id, { title: b.title, visibility: b.visibility, description: b.description }), req));
       }
       if (req.method === "DELETE") {
         store.deleteGame(game.id);
@@ -750,7 +885,7 @@ async function handle(req, res) {
       etag,
     };
     if (bundle.isHtml(rel)) {
-      if (rel === "index.html") store.updateGame(game.id, { views: (game.views || 0) + 1 });
+      if (rel === "index.html" && !covers.isShot(req)) store.updateGame(game.id, { views: (game.views || 0) + 1 });
       delete headers.etag; // HTML enthält eingesetzte Werte, immer frisch
       data = injectRuntime(data.toString("utf8"), game.id, req);
     } else if (req.headers["if-none-match"] === etag) { res.writeHead(304, headers); return res.end(); }
@@ -765,7 +900,7 @@ async function handle(req, res) {
 const server = http.createServer((req, res) => {
   handle(req, res).catch((e) => {
     if (!res.headersSent) {
-      if (e instanceof GameError) fail(res, e.status, e.message);
+      if (e instanceof GameError || e instanceof CommunityError) fail(res, e.status, e.message);
       else fail(res, e.status || 500, e.status === 413 ? "Upload too large for your plan. See the limits in your dashboard." : "Server error.");
     }
     if (!e.status) console.error(e);
