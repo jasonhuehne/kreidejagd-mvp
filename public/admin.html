@@ -53,6 +53,7 @@
       <button data-tab="overview" class="on">Overview</button>
       <button data-tab="reports">Reports <span class="n" id="nReports" hidden></span></button>
       <button data-tab="games">Games <span class="n" id="nReview" hidden></span></button>
+      <button data-tab="comments">Comments <span class="n" id="nComments" hidden></span></button>
       <button data-tab="users">Accounts</button>
       <button data-tab="audit">Audit log</button>
     </div>
@@ -107,6 +108,11 @@
       <div class="card"><table><thead><tr><th>Game</th><th>Owner</th><th>Status</th><th>Check</th><th>Reports</th><th>Plays</th><th></th></tr></thead><tbody id="games"></tbody></table></div>
     </section>
 
+    <section data-panel="comments" hidden>
+      <p class="muted small" style="margin:0 0 12px">Reported comments and comments hidden by a creator or after reports. Creators can also hide and delete comments under their own games.</p>
+      <div class="card"><table><thead><tr><th>When</th><th>Game</th><th>Author</th><th>Comment</th><th>Reports</th><th>Status</th><th></th></tr></thead><tbody id="comments"></tbody></table></div>
+    </section>
+
     <section data-panel="users" hidden>
       <div class="filters"><input type="text" id="userSearch" placeholder="Email"></div>
       <div class="card"><table><thead><tr><th>Email</th><th>Role</th><th>Since</th><th>Games</th><th>Reports</th><th>Status</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
@@ -127,7 +133,7 @@ const STATUS = { active: "Online", review: "In review", blocked: "Blocked", dele
 const BY = { scan: "automatic check", reports: "reports" };
 const ACTIONS = { report: "Report", "auto-hide": "Taken offline automatically", "scan-hold": "Held by check", "scan-flag": "Flagged by check",
   "game-block": "Game blocked", "game-approve": "Game approved", "game-delete": "Game deleted", "user-block": "Account blocked",
-  "user-unblock": "Account unblocked", "report-dismissed": "Report dismissed", "report-resolved": "Report resolved", "report-open": "Report reopened",
+  "user-unblock": "Account unblocked", "comment-hide": "Comment hidden", "comment-show": "Comment shown", "comment-delete": "Comment deleted", "comment-dismiss": "Comment reports dismissed", "report-dismissed": "Report dismissed", "report-resolved": "Report resolved", "report-open": "Report reopened",
   settings: "Rules changed", "game-reset-address": "Address reset", "user-plan": "Plan changed", "game-release-address": "Address released", "kill-on": "Kill switch ON", "kill-off": "Kill switch OFF" };
 let reasons = {}, overview = null, tab = "overview";
 
@@ -165,7 +171,7 @@ async function loadOverview() {
     [c.users, "accounts"], [c.blockedUsers, "blocked accounts"], [c.players, "playing now"],
   ].map(([n, l]) => h("div", { class: "card stat" }, h("b", {}, n), h("span", {}, l))));
   const badge = (el, n) => { el.textContent = n; el.hidden = !n; };
-  badge($("#nReports"), c.openReports); badge($("#nReview"), c.review);
+  badge($("#nReports"), c.openReports); badge($("#nReview"), c.review); badge($("#nComments"), c.reportedComments);
 
   const kill = $("#kill");
   kill.classList.toggle("on", s.killSwitch);
@@ -264,13 +270,30 @@ async function loadGames() {
 $("#gameFilter").addEventListener("change", loadGames);
 $("#gameSearch").addEventListener("input", loadGames);
 
+// ---------- Kommentare ----------
+const CREASONS = { hate: "Mean / hate", sexual: "Sexual / not for kids", scam: "Spam / scam", other: "Other" };
+async function loadComments() {
+  const { comments } = await api("/api/admin/comments");
+  $("#comments").replaceChildren(...(comments.length ? comments.map(c => { const btn = (label, action, msg, cls = "") => h("button", { class: "btn small " + cls, onclick: () => act(() => post(`/api/admin/comments/${c.id}`, { action }), msg) }, label); return h("tr", { "data-comment": c.id },
+    h("td", {}, when(c.createdAt)), h("td", {}, h("a", { href: "/games/" + c.gameId + "#comments", target: "_blank" }, c.gameTitle)),
+    h("td", {}, h("a", { href: "/u/" + c.author, target: "_blank" }, c.author), h("div", { class: "muted small" }, c.authorEmail), c.authorBlocked ? pill("blocked") : null),
+    h("td", { style: "max-width:340px;white-space:pre-wrap;overflow-wrap:anywhere" }, c.text),
+    h("td", {}, c.reports ? h("strong", {}, String(c.reports)) : h("span", { class: "muted" }, "0"), c.reasons.length ? h("div", { class: "muted small" }, c.reasons.map(r => CREASONS[r] || r).join(", ")) : null),
+    h("td", {}, c.status === "hidden" ? pill("review", c.hiddenBy === "reports" ? "Hidden (reports)" : c.hiddenBy === "creator" ? "Hidden by creator" : "Hidden") : pill("active", "Visible")),
+    h("td", { style: "white-space:nowrap" },
+      c.status === "hidden" ? btn("Show", "show", "Comment visible again") : btn("Hide", "hide", "Comment hidden"),
+      c.reports ? btn("Dismiss", "dismiss", "Reports dismissed") : null,
+      btn("Delete", "delete", "Comment deleted", "danger")),
+  ); }) : [h("tr", {}, h("td", { colspan: 7, class: "muted" }, "Nothing to check. 🎉"))]));
+}
+
 // ---------- Accounts ----------
 async function loadUsers() {
   const { users } = await api("/api/admin/users");
   const q = $("#userSearch").value.trim().toLowerCase();
   const list = users.filter(u => !q || u.email.includes(q));
   $("#users").replaceChildren(...list.map(u => h("tr", { "data-user": u.email },
-    h("td", {}, u.email), h("td", {}, u.role === "admin" ? "Admin" : "User", " · ", u.plan === "pro" ? "Pro" : "Free", " ",
+    h("td", {}, u.email, u.handle ? h("div", { class: "muted small" }, h("a", { href: "/u/" + u.handle, target: "_blank" }, "@" + u.handle)) : null), h("td", {}, u.role === "admin" ? "Admin" : "User", " · ", u.plan === "pro" ? "Pro" : "Free", " ",
       h("button", { class: "btn small ghost", title: "Set the plan by hand (no billing yet)", onclick: () => act(() => post(`/api/admin/users/${u.id}`, { action: "plan", plan: u.plan === "pro" ? "free" : "pro" }), `${u.email} is now on ${u.plan === "pro" ? "Free" : "Pro"}`) }, u.plan === "pro" ? "Make Free" : "Make Pro")), h("td", {}, when(u.createdAt)),
     h("td", {}, u.games), h("td", {}, u.reports || h("span", { class: "muted" }, "0")),
     h("td", {}, u.blocked ? pill("blocked") : pill("active", "Active"), u.blockedNote ? h("div", { class: "small" }, u.blockedNote) : null),
@@ -293,7 +316,7 @@ async function loadAudit() {
 }
 
 // ---------- Tabs ----------
-const loaders = { overview: loadOverview, reports: loadReports, games: loadGames, users: loadUsers, audit: loadAudit };
+const loaders = { overview: loadOverview, reports: loadReports, games: loadGames, comments: loadComments, users: loadUsers, audit: loadAudit };
 async function refresh() {
   await loadOverview().catch(() => {});
   if (tab !== "overview") await loaders[tab]().catch((e) => console.warn(e));

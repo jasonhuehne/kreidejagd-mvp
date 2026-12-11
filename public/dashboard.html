@@ -108,6 +108,21 @@
   .game > details.more > summary::-webkit-details-marker { display: none; }
   .game > details.more > summary::before { content: "+ "; font-family: var(--pixel); }
   .game > details.more[open] > summary::before { content: "- "; }
+  .game .th.shot img { image-rendering: auto; }
+  .gpage { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 18px; margin-top: 14px; padding: 14px; background: var(--sunk); border-radius: var(--radius-sm); font-size: 14px; }
+  .gpage .cv { aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); background: #fff; }
+  .gpage .cv img { width: 100%; height: 100%; object-fit: cover; display: block; image-rendering: pixelated; }
+  .gpage .cv.shot img { image-rendering: auto; }
+  .gpage .cvbtns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .gpage textarea { font-size: 14px; }
+  .gpage .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+  .gpage .row .count { margin-left: auto; color: var(--faint); font-size: 12.5px; }
+  .gpage h4 { margin: 0 0 6px; font: 400 11px var(--pixel); text-transform: uppercase; color: var(--faint); letter-spacing: .03em; }
+  @media (max-width: 720px) { .gpage { grid-template-columns: 1fr; } }
+  .profile-card { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .profile-card .avatar { width: 48px; height: 48px; }
+  .profile-card form { display: flex; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 240px; }
+  .profile-card input { flex: 1; min-width: 160px; }
   .det { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin-top: 12px; font-size: 13.5px; }
   .det h4 { margin: 0 0 6px; font: 400 11px var(--pixel); text-transform: uppercase; color: var(--faint); letter-spacing: .03em; }
   .det h4 + * { margin-top: 0; }
@@ -168,7 +183,7 @@
   </div>
 
   <nav class="subnav" aria-label="Sections">
-    <a href="#plan">Plan &amp; usage</a><a href="#yours">Your games<span class="n" id="count"></span></a><a href="#discover">Discover</a><a href="#put">Put a game online</a>
+    <a href="#plan">Plan &amp; usage</a><a href="#yours">Your games<span class="n" id="count"></span></a><a href="#discover">Discover</a><a href="#put">Put a game online</a><a href="#profile">Profile</a>
   </nav>
 
   <section id="plan">
@@ -190,6 +205,11 @@
       <div class="stack" id="stack" role="img"></div>
       <div class="legend" id="legend"></div>
     </div>
+  </section>
+
+  <section id="profile">
+    <div class="sh"><h2>Your public profile</h2><span class="spacer"></span><a class="small" id="profLink" hidden>View profile</a></div>
+    <div class="card profile-card" id="profCard"><p class="muted">Loading…</p></div>
   </section>
 
   <section id="yours">
@@ -292,6 +312,8 @@
       <details class="menu">
         <summary class="btn small" title="More" aria-label="More">⋯</summary>
         <div class="pop">
+          <a class="btn small ghost pagelink" target="_blank" rel="noopener" title="The game's page with picture, description, likes and comments">Open game page</a>
+          <button class="btn small ghost editpage" type="button">Edit picture &amp; description</button>
           <label class="btn small ghost" title="Choose an HTML file or a ZIP, or drop a folder onto this card">Upload new version<input type="file" class="replace" accept=".html,.htm,.zip,text/html,application/zip" hidden></label>
           <button class="btn small ghost rename" type="button">Rename</button>
           <button class="btn small ghost danger del" type="button">Delete</button>
@@ -299,7 +321,29 @@
       </details>
     </div>
     <details class="more">
-      <summary>Details: files, address, leaderboard</summary>
+      <summary>Details: picture &amp; description, files, address, leaderboard</summary>
+      <div class="gpage">
+        <div>
+          <h4>Cover picture</h4>
+          <div class="cv"><img alt=""></div>
+          <div class="cvbtns">
+            <label class="btn small" title="PNG, JPEG or WebP, up to 1 MB">Upload picture<input type="file" class="cvup" accept="image/png,image/jpeg,image/webp" hidden></label>
+            <button class="btn small ghost cvshot" type="button" title="Takes a picture of your game's start screen">New screenshot</button>
+            <button class="btn small ghost cvreset" type="button">Use pattern</button>
+          </div>
+          <div class="faint small cvsrc" style="margin-top:6px"></div>
+        </div>
+        <div>
+          <h4>Description</h4>
+          <textarea class="desc" rows="4" maxlength="520" placeholder="What is the game about? How do you play? (no links)"></textarea>
+          <div class="row">
+            <button class="btn small primary savedesc" type="button">Save description</button>
+            <label class="small"><input type="checkbox" class="coff"> Comments off</label>
+            <span class="count"></span>
+          </div>
+          <div class="row small muted pstats"></div>
+        </div>
+      </div>
       <div class="det">
         <div><h4>Files</h4><div class="filelist muted small">Loading…</div></div>
         <div><h4>Address</h4><div class="addr"></div><h4>Who can find it</h4><div class="small muted vistext"></div></div>
@@ -347,6 +391,7 @@ async function loadMe() {
   $("#keyHint").textContent = me.apiKeyHint || "none";
   renderCurl(me.apiKeyHint ? "YOUR_KEY" : null);
   renderPlan();
+  renderProfile(me);
   if (location.hash === "#connect") { $("#connect").open = true; $("#connect").scrollIntoView(); }
   loadApps();
 }
@@ -518,8 +563,8 @@ async function loadGames() {
       UI.el("a", { class: "btn primary", href: "#put", textContent: "Connect your AI", onclick: () => { $("#connect").open = true; } })));
     return;
   }
-  const next = JSON.stringify(games.map(g => [g.id, g.title, g.visibility, g.status, g.updatedAt, g.address, g.leaderboards, g.bytes]));
-  const editing = list.querySelector(".addr input") || (list.contains(document.activeElement) && document.activeElement.matches("input.t"));
+  const next = JSON.stringify(games.map(g => [g.id, g.title, g.visibility, g.status, g.updatedAt, g.address, g.leaderboards, g.bytes, g.cover, g.description, g.likes, g.comments, g.commentsOff]));
+  const editing = list.querySelector(".addr input") || (list.contains(document.activeElement) && document.activeElement.matches("textarea.desc")) || (list.contains(document.activeElement) && document.activeElement.matches("input.t"));
   if (next === shape || editing) { for (const g of games) { const el = list.querySelector(`.game[data-id="${g.id}"]`); if (el) updateLive(el, g); } applyFilter(); return; }
   shape = next;
   const open = new Set($$(".game > details.more[open]", list).map(d => d.closest(".game").dataset.id));
@@ -546,9 +591,12 @@ function renderGame(g, detailsOpen) {
   const st = { review: ["In review, not public yet", "warn"], blocked: ["Blocked", "bad"] }[g.status];
   if (st) { const p = $(".status", el); p.textContent = st[0]; p.classList.add(st[1]); p.hidden = false; }
   // Link, Bild, Spielen
-  for (const a of [$(".open", el), $(".th", el), $(".link", el)]) a.href = g.url;
+  for (const a of [$(".open", el), $(".link", el)]) a.href = g.url;
+  $(".th", el).href = g.page; $(".th", el).title = "Open the game's page";
   $(".link", el).textContent = g.url.replace(/^https?:\/\//, "");
-  $(".th img", el).src = UI.thumb(g.id);
+  $(".th img", el).src = g.cover || UI.thumb(g.id);
+  $(".th", el).classList.toggle("shot", !!g.cover);
+  renderPagePanel(g, el);
   $(".copy", el).addEventListener("click", (e) => UI.copy(g.url, e.currentTarget, "Link"));
   // Sichtbarkeit (Punkt zeigt den Zustand) und genutzte Bausteine
   const vis = $(".vis", el); vis.value = g.visibility; vis.classList.add(g.visibility);
@@ -609,6 +657,57 @@ function renderGame(g, detailsOpen) {
   });
   return el;
 }
+// Spielseite: Titelbild (eigenes Bild, neuer Screenshot, Pixelmuster), Beschreibung, Kommentare an/aus
+function renderPagePanel(g, el) {
+  $(".pagelink", el).href = g.page;
+  $(".editpage", el).addEventListener("click", () => { $(".menu", el).open = false; const d = $("details.more", el); d.open = true; $("textarea.desc", el).focus(); d.scrollIntoView({ behavior: "smooth", block: "start" }); });
+  const cv = $(".cv", el); cv.classList.toggle("shot", !!g.cover); $("img", cv).src = g.cover || UI.thumb(g.id);
+  $(".cvsrc", el).textContent = g.coverSource === "upload" ? "Your own picture." : g.coverSource === "auto" ? "Screenshot of the start screen (updates with new versions)." : "Pattern. A screenshot appears after the next upload, or upload your own.";
+  $(".cvreset", el).hidden = !g.cover;
+  const json = (body) => ({ method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const after = (msg) => (d) => { UI.toast(msg); shape = ""; loadGames(); return d; };
+  $(".cvup", el).addEventListener("change", async (e) => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    if (f.size > 1024 * 1024) return UI.fail(null, "The picture can be at most 1 MB.");
+    try { await api(`/api/games/${g.id}/cover`, { method: "PUT", headers: { "content-type": f.type || "application/octet-stream" }, body: f }); after("New cover picture saved")(); }
+    catch (err) { UI.fail(null, err.message); }
+  });
+  $(".cvshot", el).addEventListener("click", (e) => UI.run(e.currentTarget, () => api(`/api/games/${g.id}/cover/capture`, { method: "POST" }), { done: "Done" })
+    .then(after("Screenshot taken")).catch(() => {}));
+  $(".cvreset", el).addEventListener("click", (e) => UI.run(e.currentTarget, () => api(`/api/games/${g.id}/cover`, { method: "DELETE" }), { done: "Done" })
+    .then(after("Back to the pattern picture")).catch(() => {}));
+  const ta = $("textarea.desc", el), count = $(".row .count", el);
+  ta.value = g.description || "";
+  const upd = () => { count.textContent = `${ta.value.trim().length} / 500`; }; upd();
+  ta.addEventListener("input", upd);
+  $(".savedesc", el).addEventListener("click", (e) => UI.run(e.currentTarget, () => api(`/api/games/${g.id}`, json({ description: ta.value })), { toast: "Description saved" })
+    .then(() => { UI.flash(ta); shape = ""; loadGames(); }).catch(() => {}));
+  const off = $(".coff", el); off.checked = !!g.commentsOff;
+  off.addEventListener("change", () => api(`/api/games/${g.id}`, json({ commentsOff: off.checked })).then(after(off.checked ? "Comments turned off" : "Comments turned on")).catch(err => { off.checked = !off.checked; UI.fail(null, err.message); }));
+  $(".pstats", el).replaceChildren(UI.el("span", { textContent: `♥ ${num(g.likes)} · ${UI.plural(g.comments || 0, "comment", "comments")}` }),
+    UI.el("a", { href: g.page + "#comments", target: "_blank", rel: "noopener", textContent: "Read and moderate comments" }),
+    ...(g.visibility !== "public" ? [UI.el("span", { class: "faint", textContent: "Only public games have a page others can see." })] : []));
+}
+
+// Öffentliches Profil: Benutzername (Profil-Link /u/<name>) und kurzer Text; die E-Mail bleibt privat
+function renderProfile(me) {
+  const card = $("#profCard");
+  const name = UI.el("input", { type: "text", id: "profHandle", value: me.handle || "", maxLength: 20, placeholder: "Pick a username, e.g. pixel_fox", autocomplete: "off", "aria-label": "Username" });
+  const bio = UI.el("input", { type: "text", id: "profBio", value: me.bio || "", maxLength: 200, placeholder: "A few words about you (optional, no links)", "aria-label": "About you" });
+  const save = UI.el("button", { class: "btn primary small", type: "submit", textContent: "Save" });
+  const form = UI.el("form", {}, name, bio, save);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try { const r = await UI.run(save, () => api("/api/profile", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ handle: name.value.trim(), bio: bio.value }) }), { toast: "Profile saved" });
+      me.handle = r.handle; me.bio = r.bio; renderProfile(me); UI.flash(card); } catch {}
+  });
+  const link = $("#profLink");
+  link.hidden = !me.handle; if (me.handle) link.href = "/u/" + me.handle;
+  card.replaceChildren(me.handle ? UI.avatar(me.handle, 48) : UI.el("img", { class: "avatar", src: "/img/mascot.svg", alt: "", width: 48, height: 48 }),
+    UI.el("div", { style: "flex:1;min-width:240px" },
+      UI.el("p", { class: "small muted", style: "margin:0 0 8px", textContent: me.handle ? "Others see this name on your games and comments. Your email always stays private." : "You need a username to comment and like. It also shows as the creator on your game pages." }), form));
+}
+
 // Offenes ⋯-Menü schließt bei Klick daneben
 document.addEventListener("click", (e) => { for (const m of $$("details.menu[open]")) if (!m.contains(e.target)) m.open = false; });
 

@@ -20,7 +20,7 @@
     <div>
       <span class="eyebrow">Discover</span>
       <h1>Games people made in chat</h1>
-      <p class="muted">Click one to play. Share the link and your friends join the same room.</p>
+      <p class="muted">Open a game to see what it's about, then play. Like the ones you enjoy and tell the creator in the comments.</p>
     </div>
   </div>
   <div class="ggrid" id="grid"></div>
@@ -42,7 +42,8 @@ fetch("/api/discover").then((r) => r.json()).then(({ games }) => {
     c.classList.add("g");
     c.querySelector("strong").outerHTML = "<h3></h3>";
     const h = c.querySelector("h3"); h.textContent = g.title; h.style.margin = "0"; h.style.fontSize = "17px";
-    if (g.description) c.append(UI.el("p", { class: "muted small", style: "margin:4px 2px 0", textContent: g.description }));
+    if (g.by) c.append(UI.el("div", { class: "faint small", style: "margin:2px 2px 0", textContent: `by ${g.by}${g.comments ? " · " + UI.plural(g.comments, "comment", "comments") : ""}` }));
+    if (g.description) c.append(UI.el("p", { class: "muted small", style: "margin:4px 2px 0", textContent: g.description.length > 120 ? g.description.slice(0, 120) + "…" : g.description }));
     return c;
   }));
 });
