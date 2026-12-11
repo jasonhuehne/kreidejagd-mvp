@@ -172,7 +172,7 @@ function gameView(g, req) {
     createdAt: g.createdAt, updatedAt: g.updatedAt,
     live: relay.gameStats(g.id),
     leaderboards: store.leaderboardNames(g.id).length,
-    blocks, ui: uiForBlocks(g.ui, blocks),
+    blocks, ui: uiForBlocks(sanitizeUi(g.ui), blocks),
     status: g.status || "active", statusBy: g.statusBy || null,
     ...(g.warnings && g.warnings.length ? { warnings: g.warnings } : {}),
   };
@@ -222,7 +222,7 @@ async function readGameInput(req) {
 function injectRuntime(html, gameId, req) {
   const g = store.gameById(gameId);
   // ui: Aussehen der fertigen SDK-Ansichten aus dem Baustein-Konfigurator (gilt sofort, ohne neuen Upload)
-  const site = { name: CONFIG.siteName, app: appUrl(req), report: `${appUrl(req)}/report?game=${gameId}`, ...(g && uiForBlocks(g.ui, blocksOf(g)) ? { ui: uiForBlocks(g.ui, blocksOf(g)) } : {}) };
+  const site = { name: CONFIG.siteName, app: appUrl(req), report: `${appUrl(req)}/report?game=${gameId}`, ...(g && uiForBlocks(sanitizeUi(g.ui), blocksOf(g)) ? { ui: uiForBlocks(sanitizeUi(g.ui), blocksOf(g)) } : {}) };
   const tags = `<script>window.MULTIPLAYER_GAME=${JSON.stringify(gameId)};window.HOST_INFO=${JSON.stringify(site).replace(/</g, "\\u003c")};</script>` +
     `<script src="/multiplayer.js"></script><script src="/host.js"></script>`;
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + tags);

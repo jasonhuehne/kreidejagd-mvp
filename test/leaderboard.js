@@ -95,9 +95,9 @@ const ok = (m) => console.log("✓", m);
     const view = all.find(x => x.id === game.id), plainView = all.find(x => x.id === plain.id);
     assert.equal(view.leaderboards, 1);
     assert.deepEqual(view.blocks, ["leaderboard"]); assert.deepEqual(plainView.blocks, [], "Bausteine beim Upload erkannt");
-    assert.equal((await fetch(`${B}/api/games/${plain.id}`, { method: "PATCH", headers: { ...H, "content-type": "application/json" }, body: JSON.stringify({ ui: { lobby: { variant: "bar" } } }) })).status, 409, "nichts anzupassen ohne Bausteine");
-    const saved = await (await fetch(`${B}/api/games/${game.id}`, { method: "PATCH", headers: { ...H, "content-type": "application/json" }, body: JSON.stringify({ ui: { lobby: { variant: "bar" }, leaderboard: { variant: "podium" } } }) })).json();
-    assert.deepEqual(saved.ui, { leaderboard: { variant: "podium" } }, "Einstellungen nur für genutzte Bausteine");
+    assert.equal((await fetch(`${B}/api/games/${plain.id}`, { method: "PATCH", headers: { ...H, "content-type": "application/json" }, body: JSON.stringify({ ui: { lobby: { invite: "link" } } }) })).status, 409, "nichts anzupassen ohne Bausteine");
+    const saved = await (await fetch(`${B}/api/games/${game.id}`, { method: "PATCH", headers: { ...H, "content-type": "application/json" }, body: JSON.stringify({ ui: { lobby: { invite: "link" }, leaderboard: { show: "manual" } } }) })).json();
+    assert.deepEqual(saved.ui, { leaderboard: { show: "manual" } }, "Einstellungen nur für genutzte Bausteine");
     // Relay: Chat und Raumzustand nur für Spiele, die sie nutzen
     const WebSocket = require("ws");
     const relayReply = (gid, msg) => new Promise((resolve, reject) => {
@@ -142,7 +142,7 @@ const ok = (m) => console.log("✓", m);
     // Konfigurator: zählt für Spiel + Lobby, immer sichtbar
     const game3 = await (await fetch(B + "/api/games?title=Scope", { method: "POST", headers: { cookie, "x-requested-with": "app", "content-type": "text/html" }, body: html })).json();
     assert.equal((await fetch(`${B}/api/games/${game3.id}`, { method: "PATCH", headers: { ...H, "content-type": "application/json" },
-      body: JSON.stringify({ ui: { leaderboard: { variant: "list", scope: "both", show: "always" } } }) })).status, 200);
+      body: JSON.stringify({ ui: { leaderboard: { scope: "both", show: "always" } } }) })).status, 200);
     const pa = await browser.newPage(), pb = await browser.newPage();
     for (const p of [pa, pb]) p.on("pageerror", (e) => errors.push(e.message));
     await pa.goto(game3.url); await pb.goto(game3.url);

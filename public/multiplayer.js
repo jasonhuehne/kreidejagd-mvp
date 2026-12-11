@@ -382,141 +382,136 @@
 
   // ======================================================================================
   // Fertige Ansichten (optional): Lobby, Chat, Bestenliste. Wer eine eigene Oberfläche baut, braucht sie nicht
-  // und nutzt nur die Daten-Funktionen oben. Das Aussehen kommt NICHT aus dem Code, sondern aus dem
-  // Baustein-Konfigurator im Dashboard (window.HOST_INFO.ui): Variante, Position, Farben, Schrift, Ecken.
+  // und nutzt nur die Daten-Funktionen oben. Die Ansichten übernehmen Schrift und Farben des Spiels; Schalter fürs
+  // Verhalten (Code oder nur Link, neue Lobby, Chat, Bestenliste) kommen aus dem Dashboard (window.HOST_INFO.ui).
   // Feinschliff per CSS des Spiels ist über ::part() möglich, z. B. #__mp_lobby::part(start):hover { … }.
   //
   //   const room = await Multiplayer.lobby({ title: "Quiz Night", minPlayers: 2, onStart: (room) => startRound() });
   //   Multiplayer.chatBox(room);
   //   Multiplayer.leaderboardBox("main");
   // ======================================================================================
+  // Einstellungen pro Baustein. Kein Design: das Aussehen übernehmen die Ansichten vom Spiel (Schrift, Farben, Ecken).
+  // Im Dashboard ("Customize") gibt es nur Schalter für das Verhalten. Reihenfolge: Standard < Code (opts) < Dashboard.
   const UI_DEFAULTS = {
-    theme: { accent: "#a9dc76", background: "#f6f5f0", text: "#1c2420", font: "system", radius: 12 },
-    lobby: { variant: "card" },          // card | sidebar | bar
-    leaderboard: { variant: "list", scope: "game", show: "manual" }, // list | podium | compact · game | lobby | both · manual | always
-    chat: { variant: "panel", position: "left" }, // panel | bubbles · left | right
+    lobby: { invite: "code", newLobby: true, lockOnStart: true, chat: true }, // invite: code | link
+    chat: { open: false },
+    leaderboard: { scope: "game", show: "manual" },                          // game | lobby | both · manual | always
   };
-  const FONTS = {
-    system: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-    rounded: 'ui-rounded, "SF Pro Rounded", "Nunito", "Quicksand", system-ui, sans-serif',
-    serif: 'ui-serif, Georgia, "Times New Roman", serif',
-    mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-  };
-  // Einstellungen eines Bausteins: Standard < Dashboard (HOST_INFO.ui) < Vorschau im Konfigurator (opts.ui)
-  function uiFor(block, override) {
-    const saved = (global.HOST_INFO && global.HOST_INFO.ui) || {};
-    const src = override || saved;
-    return { theme: { ...UI_DEFAULTS.theme, ...(src.theme || {}) }, ...UI_DEFAULTS[block], ...(src[block] || {}) };
+  const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+  function uiFor(block, override, code = {}) {
+    const saved = override || ((global.HOST_INFO && global.HOST_INFO.ui) || {});
+    const out = { ...UI_DEFAULTS[block] };
+    for (const k of Object.keys(out)) {
+      if (code[k] !== undefined) out[k] = code[k];
+      if (saved[block] && saved[block][k] !== undefined) out[k] = saved[block][k];
+    }
+    return out;
   }
+
+  // Look des Spiels lesen: Schrift und Farben der Seite, Akzent aus CSS-Variablen oder den Knöpfen des Spiels
+  const transparent = (c) => !c || c === "transparent" || /rgba\([^)]*,\s*0\)$/.test(c);
+  function toRgb(c) {
+    const m = String(c).match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/);
+    if (m) return [+m[1], +m[2], +m[3]];
+    const h = String(c).match(/^#([0-9a-f]{6})$/i);
+    return h ? [0, 2, 4].map(i => parseInt(h[1].slice(i, i + 2), 16)) : null;
+  }
+  const light = (c) => { const v = toRgb(c); return !v || (0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2]) > 150; };
+  function gameTheme() {
+    const html = getComputedStyle(document.documentElement), body = document.body ? getComputedStyle(document.body) : html;
+    const bg = [body.backgroundColor, html.backgroundColor].find(c => !transparent(c)) || "#ffffff";
+    const ink = body.color || (light(bg) ? "#1c2420" : "#f4f4f4");
+    let accent = ["--accent", "--primary", "--color-primary", "--brand", "--accent-color", "--main-color"]
+      .map(v => html.getPropertyValue(v).trim() || body.getPropertyValue(v).trim()).find(Boolean);
+    let radius = 8;
+    const btn = [...document.querySelectorAll("button, .btn, [role=button]")].find(b => !b.closest("[id^=__mp_], #__hostbar"));
+    if (btn) {
+      const b = getComputedStyle(btn);
+      if (!accent && !transparent(b.backgroundColor) && b.backgroundColor !== bg) accent = b.backgroundColor;
+      radius = Math.min(24, parseFloat(b.borderTopLeftRadius) || 0);
+    }
+    accent = accent || ink;
+    return { font: body.fontFamily || "system-ui, sans-serif", bg, ink, accent, onAccent: light(accent) ? "#141414" : "#ffffff", radius };
+  }
+  // Neutrales Aussehen für die Vorschau im Dashboard (dort gibt es das Spiel nicht)
+  const PREVIEW_THEME = { font: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', bg: "#ffffff", ink: "#1c2420", accent: "#1c2420", onAccent: "#ffffff", radius: 8 };
 
   const UI_CSS = `
     :host { all: initial; font: 14px/1.45 var(--mp-font); color: var(--mp-ink); }
     * { box-sizing: border-box; font-family: inherit; }
     :host(.inline) .ov, :host(.inline) .chat, :host(.inline) .corner { position: absolute; }
-    .muted { color: color-mix(in srgb, var(--mp-ink) 62%, transparent); }
-    .ov { position: fixed; inset: 0; display: flex; padding: 16px; }
-    .ov.card { background: color-mix(in srgb, var(--mp-ink) 60%, transparent); align-items: center; justify-content: center; }
-    .ov.sidebar { justify-content: flex-end; padding: 0; pointer-events: none; }
-    .ov.bar { align-items: flex-start; justify-content: center; pointer-events: none; }
-    .box { background: var(--mp-bg); color: var(--mp-ink); border: 2px solid var(--mp-ink); border-radius: var(--mp-radius); overflow: auto; pointer-events: auto; }
-    .ov.card .box { width: min(400px, 100%); max-height: 100%; box-shadow: 6px 6px 0 var(--mp-ink); }
-    .ov.sidebar .box { width: min(320px, 100%); height: 100%; border-radius: 0; border-width: 0 0 0 2px; }
-    .ov.bar .box { width: min(760px, 100%); display: flex; align-items: center; gap: 14px; padding: 10px 12px; box-shadow: 0 4px 0 var(--mp-ink); }
-    .top { background: var(--mp-ink); color: var(--mp-bg); padding: 14px 18px 16px; }
-    .eyebrow { font: 700 11px/1 ${FONTS.mono}; letter-spacing: .14em; text-transform: uppercase; color: var(--mp-accent); }
-    h2 { margin: 6px 0 0; font-size: 21px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; }
-    .body { padding: 16px 18px 18px; }
-    .label { font: 700 11px/1 ${FONTS.mono}; letter-spacing: .1em; text-transform: uppercase; margin: 0 0 8px; opacity: .65; }
+    .ov { position: fixed; inset: 0; display: flex; padding: 16px; background: color-mix(in srgb, #000 45%, transparent); align-items: center; justify-content: center; }
+    .box { background: var(--mp-bg); color: var(--mp-ink); border: 1px solid color-mix(in srgb, var(--mp-ink) 18%, transparent); border-radius: var(--mp-radius);
+           overflow: auto; pointer-events: auto; box-shadow: 0 12px 40px rgba(0,0,0,.28); }
+    .ov .box { width: min(400px, 100%); max-height: 100%; }
+    .top { padding: 16px 18px 4px; }
+    .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; opacity: .6; }
+    h2 { margin: 4px 0 0; font-size: 20px; font-weight: 700; line-height: 1.2; }
+    .body { padding: 12px 18px 18px; }
+    .label { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; margin: 0 0 8px; opacity: .6; }
     .invite { display: flex; gap: 10px; align-items: stretch; }
     .tiles { display: flex; gap: 4px; }
-    .tile { width: 32px; height: 40px; display: grid; place-items: center; background: #fff; color: #1c2420; border: 2px solid var(--mp-ink);
-            border-radius: calc(var(--mp-radius) / 2); font: 800 21px/1 ${FONTS.mono}; }
-    button { font: 700 13px/1 inherit; font-family: inherit; border: 2px solid var(--mp-ink); border-radius: calc(var(--mp-radius) * .66); padding: 9px 12px;
-             background: var(--mp-bg); color: var(--mp-ink); cursor: pointer; transition: transform .06s, filter .12s, background .12s; }
-    button:hover:not(:disabled) { filter: brightness(.95); }
+    .tile { width: 32px; height: 40px; display: grid; place-items: center; background: color-mix(in srgb, var(--mp-ink) 6%, var(--mp-bg));
+            border: 1px solid color-mix(in srgb, var(--mp-ink) 30%, transparent); border-radius: calc(var(--mp-radius) / 2); font: 800 21px/1 ${MONO}; }
+    button { font: 600 13px/1 inherit; font-family: inherit; border: 1px solid color-mix(in srgb, var(--mp-ink) 30%, transparent); border-radius: var(--mp-radius);
+             padding: 9px 12px; background: transparent; color: var(--mp-ink); cursor: pointer; transition: transform .06s, filter .12s, background .12s; }
+    button:hover:not(:disabled) { background: color-mix(in srgb, var(--mp-ink) 7%, transparent); }
     button:active:not(:disabled) { transform: translateY(1px); }
-    button:focus-visible { outline: 3px solid var(--mp-accent); outline-offset: 2px; }
-    button.primary { background: var(--mp-accent); color: #1c2420; }
+    button:focus-visible { outline: 2px solid var(--mp-accent); outline-offset: 2px; }
+    button.primary { background: var(--mp-accent); color: var(--mp-on-accent); border-color: var(--mp-accent); }
+    button.primary:hover:not(:disabled) { background: var(--mp-accent); filter: brightness(1.08); }
     button.wide { width: 100%; padding: 13px; font-size: 15px; }
     button.ghost { border: 0; background: none; padding: 4px 6px; opacity: .7; }
-    button.ghost:hover { opacity: 1; filter: none; }
-    button.chip { padding: 5px 8px; font-size: 12px; border-width: 1.5px; }
+    button.ghost:hover { opacity: 1; background: none; }
+    button.chip { padding: 5px 8px; font-size: 12px; }
     button:disabled { opacity: .5; cursor: default; }
     .grow { flex: 1; }
-    input { font: inherit; padding: 9px 10px; border: 2px solid color-mix(in srgb, var(--mp-ink) 25%, transparent); border-radius: calc(var(--mp-radius) * .66);
-            background: #fff; color: #1c2420; min-width: 0; }
-    input:focus { outline: none; border-color: var(--mp-ink); }
+    input { font: inherit; padding: 9px 10px; border: 1px solid color-mix(in srgb, var(--mp-ink) 25%, transparent); border-radius: var(--mp-radius);
+            background: color-mix(in srgb, var(--mp-ink) 4%, var(--mp-bg)); color: var(--mp-ink); min-width: 0; }
+    input:focus { outline: none; border-color: var(--mp-accent); }
     .row { display: flex; gap: 8px; align-items: center; }
     .row > input { flex: 1; }
     .sec { margin-top: 16px; }
     ul, ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-    li { background: color-mix(in srgb, var(--mp-ink) 4%, var(--mp-bg)); border: 1.5px solid color-mix(in srgb, var(--mp-ink) 12%, transparent);
-         border-radius: calc(var(--mp-radius) * .8); padding: 7px 8px; }
-    li.me { border-color: var(--mp-accent); background: color-mix(in srgb, var(--mp-accent) 18%, var(--mp-bg)); }
+    li { background: color-mix(in srgb, var(--mp-ink) 4%, var(--mp-bg)); border: 1px solid color-mix(in srgb, var(--mp-ink) 10%, transparent);
+         border-radius: var(--mp-radius); padding: 7px 8px; }
+    li.me { border-color: var(--mp-accent); }
     .p { display: flex; align-items: center; gap: 9px; }
-    .av { width: 26px; height: 26px; border-radius: calc(var(--mp-radius) / 2); flex: none; display: grid; place-items: center;
-          font: 800 13px/1 ${FONTS.mono}; color: #1c2420; border: 1.5px solid var(--mp-ink); }
+    .av { width: 26px; height: 26px; border-radius: calc(var(--mp-radius) / 2); flex: none; display: grid; place-items: center; font-weight: 800; font-size: 13px; color: #1c2420; }
     .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-    .n input { width: 100%; padding: 4px 6px; border-width: 1.5px; font-weight: 600; }
-    .tag { font: 700 10px/1 ${FONTS.mono}; letter-spacing: .06em; text-transform: uppercase; padding: 4px 6px; border-radius: 5px;
+    .n input { width: 100%; padding: 4px 6px; font-weight: 600; }
+    .tag { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 4px 6px; border-radius: 5px;
            background: color-mix(in srgb, var(--mp-ink) 8%, transparent); }
-    .tag.host { background: var(--mp-ink); color: var(--mp-accent); }
+    .tag.host { background: var(--mp-accent); color: var(--mp-on-accent); }
     .acts { display: flex; gap: 6px; margin: 8px 0 1px 35px; flex-wrap: wrap; }
     .empty { border-style: dashed; background: transparent; text-align: center; font-size: 13px; padding: 9px; opacity: .7; }
-    .wait { text-align: center; padding: 10px; border: 2px dashed color-mix(in srgb, var(--mp-ink) 25%, transparent); border-radius: calc(var(--mp-radius) * .8); font-weight: 600; }
+    .wait { text-align: center; padding: 10px; border: 1px dashed color-mix(in srgb, var(--mp-ink) 30%, transparent); border-radius: var(--mp-radius); font-weight: 600; }
     .dots::after { content: "…"; }
     .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 12px; }
-    .msg { margin: 0; padding: 10px 12px; border-radius: calc(var(--mp-radius) * .8); background: #fbf3e2; color: #1c2420; border: 1.5px solid #e9d6a8; font-weight: 600; }
-    /* Lobby als schmale Leiste oben */
-    .ov.bar .top { background: none; color: inherit; padding: 0; }
-    .ov.bar .top .eyebrow { display: none; }
-    .ov.bar h2 { margin: 0; font-size: 16px; white-space: nowrap; }
-    .ov.bar .body { padding: 0; display: flex; align-items: center; gap: 12px; flex: 1; flex-wrap: wrap; }
-    .ov.bar .label, .ov.bar .foot, .ov.bar .acts, .ov.bar .empty { display: none; }
-    .ov.bar .sec { margin: 0; }
-    .ov.bar ul { display: flex; gap: 4px; }
-    .ov.bar li { padding: 0; border: 0; background: none; }
-    .ov.bar li .n, .ov.bar li .tag, .ov.bar li button { display: none; }
-    .ov.bar .tile { width: 24px; height: 30px; font-size: 16px; }
-    .ov.bar .invite button { padding: 7px 10px; }
-    .ov.bar .wide { width: auto; padding: 9px 16px; font-size: 14px; }
-    .ov.bar .wait { padding: 7px 10px; font-size: 13px; }
+    .msg { margin: 0; padding: 10px 12px; border-radius: var(--mp-radius); background: color-mix(in srgb, #e9b949 18%, var(--mp-bg)); border: 1px solid #e9b949; font-weight: 600; }
     /* Bestenliste */
-    .score { font: 800 14px/1 ${FONTS.mono}; }
-    .podium { display: grid; grid-template-columns: 1fr 1.15fr 1fr; align-items: end; gap: 8px; margin-bottom: 12px; text-align: center; }
-    .podium .col { display: grid; gap: 6px; justify-items: center; }
-    .podium .step { width: 100%; border: 2px solid var(--mp-ink); border-radius: calc(var(--mp-radius) * .66) calc(var(--mp-radius) * .66) 0 0;
-                    background: var(--mp-accent); color: #1c2420; font: 800 20px/1 ${FONTS.mono}; display: grid; place-items: center; }
-    .podium .s1 .step { height: 74px; } .podium .s2 .step { height: 52px; } .podium .s3 .step { height: 38px; }
-    .podium .nm { font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .score { font: 700 14px/1 ${MONO}; }
     .corner { position: fixed; top: 12px; right: 12px; width: min(260px, calc(100vw - 24px)); }
-    .corner .top { padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; }
+    .corner .top { padding: 10px 12px 0; display: flex; justify-content: space-between; align-items: center; }
     .corner h2 { font-size: 15px; margin: 0; }
     .corner .body { padding: 10px; }
     .corner li { padding: 5px 7px; }
-    .corner .x { color: var(--mp-bg); }
     .tabs { display: flex; gap: 4px; margin-bottom: 10px; }
-    .tabs button { flex: 1; padding: 6px 8px; font-size: 13px; background: transparent; }
-    .tabs button.on { background: var(--mp-ink); color: var(--mp-bg); }
+    .tabs button { flex: 1; padding: 6px 8px; font-size: 13px; }
+    .tabs button.on { background: var(--mp-accent); color: var(--mp-on-accent); border-color: var(--mp-accent); }
     /* Chat */
-    .chat { position: fixed; bottom: 12px; width: min(300px, calc(100vw - 24px)); background: var(--mp-bg); border-radius: var(--mp-radius);
-            border: 2px solid var(--mp-ink); box-shadow: 3px 3px 0 var(--mp-ink); overflow: hidden; }
-    .chat.left { left: 12px; } .chat.right { right: 12px; }
+    .chat { position: fixed; bottom: 12px; left: 12px; width: min(300px, calc(100vw - 24px)); background: var(--mp-bg); color: var(--mp-ink); border-radius: var(--mp-radius);
+            border: 1px solid color-mix(in srgb, var(--mp-ink) 18%, transparent); box-shadow: 0 8px 24px rgba(0,0,0,.22); overflow: hidden; }
     .chat .head { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; cursor: pointer; font-weight: 700; font-size: 13px;
-                  background: var(--mp-ink); color: var(--mp-bg); }
+                  border-bottom: 1px solid color-mix(in srgb, var(--mp-ink) 10%, transparent); }
     .chat .cbody { display: none; padding: 8px 10px 10px; }
     .chat.open .cbody { display: block; }
     .lines { height: 180px; overflow-y: auto; font-size: 13px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 3px; }
     .line { word-wrap: break-word; }
     .line b { margin-right: 4px; }
-    .line .sys { color: #9a6a12; }
+    .line .sys { opacity: .7; font-style: italic; }
     .line a { opacity: .6; font-size: 11px; margin-left: 4px; text-decoration: none; color: inherit; }
-    .chat.bubbles .line { align-self: flex-start; max-width: 85%; padding: 5px 9px; border-radius: calc(var(--mp-radius) * .9);
-                          background: color-mix(in srgb, var(--mp-ink) 7%, var(--mp-bg)); }
-    .chat.bubbles .line.mine { align-self: flex-end; background: var(--mp-accent); color: #1c2420; }
-    .chat.bubbles .line b { display: block; font-size: 11px; opacity: .7; }
-    .chat.bubbles .line.mine b { display: none; }
-    .badge { background: var(--mp-accent); color: #1c2420; border-radius: 99px; padding: 1px 7px; font-size: 11px; }
+    .badge { background: var(--mp-accent); color: var(--mp-on-accent); border-radius: 99px; padding: 1px 7px; font-size: 11px; }
   `;
 
   function el(tag, props = {}, ...kids) {
@@ -529,15 +524,14 @@
     return e;
   }
   // Ansicht in eigenem Shadow-DOM (Spiel-CSS und Ansicht beeinflussen sich nicht, außer über ::part).
-  // container: in ein Element statt über die ganze Seite (Vorschau im Konfigurator).
-  function mount(id, z, ui, container) {
+  // container: in ein Element statt über die ganze Seite (Vorschau im Konfigurator, dort mit neutralem Look).
+  function mount(id, z, container) {
     let host = (container || document).querySelector ? (container || document).querySelector("#" + id) : null;
     if (host) host.remove();
     host = el("div", { id });
-    const t = ui.theme;
-    const font = t.font === "game" ? (getComputedStyle(document.body).fontFamily || FONTS.system) : (FONTS[t.font] || FONTS.system);
+    const t = container ? PREVIEW_THEME : gameTheme();
     host.style.cssText = (container ? "position:absolute;inset:0;pointer-events:none;" : `position:fixed;z-index:${z};inset:auto;`) +
-      `--mp-accent:${t.accent};--mp-bg:${t.background};--mp-ink:${t.text};--mp-radius:${Number(t.radius) || 0}px;--mp-font:${font}`;
+      `--mp-accent:${t.accent};--mp-on-accent:${t.onAccent};--mp-bg:${t.bg};--mp-ink:${t.ink};--mp-radius:${t.radius}px;--mp-font:${t.font}`;
     if (container) host.className = "inline";
     const root = host.attachShadow({ mode: "open" });
     root.append(el("style", { textContent: UI_CSS }));
@@ -559,13 +553,13 @@
   // ---------- Chat-Fenster ----------
   function chatBox(room, opts = {}) {
     if (!room || !room.chat) return null;
-    const ui = uiFor("chat", opts.ui);
-    let open = !!opts.open, unread = 0;
-    const { host, root } = mount("__mp_chat", 2147483602, ui, opts.container); // über der Lobby, damit man dort schon schreiben kann
+    const ui = uiFor("chat", opts.ui, opts);
+    let open = !!ui.open, unread = 0;
+    const { host, root } = mount("__mp_chat", 2147483602, opts.container); // über der Lobby, damit man dort schon schreiben kann
     const lines = el("div", { className: "lines", role: "log", "aria-live": "polite", part: "chat-lines" });
     const count = el("span", { className: "badge", hidden: true });
     const input = el("input", { placeholder: "Say something…", maxLength: 300, "aria-label": "Chat message", part: "chat-input" });
-    const box = el("div", { className: `chat ${ui.variant === "bubbles" ? "bubbles" : "panel"} ${ui.position === "right" ? "right" : "left"}` + (open ? " open" : ""), part: "chat" },
+    const box = el("div", { className: "chat" + (open ? " open" : ""), part: "chat" },
       el("div", { className: "head", part: "chat-head", on: { click: () => { open = !open; box.classList.toggle("open", open); if (open) { unread = 0; count.hidden = true; input.focus(); } } } },
         el("span", {}, "Chat ", count), el("span", {}, "▾")),
       el("div", { className: "cbody" }, lines,
@@ -577,7 +571,7 @@
     function line(m) {
       if (m.system) return el("div", { className: "line" }, el("span", { className: "sys" }, m.text));
       const mine = room.me && m.from === room.me.id;
-      const d = el("div", { className: "line" + (mine ? " mine" : ""), part: mine ? "chat-message mine" : "chat-message" }, el("b", {}, (m.name || "?") + (ui.variant === "bubbles" ? "" : ":")), m.text);
+      const d = el("div", { className: "line" + (mine ? " mine" : ""), part: mine ? "chat-message mine" : "chat-message" }, el("b", {}, (m.name || "?") + ":"), m.text);
       if (!mine && report) {
         const u = new URL(report); u.searchParams.set("text", `Chat message from "${m.name}" in room ${room.code}: ${m.text}`);
         d.append(el("a", { href: u.toString(), target: "_blank", rel: "noopener", title: "Report this message" }, "report"));
@@ -608,11 +602,10 @@
 
   async function lobby(opts = {}) {
     if (!opts.container) await whenBody();
-    const ui = uiFor("lobby", opts.ui);
-    const variant = ["card", "sidebar", "bar"].includes(ui.variant) ? ui.variant : "card";
-    const { host: overlay, root } = mount("__mp_lobby", 2147483601, ui, opts.container);
+    const ui = uiFor("lobby", opts.ui, opts);
+    const { host: overlay, root } = mount("__mp_lobby", 2147483601, opts.container);
     const card = el("div", { className: "box", role: "dialog", "aria-label": "Lobby", part: "lobby" });
-    root.append(el("div", { className: "ov " + variant }, card));
+    root.append(el("div", { className: "ov" }, card));
     const title = opts.title || document.title || "Game lobby";
     const head = () => el("div", { className: "top", part: "lobby-header" }, el("div", { className: "eyebrow" }, "Lobby"), el("h2", { part: "lobby-title" }, title));
 
@@ -637,7 +630,7 @@
     }
     const minPlayers = opts.minPlayers || 1;
     if (room.isHost && opts.maxPlayers) room.setLobby({ maxPlayers: opts.maxPlayers });
-    const chat = opts.chat === false ? null : chatBox(room, { open: false, ui: opts.ui, container: opts.container });
+    const chat = ui.chat === false ? null : chatBox(room, { ui: opts.ui, container: opts.container });
 
     let resolveStart, firstStart = true, openActs = null, editing = false;
     const started = new Promise(r => { resolveStart = r; });
@@ -672,26 +665,27 @@
       const players = [{ peer: room.me.id, name: room.me.name, me: true }, ...room.peers()];
       const n = players.length, max = room.lobby.maxPlayers;
       const linkBtn = el("button", { type: "button", className: "grow", part: "button invite", on: { click: () => copy(room.inviteLink(), linkBtn, "Copy invite link") } }, "Copy invite link");
-      const invite = room.singleRoom || room.code === "MAIN"
+      const linkOnly = room.singleRoom || room.code === "MAIN" || ui.invite === "link"; // Dashboard: nur Link statt Code
+      const invite = linkOnly
         ? el("div", { className: "invite" }, linkBtn)
         : el("div", { className: "invite" }, el("div", { className: "tiles", "aria-label": "Room code " + room.code, part: "code" }, ...[...room.code].map(ch => el("span", { className: "tile" }, ch))), linkBtn);
       const list = el("ul", { part: "players" }, ...players.map(playerRow));
       if (n < minPlayers) list.append(el("li", { className: "empty" }, `Waiting for ${minPlayers - n} more player${minPlayers - n > 1 ? "s" : ""}`));
       const action = room.isHost
-        ? el("button", { type: "button", className: "primary wide", part: "button primary start", disabled: n < minPlayers, on: { click: () => room.setLobby({ started: true, locked: opts.lockOnStart !== false }) } }, "Start game")
+        ? el("button", { type: "button", className: "primary wide", part: "button primary start", disabled: n < minPlayers, on: { click: () => room.setLobby({ started: true, locked: ui.lockOnStart !== false }) } }, "Start game")
         : el("div", { className: "wait", part: "waiting" }, el("span", { className: "dots" }, "Waiting for the host to start"));
       const foot = el("div", { className: "foot" },
         room.isHost
           ? el("button", { type: "button", className: "ghost", title: "When locked, nobody new can join", on: { click: () => room.setLobby({ locked: !room.lobby.locked }) } },
               room.lobby.locked ? "🔒 Room locked · unlock" : "Lock room")
           : el("span", {}, room.lobby.locked ? "🔒 Room locked" : ""),
-        room.singleRoom ? el("span", {}) : el("span", {},
-          el("button", { type: "button", className: "ghost", on: { click: () => { location.href = newRoomUrl(); } } }, "New lobby"),
-          el("button", { type: "button", className: "ghost", on: { click: () => {
+        room.singleRoom || ui.newLobby === false ? el("span", {}) : el("span", {},
+          el("button", { type: "button", className: "ghost", part: "button new-lobby", on: { click: () => { location.href = newRoomUrl(); } } }, "New lobby"),
+          ui.invite === "link" ? null : el("button", { type: "button", className: "ghost", part: "button join-code", on: { click: () => {
             const code = window.prompt ? window.prompt("Room code") : ""; if (code && code.trim()) location.href = newRoomUrl(code);
           } } }, "Join with a code")));
       card.replaceChildren(head(), el("div", { className: "body" },
-        el("div", {}, el("p", { className: "label" }, room.singleRoom || room.code === "MAIN" ? "Invite friends" : "Room code"), invite),
+        el("div", {}, el("p", { className: "label" }, linkOnly ? "Invite friends" : "Room code"), invite),
         el("div", { className: "sec" }, el("p", { className: "label" }, `Players · ${n}${max < 99 ? " / " + max : ""}`), list),
         el("div", { className: "sec" }, action), foot));
     }
@@ -720,8 +714,8 @@
   const pinned = new Map();      // board -> dauerhaft sichtbare Anzeige
   function leaderboard(board = "main", opts = {}) {
     const game = opts.game || global.MULTIPLAYER_GAME;
-    const cfg = uiFor("leaderboard");
-    const scope = ["game", "lobby", "both"].includes(opts.scope) ? opts.scope : (cfg.scope || "game");
+    const cfg = uiFor("leaderboard", null, opts);
+    const scope = ["game", "lobby", "both"].includes(cfg.scope) ? cfg.scope : "game";
     const base = `${location.protocol}//${location.host}/g/${encodeURIComponent(game || "")}/_lb/${encodeURIComponent(board)}`;
     const roomCode = () => opts.room || (lastRoom && lastRoom.code) || null;
     async function call(method, body, query = "") {
@@ -765,17 +759,15 @@
   }
   async function leaderboardBox(board = "main", opts = {}) {
     if (!opts.container) await whenBody();
-    const ui = uiFor("leaderboard", opts.ui);
-    const variant = ["list", "podium", "compact"].includes(ui.variant) ? ui.variant : "list";
-    const scope = ["game", "lobby", "both"].includes(opts.scope) ? opts.scope : (ui.scope || "game");
-    const always = (opts.show || ui.show) === "always";
+    const ui = uiFor("leaderboard", opts.ui, opts);
+    const scope = ["game", "lobby", "both"].includes(ui.scope) ? ui.scope : "game";
+    const always = ui.show === "always";
     // Schon dauerhaft sichtbar: nur neu laden statt ein zweites Fenster zu öffnen
     if (always && !opts.container && pinned.has(board)) { const p = pinned.get(board); p.refresh(); return p; }
-    const corner = variant === "compact" || always;
-    const { host, root } = mount("__mp_lb" + (always && !opts.container ? "_" + board : ""), 2147483603, ui, opts.container);
+    const corner = always;
+    const { host, root } = mount("__mp_lb" + (always && !opts.container ? "_" + board : ""), 2147483603, opts.container);
     const title = opts.title || document.title || "Best scores";
     const list = el("ol", { part: "leaderboard-list" }, el("li", { className: "empty" }, "Loading…"));
-    const extra = el("div", {});
     let timer = null;
     const close = () => { host.remove(); clearInterval(timer); lbListeners.delete(onSubmit); if (pinned.get(board) === api) pinned.delete(board); };
     let tab = scope === "game" ? "game" : "lobby"; // bei "both" zuerst die eigene Lobby
@@ -789,34 +781,25 @@
       box = el("div", { className: "box corner", role: "region", "aria-label": "Leaderboard", part: "leaderboard" },
         el("div", { className: "top" }, el("h2", { part: "leaderboard-title" }, title),
           always ? null : el("button", { type: "button", className: "ghost x", "aria-label": "Close", on: { click: close } }, "✕")),
-        el("div", { className: "body" }, tabs, extra, list));
+        el("div", { className: "body" }, tabs, list));
       root.append(box);
     } else {
       box = el("div", { className: "box", role: "dialog", "aria-label": "Leaderboard", part: "leaderboard" },
         el("div", { className: "top" }, el("div", { className: "eyebrow" }, "Leaderboard"), el("h2", { part: "leaderboard-title" }, title)),
-        el("div", { className: "body" }, tabs, extra, list,
+        el("div", { className: "body" }, tabs, list,
           el("div", { className: "sec" }, el("button", { type: "button", className: "primary wide", part: "button primary close", on: { click: close } }, "Close"))));
-      root.append(el("div", { className: "ov card", on: { click: (e) => { if (e.target === e.currentTarget) close(); } } }, box));
+      root.append(el("div", { className: "ov", on: { click: (e) => { if (e.target === e.currentTarget) close(); } } }, box));
     }
     box.style.pointerEvents = "auto";
     const fmt = opts.format || String;
-    const limit = variant === "compact" ? Math.min(5, opts.limit || 5) : (opts.limit || (always ? 5 : 10));
+    const limit = opts.limit || (always ? 5 : 10);
     function render(d) {
       const me = (lastRoom && lastRoom.me && lastRoom.me.name) || opts.me || "";
-      let rest = d.entries;
-      extra.replaceChildren();
-      if (variant === "podium" && d.entries.length) {
-        const top3 = d.entries.slice(0, 3);
-        rest = d.entries.slice(3);
-        const col = (e, cls) => e ? el("div", { className: "col " + cls, part: "podium-place" }, el("span", { className: "nm" }, e.name), el("span", { className: "score" }, fmt(e.score)),
-          el("div", { className: "step" }, String(e.rank))) : el("div", { className: "col " + cls });
-        extra.replaceChildren(el("div", { className: "podium", part: "podium" }, col(top3[1], "s2"), col(top3[0], "s1"), col(top3[2], "s3")));
-      }
+      const rest = d.entries;
       const empty = tab === "lobby" ? "No scores in this lobby yet." : "No scores yet. Be the first!";
       list.replaceChildren(...(d.entries.length ? rest.map(e => el("li", { className: e.name === me ? "me" : "", part: e.name === me ? "entry me" : "entry" },
         el("div", { className: "p" }, el("span", { className: "av", textContent: String(e.rank), part: "rank" }), el("span", { className: "n" }, e.name),
           el("span", { className: "score", part: "score" }, fmt(e.score))))) : [el("li", { className: "empty" }, empty)]));
-      list.hidden = variant === "podium" && !rest.length && d.entries.length > 0;
     }
     async function load() {
       try {
@@ -852,8 +835,8 @@
   }
   function preview(container, block, ui, opts = {}) {
     container.querySelectorAll("#__mp_lobby, #__mp_chat, #__mp_lb").forEach((n) => n.remove());
-    if (block === "lobby") lobby({ room: sampleRoom(opts), container, ui, title: opts.title || "Your game", minPlayers: 2, chat: false });
-    else if (block === "chat") { const c = chatBox(sampleRoom(opts), { container, ui, open: true }); c && c.open(); }
+    if (block === "lobby") lobby({ room: sampleRoom(opts), container, ui: { ...ui, lobby: { ...(ui.lobby || {}), chat: false } }, title: opts.title || "Your game", minPlayers: 2 });
+    else if (block === "chat") { const c = chatBox(sampleRoom(opts), { container, ui }); c && c.open(); }
     else if (block === "leaderboard") leaderboardBox("main", { container, ui, title: opts.title || "Your game", me: "You",
       lobbyEntries: [{ rank: 1, name: "You", score: 1975 }, { rank: 2, name: "Mia", score: 1210 }, { rank: 3, name: "Noah", score: 860 }], entries: [
       { rank: 1, name: "Mia", score: 2480 }, { rank: 2, name: "Noah", score: 2110 }, { rank: 3, name: "You", score: 1975 },

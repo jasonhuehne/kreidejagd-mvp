@@ -14,14 +14,14 @@ const ok = (m) => console.log("✓", m);
 (async () => {
   let srv, browser;
   try {
-    // Nur erlaubte Werte kommen durch (der Wert landet im Spiel)
-    assert.deepEqual(sanitizeUi({ theme: { accent: "#FF00AA", background: "red", text: "#000000;}", font: "comic", radius: 99 },
-      lobby: { variant: "sidebar", evil: "x" }, chat: { variant: "bubbles", position: "top" }, leaderboard: { variant: "<script>" }, other: 1 }),
-      { theme: { accent: "#ff00aa", radius: 24 }, lobby: { variant: "sidebar" }, chat: { variant: "bubbles" } });
-    assert.equal(sanitizeUi({}), null); assert.equal(sanitizeUi("x"), null);
+    // Nur erlaubte Werte kommen durch (der Wert landet im Spiel); Design-Werte gibt es nicht mehr
+    assert.deepEqual(sanitizeUi({ theme: { accent: "#FF00AA" }, lobby: { variant: "sidebar", invite: "link", newLobby: false, chat: "yes", evil: "x" },
+      chat: { open: true, position: "right" }, leaderboard: { variant: "podium", scope: "<script>" }, other: 1 }),
+      { lobby: { invite: "link", newLobby: false }, chat: { open: true } });
+    assert.equal(sanitizeUi({}), null); assert.equal(sanitizeUi("x"), null); assert.equal(sanitizeUi({ theme: { accent: "#000000" } }), null);
     assert.deepEqual(sanitizeUi({ leaderboard: { scope: "both", show: "always" } }), { leaderboard: { scope: "both", show: "always" } });
     assert.equal(sanitizeUi({ leaderboard: { scope: "world", show: "blink" } }), null);
-    ok("sanitizeUi: nur feste Auswahlwerte, Farben #rrggbb, Ecken 0–24");
+    ok("sanitizeUi: nur Schalter mit festen Werten, kein Design");
 
     const port = 8000 + Math.floor(Math.random() * 900);
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "cz-"));
@@ -32,29 +32,50 @@ const ok = (m) => console.log("✓", m);
     const v = await fetch(B + "/auth/verify", { method: "POST", headers: { "content-type": "application/json", "x-requested-with": "app" }, body: JSON.stringify({ token: new URL(devLink).searchParams.get("token") }) });
     const cookie = v.headers.get("set-cookie").split(";")[0];
     const H = { cookie, "x-requested-with": "app" };
-    const html = `<!doctype html><html><head><title>Party</title></head><body><script>Multiplayer.lobby({ minPlayers: 1 }).then(r => { window.room = r; }); window.showScores = () => Multiplayer.leaderboardBox("main");</script></body></html>`;
+    const html = `<!doctype html><html><head><title>Party</title><style>body { font-family: Georgia, serif; background: #101820; color: #f0e6d2; } button { background: #ff4f9a; border-radius: 3px; }</style></head><body><button>Play</button><script>Multiplayer.lobby({ minPlayers: 1 }).then(r => { window.room = r; }); window.showScores = () => Multiplayer.leaderboardBox("main");</script></body></html>`;
     const game = await (await fetch(B + "/api/games?title=Party", { method: "POST", headers: { ...H, "content-type": "text/html" }, body: html })).json();
 
     // Speichern über das Dashboard
     const saved = await (await fetch(`${B}/api/games/${game.id}`, { method: "PATCH", headers: { ...H, "content-type": "application/json" },
-      body: JSON.stringify({ ui: { theme: { accent: "#ff4f9a", radius: 0 }, lobby: { variant: "sidebar" }, chat: { position: "right" } } }) })).json();
-    assert.deepEqual(saved.ui, { theme: { accent: "#ff4f9a", radius: 0 }, lobby: { variant: "sidebar" }, chat: { position: "right" } });
+      body: JSON.stringify({ ui: { theme: { accent: "#00ff00" }, lobby: { invite: "link", newLobby: false, lockOnStart: false }, chat: { open: true } } }) })).json();
+    assert.deepEqual(saved.ui, { lobby: { invite: "link", newLobby: false, lockOnStart: false }, chat: { open: true } }, "Design-Werte werden nicht gespeichert");
     assert.equal(saved.title, "Party", "Titel bleibt");
-    ok("Dashboard speichert die Einstellungen pro Spiel");
+    ok("Dashboard speichert die Schalter pro Spiel");
 
-    // Im Spiel: ohne neuen Upload, Lobby als Seitenleiste in der Akzentfarbe, Chat rechts
+    // Im Spiel: Look kommt vom Spiel (Schrift, Farben, Ecken, Akzent seiner Knöpfe), Schalter wirken ohne neuen Upload
     browser = await chromium.launch();
     const page = await browser.newPage();
     const errors = []; page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(game.url);
-    await page.waitForFunction(() => document.getElementById("__mp_lobby")?.shadowRoot.querySelector(".ov.sidebar .box"));
+    await page.goto(game.url + "?room=ABCDE");
+    await page.waitForFunction(() => document.getElementById("__mp_lobby")?.shadowRoot.querySelector("[part~=start]"));
     const look = await page.evaluate(() => {
-      const h = document.getElementById("__mp_lobby"), c = document.getElementById("__mp_chat");
-      return { accent: h.style.getPropertyValue("--mp-accent"), radius: h.style.getPropertyValue("--mp-radius"), chatRight: !!c.shadowRoot.querySelector(".chat.right"),
-        start: getComputedStyle(h.shadowRoot.querySelector("[part~=start]")).backgroundColor };
+      const h = document.getElementById("__mp_lobby"), c = document.getElementById("__mp_chat"), sr = h.shadowRoot;
+      const st = h.style;
+      return { font: /Georgia/.test(st.getPropertyValue("--mp-font")), bg: st.getPropertyValue("--mp-bg"), ink: st.getPropertyValue("--mp-ink"),
+        accent: st.getPropertyValue("--mp-accent"), radius: st.getPropertyValue("--mp-radius"),
+        start: getComputedStyle(sr.querySelector("[part~=start]")).backgroundColor,
+        tiles: !!sr.querySelector("[part~=code]"), newLobby: /New lobby/.test(sr.textContent), chatOpen: !!c.shadowRoot.querySelector(".chat.open") };
     });
-    assert.deepEqual(look, { accent: "#ff4f9a", radius: "0px", chatRight: true, start: "rgb(255, 79, 154)" });
-    ok("Spiel übernimmt das Aussehen sofort: Variante, Farbe, Ecken, Chat-Position");
+    assert.deepEqual(look, { font: true, bg: "rgb(16, 24, 32)", ink: "rgb(240, 230, 210)", accent: "rgb(255, 79, 154)", radius: "3px",
+      start: "rgb(255, 79, 154)", tiles: false, newLobby: false, chatOpen: true });
+    await page.evaluate(() => document.getElementById("__mp_lobby").shadowRoot.querySelector("[part~=start]").click());
+    await page.waitForFunction(() => window.room && window.room.lobby.started);
+    assert.equal(await page.evaluate(() => window.room.lobby.locked), false, "lockOnStart aus: Lobby bleibt offen");
+    ok("Bausteine übernehmen den Look des Spiels; Schalter (nur Link, keine neue Lobby, Chat offen, nicht sperren) wirken sofort");
+
+    // Akzent aus einer CSS-Variable des Spiels
+    const varGame = await (await fetch(B + "/api/games?title=Vars", { method: "POST", headers: { ...H, "content-type": "text/html" },
+      body: `<!doctype html><html><head><title>Vars</title><style>:root { --accent: #3366ff; }</style></head><body><script>Multiplayer.lobby({ minPlayers: 1 });</script></body></html>` })).json();
+    const vp = await browser.newPage();
+    await vp.goto(varGame.url);
+    await vp.waitForFunction(() => document.getElementById("__mp_lobby")?.shadowRoot.querySelector("[part~=start]"));
+    assert.equal(await vp.evaluate(() => document.getElementById("__mp_lobby").style.getPropertyValue("--mp-accent")), "#3366ff");
+    await vp.close();
+    ok("Akzentfarbe aus CSS-Variable des Spiels (--accent)");
+
+    // Neu laden für den ::part-Test (Lobby wieder sichtbar)
+    await page.goto(game.url + "?room=BCDEF");
+    await page.waitForFunction(() => document.getElementById("__mp_lobby")?.shadowRoot.querySelector("[part~=start]"));
 
     // ::part erlaubt eigenes CSS aus dem Spiel (z. B. Hover)
     await page.addStyleTag({ content: "#__mp_lobby::part(start) { background: rgb(1, 2, 3); }" });
@@ -69,21 +90,26 @@ const ok = (m) => console.log("✓", m);
     cz.on("pageerror", (e) => errors.push(e.message));
     await cz.goto(`${B}/customize?game=${game.id}`);
     await cz.waitForFunction(() => document.querySelector("#stage #__mp_lobby"));
-    for (const [block, variants] of Object.entries({ lobby: ["card", "sidebar", "bar"], leaderboard: ["list", "podium", "compact"], chat: ["panel", "bubbles"] })) {
+    for (const [block, opts] of Object.entries({ lobby: ["invite", "newLobby", "lockOnStart", "chat"], chat: ["open"], leaderboard: ["scope", "show"] })) {
       await cz.click(`[data-block=${block}]`);
-      for (const variant of variants) {
-        await cz.check(`input[name=variant][value=${variant}]`);
-        const id = { lobby: "__mp_lobby", leaderboard: "__mp_lb", chat: "__mp_chat" }[block];
-        const shown = await cz.evaluate((id) => { const h = document.querySelector("#stage #" + id); return !!h && h.shadowRoot.textContent.length > 20; }, id);
-        assert.ok(shown, `Vorschau ${block}/${variant}`);
-        if (process.env.SHOTS) await cz.screenshot({ path: path.join(os.tmpdir(), `cz-${block}-${variant}.png`) });
-      }
+      for (const o of opts) assert.ok(await cz.isVisible("#opt-" + o), `Schalter ${block}.${o}`);
+      const id = { lobby: "__mp_lobby", leaderboard: "__mp_lb", chat: "__mp_chat" }[block];
+      assert.ok(await cz.evaluate((id) => { const h = document.querySelector("#stage #" + id); return !!h && h.shadowRoot.textContent.length > 20; }, id), `Vorschau ${block}`);
     }
+    assert.equal(await cz.locator("input[type=color], #font, #radius, input[name=variant]").count(), 0, "keine Design-Regler");
+    await cz.click("[data-block=lobby]");
+    await cz.selectOption("#opt-invite", "code");
+    assert.ok(await cz.evaluate(() => !!document.querySelector("#stage #__mp_lobby").shadowRoot.querySelector("[part~=code]")), "Vorschau zeigt Code");
+    await cz.selectOption("#opt-invite", "link");
+    assert.ok(await cz.evaluate(() => !document.querySelector("#stage #__mp_lobby").shadowRoot.querySelector("[part~=code]")), "Vorschau nur Link");
+    await cz.click("[data-block=leaderboard]");
+    await cz.selectOption("#opt-scope", "both");
+    assert.ok(await cz.evaluate(() => /All time/.test(document.querySelector("#stage #__mp_lb").shadowRoot.textContent)), "Vorschau mit Reitern");
     await cz.click("#reset");
-    await cz.waitForFunction(() => /default look/.test(document.getElementById("msg").textContent));
+    await cz.waitForFunction(() => /default settings/.test(document.getElementById("msg").textContent));
     const after = await (await fetch(`${B}/api/games/${game.id}`, { headers: H })).json();
     assert.equal(after.ui, null);
-    ok("Konfigurator: Vorschau aller Varianten mit Beispieldaten, Zurücksetzen");
+    ok("Konfigurator: nur Schalter, Vorschau mit Beispieldaten folgt den Schaltern, Zurücksetzen");
 
     // Nur genutzte Bausteine: Spiel ohne Bausteine hat kein Customize, Spiel nur mit Chat nur den Chat-Reiter
     const plain = await (await fetch(B + "/api/games?title=Plain", { method: "POST", headers: { ...H, "content-type": "text/html" }, body: "<!doctype html><title>Plain</title><p>solo</p>" })).json();
