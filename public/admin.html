@@ -137,7 +137,10 @@
 
     <section data-panel="users" hidden>
       <div class="filters"><input type="text" id="userSearch" placeholder="Email">
-        <select id="userFilter"><option value="all">All accounts</option><option value="pro">Pro</option><option value="free">Free</option><option value="newsletter">Newsletter on</option><option value="blocked">Blocked</option></select></div>
+        <select id="userFilter"><option value="all">All accounts</option><option value="pro">Pro</option><option value="free">Free</option><option value="newsletter">Newsletter on</option><option value="blocked">Blocked</option><option value="test">Test accounts</option></select>
+        <span style="flex:1"></span>
+        <button class="btn small" type="button" id="restartOnboarding" title="Walk through the welcome tour again with your own account">Restart my onboarding</button>
+        <button class="btn small primary" type="button" id="newTestUser" title="A throwaway account without email. You see everything a brand-new user sees, then come back with one click.">Create test user</button></div>
       <div class="card"><table data-sortable="users"><thead><tr><th data-sort="email">Email</th><th data-sort="plan">Role · plan</th><th data-sort="createdAt">Since</th><th data-sort="lastActive">Last active</th><th data-sort="games">Games</th><th data-sort="reports">Reports</th><th data-sort="newsletter">News</th><th data-sort="blocked">Status</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
     </section>
 
@@ -427,24 +430,42 @@ async function loadComments() {
 async function loadUsers() {
   const { users } = await api("/api/admin/users");
   const q = $("#userSearch").value.trim().toLowerCase(), f = $("#userFilter").value;
-  const list = users.filter(u => (!q || u.email.includes(q)) && (f === "all" || (f === "pro" ? u.plan === "pro" : f === "free" ? u.plan !== "pro" : f === "newsletter" ? u.newsletter : u.blocked)));
+  const list = users.filter(u => (!q || u.email.includes(q)) && (f === "all" || (f === "pro" ? u.plan === "pro" : f === "free" ? u.plan !== "pro" : f === "newsletter" ? u.newsletter : f === "test" ? u.test : u.blocked)));
   markSort("users");
   $("#users").replaceChildren(...sortList("users", list).map(u => h("tr", { "data-user": u.email },
-    h("td", {}, h("button", { class: "linkish", onclick: () => history_("user", u.id) }, u.email), u.handle ? h("div", { class: "muted small" }, h("a", { href: "/u/" + u.handle, target: "_blank" }, "@" + u.handle)) : null), h("td", {}, u.role === "admin" ? "Admin" : "User", " · ", u.plan === "pro" ? "Pro" : "Free", " ",
+    h("td", {}, h("button", { class: "linkish", onclick: () => history_("user", u.id) }, u.email), u.test ? h("span", { class: "pill warn", style: "margin-left:6px" }, "Test") : null, u.handle ? h("div", { class: "muted small" }, h("a", { href: "/u/" + u.handle, target: "_blank" }, "@" + u.handle)) : null), h("td", {}, u.role === "admin" ? "Admin" : "User", " · ", u.plan === "pro" ? "Pro" : "Free", " ",
       h("button", { class: "btn small ghost", title: "Set the plan by hand (no billing yet)", onclick: () => act(() => post(`/api/admin/users/${u.id}`, { action: "plan", plan: u.plan === "pro" ? "free" : "pro" }), `${u.email} is now on ${u.plan === "pro" ? "Free" : "Pro"}`) }, u.plan === "pro" ? "Make Free" : "Make Pro")), h("td", {}, when(u.createdAt)),
     h("td", { class: "small" }, day(u.lastActive)),
     h("td", {}, u.games), h("td", {}, u.reports || h("span", { class: "muted" }, "0")),
     h("td", {}, u.newsletter ? pill("active", "On") : h("span", { class: "muted small" }, "off")),
     h("td", {}, u.blocked ? pill("blocked") : pill("active", "Active"), u.blockedNote ? h("div", { class: "small" }, u.blockedNote) : null),
-    h("td", {}, h("button", { class: "btn small act-history", onclick: () => history_("user", u.id) }, "History"),
+    h("td", {}, u.test ? [
+      h("button", { class: "btn small primary act-view", onclick: () => viewAs(u) }, "View as"),
+      h("button", { class: "btn small danger act-del-test", onclick: async () => {
+        if (!await UI.confirm(`Delete the test account ${u.email} and its games?`, { ok: "Delete", danger: true })) return;
+        act(() => post(`/api/admin/test-users/${u.id}`, {}, "DELETE"), "Test account deleted");
+      } }, "Delete")] : [h("button", { class: "btn small act-history", onclick: () => history_("user", u.id) }, "History"),
       h("button", { class: "btn small act-mail", onclick: () => window.openMail && window.openMail(u) }, "Email"), u.blocked
       ? h("button", { class: "btn small", onclick: () => act(() => post(`/api/admin/users/${u.id}`, { action: "unblock" }), `${u.email} unblocked`) }, "Unblock")
       : u.role === "admin" ? null : h("button", { class: "btn small danger act-block-user", onclick: async () => {
         const note = await UI.ask(`Block ${u.email}? All their games go offline. Reason:`, { ok: "Block account" }); if (note === null) return;
         act(() => post(`/api/admin/users/${u.id}`, { action: "block", note }), `${u.email} blocked`);
-      } }, "Block")),
+      } }, "Block")]),
   )));
 }
+// Test-Accounts: anlegen bzw. betreten, die eigene Sitzung bleibt für "Back to admin" gemerkt
+async function viewAs(u) {
+  try {
+    const r = await post(u ? `/api/admin/test-users/${u.id}/view` : "/api/admin/test-users", {});
+    UI.toastAfterReload(`You're now ${r.email}. Use “Back to admin” at the top to return.`);
+    location.href = r.next;
+  } catch (e) { UI.fail(null, e.message); }
+}
+$("#newTestUser").addEventListener("click", (e) => { UI.busy(e.currentTarget, true); viewAs(null).finally(() => UI.busy(e.currentTarget, false)); });
+$("#restartOnboarding").addEventListener("click", async (e) => {
+  try { await UI.run(e.currentTarget, () => post("/api/onboarding", { action: "reset" }), { done: "Done" }); } catch { return; }
+  location.href = "/welcome?step=start";
+});
 $("#userSearch").addEventListener("input", loadUsers);
 $("#userFilter").addEventListener("change", loadUsers);
 

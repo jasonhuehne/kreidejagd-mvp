@@ -202,3 +202,9 @@ dialog.ui-dlg select, dialog.ui-dlg textarea { width: 100%; margin-bottom: 16px;
   linear-gradient(currentColor, currentColor) 6px 0 / 2px 5px no-repeat,
   linear-gradient(currentColor, currentColor) 2px 0 / 6px 2px no-repeat; image-rendering: pixelated; }
 .pro-badge { font: 400 10px/1 var(--pixel); text-transform: uppercase; letter-spacing: .04em; padding: 4px 5px; background: var(--ink); color: var(--signal); }
+
+/* ---------- Admin viewing as a test account (ui.js viewAsBanner) ---------- */
+.viewas { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--warn-soft); border-bottom: 1.5px solid #eedcb1; padding: 8px max(16px, calc((100vw - 1120px) / 2 + 28px)); font-size: 14.5px; position: sticky; top: 66px; z-index: 39; }
+.viewas .tag { font: 400 11px var(--pixel); text-transform: uppercase; background: var(--warn); color: #fff; padding: 3px 7px; letter-spacing: .03em; }
+.viewas .spacer { flex: 1; }
+@media (max-width: 720px) { .viewas { position: static; } }

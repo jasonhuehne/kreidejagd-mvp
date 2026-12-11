@@ -137,6 +137,7 @@
       for (const n of document.querySelectorAll("[data-signed-out]")) n.hidden = !!u;
       for (const n of document.querySelectorAll("[data-admin]")) n.hidden = !(u && u.isAdmin);
       const who = document.getElementById("who"); if (who && u) who.textContent = u.email;
+      if (u && u.viewAs) viewAsBanner(u);
     });
     const out = document.getElementById("logout");
     if (out) out.addEventListener("click", async () => {
@@ -148,6 +149,24 @@
     // A toast that should survive a page change (sign-out, sign-in, delete …)
     const pending = sessionStorage.getItem("ui-toast");
     if (pending) { sessionStorage.removeItem("ui-toast"); toast(pending); }
+  }
+  // Admin looks around as a test account: banner on every page with the way back
+  function viewAsBanner(u) {
+    if (document.getElementById("viewAs")) return;
+    const back = el("button", { type: "button", class: "btn small dark", id: "backToAdmin", textContent: "Back to admin" });
+    back.onclick = async () => {
+      busy(back, true);
+      const r = await fetch("/auth/return", { method: "POST", headers: { "x-requested-with": "app" } }).catch(() => null);
+      const d = r ? await r.json().catch(() => ({})) : {};
+      if (r && r.ok) { toastAfterReload("Back in your admin account."); location.href = d.next || "/admin"; }
+      else { busy(back, false); toast(d.error || "That didn't work. Please sign in again.", "err"); }
+    };
+    const bar = el("div", { class: "viewas", id: "viewAs", role: "status" },
+      el("span", { class: "tag", textContent: "Test account" }),
+      el("span", {}, "You're seeing the site as ", el("strong", { textContent: u.email }), ", like a brand-new user."),
+      el("span", { class: "spacer" }), back);
+    const head = document.querySelector("header.site");
+    if (head) head.after(bar); else document.body.prepend(bar);
   }
   const toastAfterReload = (text) => sessionStorage.setItem("ui-toast", text);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initHeader); else initHeader();

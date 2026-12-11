@@ -120,12 +120,16 @@ const toastHas = (page, re) => page.waitForFunction((src) => new RegExp(src).tes
     assert.ok(tiles.includes(PLANS.free.relay.maxPlayersPerRoom + "players per lobby"), tiles);
     assert.ok(tiles.includes(PLANS.free.hosting.maxGamesPerUser + "games"), tiles);
     await page.waitForFunction(() => document.querySelectorAll("#dots button.done").length >= 3);
+    assert.equal(await page.isChecked("#newsletter"), false, "Newsletter standardmäßig aus");
+    await page.check("#newsletter");
+    await toastHas(page, /updates by email/);
+    assert.equal((await (await page.request.get(BASE + "/api/me")).json()).newsletter, true);
     await shot(page, "4-free.png");
     const me1 = await (await page.request.get(BASE + "/api/me")).json();
     assert.equal(me1.onboarding.steps.ai, true, "API-Schlüssel zählt als verbunden");
     assert.equal(me1.onboarding.steps.game, true);
     assert.equal(me1.onboarding.steps.plan, true);
-    ok("Free-Schritt: Werte aus den Limits, Fortschritt am Account gespeichert");
+    ok("Free-Schritt: Werte aus den Limits, Newsletter-Häkchen (aus, Opt-in), Fortschritt gespeichert");
 
     // 7. Fertig: Dashboard ohne Karte (alles erledigt) bzw. mit Karte, wenn etwas fehlt
     await page.click("#next");
@@ -183,7 +187,66 @@ const toastHas = (page, re) => page.waitForFunction((src) => new RegExp(src).tes
     await anon.waitForURL(/\/login\?next=\/welcome/);
     ok("Ohne Anmeldung: /welcome führt zum Login");
 
-    // 12. API: unbekannte Aktion abgelehnt, nur mit eigenem Header
+    // 12. Admin: Test-Nutzer anlegen, als dieser Nutzer umsehen, zurück, löschen (newbie ist lokal der erste Account = Admin)
+    const { counts: before } = await (await page.request.get(BASE + "/api/admin/overview")).json();
+    await page.goto(BASE + "/admin#users");
+    await page.waitForSelector("#newTestUser");
+    await page.click("#newTestUser");
+    await page.waitForURL(/\/welcome/);
+    await page.waitForSelector("#viewAs");
+    const tme = await (await page.request.get(BASE + "/api/me")).json();
+    assert.ok(tme.test && /^test-.*@test\.invalid$/.test(tme.email), tme.email);
+    assert.equal(tme.viewAs.admin, "newbie@example.com");
+    assert.equal(tme.isAdmin, false, "Test-Account hat keine Admin-Rechte");
+    assert.equal(await page.locator("#dots button").count(), total, "Test-Account sieht das ganze Onboarding");
+    assert.equal(await page.locator("#dots button.done").count(), 0);
+    await shot(page, "7-test-nutzer.png");
+    assert.equal((await page.request.get(BASE + "/api/admin/overview")).status(), 403, "als Test-Nutzer kein Admin-Zugriff");
+    await page.goto(BASE + "/dashboard");
+    await page.waitForSelector("#viewAs");
+    ok("Test-Nutzer: ohne Mail angelegt, sofort angemeldet, Banner auf jeder Seite, keine Admin-Rechte");
+    await page.click("#backToAdmin");
+    await page.waitForURL(/\/admin/);
+    await toastHas(page, /Back in your admin account/);
+    const back = await (await page.request.get(BASE + "/api/me")).json();
+    assert.equal(back.email, "newbie@example.com"); assert.equal(back.viewAs, null);
+    const { counts: after } = await (await page.request.get(BASE + "/api/admin/overview")).json();
+    assert.equal(after.users, before.users, "Test-Accounts zählen nicht in der Statistik");
+    assert.equal(after.testUsers, (before.testUsers || 0) + 1);
+    await page.selectOption("#userFilter", "test");
+    await page.waitForSelector("tr .act-view");
+    await shot(page, "8-admin-test-nutzer.png");
+    // Wieder hinein (View as), dann löschen
+    await page.click("tr .act-view");
+    await page.waitForURL(/\/welcome/);
+    await page.click("#backToAdmin");
+    await page.waitForURL(/\/admin/);
+    await page.selectOption("#userFilter", "test");
+    await page.click("tr .act-del-test");
+    await page.click("#uiOk");
+    await toastHas(page, /Test account deleted/);
+    const { users } = await (await page.request.get(BASE + "/api/admin/users")).json();
+    assert.ok(!users.some(u => u.test), "Test-Account gelöscht");
+    const audit = await (await page.request.get(BASE + "/api/admin/audit?category=accounts")).json();
+    for (const a of ["account-test-create", "account-test-view", "account-test-delete"]) assert.ok(audit.audit.some(e => e.action === a), "Audit " + a);
+    ok("Zurück zu Admin, nicht in der Statistik, View as, löschen, alles im Audit-Log");
+
+    // 13. Missbrauch: echte Accounts lassen sich nicht betreten, Nicht-Admins dürfen nichts, Test-Mail-Login gesperrt
+    const skipper = users.find(u => u.email === "skipper@example.com");
+    assert.equal((await page.request.post(BASE + `/api/admin/test-users/${skipper.id}/view`, { headers: { "x-requested-with": "app" } })).status(), 404);
+    assert.equal((await p2.request.post(BASE + "/api/admin/test-users", { headers: { "x-requested-with": "app" } })).status(), 403);
+    assert.equal((await p2.request.post(BASE + "/auth/return", { headers: { "x-requested-with": "app" } })).status(), 403);
+    const tl = await page.request.post(BASE + "/auth/login", { headers: { "content-type": "application/json" }, data: { email: "test-abc@test.invalid" } });
+    assert.equal(tl.status(), 400);
+    ok("Echte Accounts nicht betretbar, Nicht-Admins abgewiesen, Test-Adressen ohne Mail-Login");
+
+    // 14. Eigenes Onboarding neu starten (Admin)
+    await page.click("#restartOnboarding");
+    await page.waitForURL(/\/welcome\?step=/);
+    assert.match(await page.textContent("#count"), /Step 1 of/);
+    ok("Restart my onboarding: Tour startet wieder bei Schritt 1");
+
+    // 15. API: unbekannte Aktion abgelehnt, nur mit eigenem Header
     const bad = await page.request.post(BASE + "/api/onboarding", { headers: { "x-requested-with": "app" }, data: { action: "nope" } });
     assert.equal(bad.status(), 400);
     const csrf = await page.request.post(BASE + "/api/onboarding", { data: { action: "hide" } });
