@@ -50,7 +50,7 @@ const ok = (m) => console.log("✓", m);
     await guest.goto(host.url());
     const lobbyText = (p) => p.evaluate(() => document.getElementById("__mp_lobby").shadowRoot.textContent);
     await host.waitForFunction(() => /Players · 2/.test(document.getElementById("__mp_lobby").shadowRoot.textContent), null, { timeout: 8000 });
-    assert.match(await lobbyText(guest), /Waiting for the host/);
+    await guest.waitForFunction(() => /Waiting for the host/.test(document.getElementById("__mp_lobby")?.shadowRoot.textContent || ""), null, { timeout: 8000 });
     assert.ok(await host.isHidden("#preview") && await guest.isHidden("#preview"), "Vorschau-Hinweis darf online nicht erscheinen");
     await host.evaluate(() => [...document.getElementById("__mp_lobby").shadowRoot.querySelectorAll("button")].find(b => /Start game/.test(b.textContent)).click());
     ok("Online: fertige Lobby, Host startet");

@@ -13,7 +13,7 @@ const { limitsFor, SERVER } = require("../lib/limits");
 const { checkAddress } = require("../lib/address");
 
 const ok = (m) => console.log("✓", m);
-const html = (t) => `<!doctype html><html><head><title>${t}</title></head><body><h1>${t}</h1></body></html>`;
+const html = (t) => `<!doctype html><html><head><title>${t}</title></head><body><h1>${t}</h1><script>window.lb = () => Multiplayer.leaderboard("main");</script></body></html>`;
 
 async function startServer(dataDir, env = {}) {
   const port = 8000 + Math.floor(Math.random() * 900);
