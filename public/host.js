@@ -71,7 +71,7 @@
         .bar:hover, .bar:focus-within { opacity:1; }
         a { color:#1c2420; text-decoration:none; display:inline-flex; align-items:center; gap:6px; padding:5px 8px; border-radius:7px; }
         a:hover { background:rgba(28,36,32,.07); }
-        .report { color:#5f6a63; }
+        .report, .page { color:#5f6a63; }
         .status { padding:5px 8px; color:#8a5a00; font-weight:600; }
         .status[hidden] { display:none; }
         svg { image-rendering:pixelated; flex:none; }
@@ -91,6 +91,7 @@
       <div class="bar">
         <a class="brand" target="_blank" rel="noopener"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" shape-rendering="crispEdges" width="14" height="14" aria-hidden="true"><rect x="1" y="0" width="2" height="1" fill="#1f2a22"/><rect x="5" y="0" width="2" height="1" fill="#1f2a22"/><rect x="0" y="1" width="1" height="1" fill="#1f2a22"/><rect x="1" y="1" width="2" height="1" fill="#a9dc76"/><rect x="3" y="1" width="2" height="1" fill="#1f2a22"/><rect x="5" y="1" width="2" height="1" fill="#a9dc76"/><rect x="7" y="1" width="1" height="1" fill="#1f2a22"/><rect x="1" y="2" width="2" height="1" fill="#1f2a22"/><rect x="3" y="2" width="2" height="1" fill="#a9dc76"/><rect x="5" y="2" width="2" height="1" fill="#1f2a22"/><rect x="3" y="3" width="2" height="1" fill="#1f2a22"/><rect x="0" y="4" width="8" height="1" fill="#1f2a22"/><rect x="0" y="5" width="1" height="1" fill="#1f2a22"/><rect x="1" y="5" width="1" height="1" fill="#a9dc76"/><rect x="2" y="5" width="1" height="1" fill="#ffffff"/><rect x="3" y="5" width="2" height="1" fill="#a9dc76"/><rect x="5" y="5" width="1" height="1" fill="#ffffff"/><rect x="6" y="5" width="1" height="1" fill="#a9dc76"/><rect x="7" y="5" width="1" height="1" fill="#1f2a22"/><rect x="0" y="6" width="1" height="1" fill="#1f2a22"/><rect x="1" y="6" width="6" height="1" fill="#a9dc76"/><rect x="7" y="6" width="1" height="1" fill="#1f2a22"/><rect x="0" y="7" width="8" height="1" fill="#1f2a22"/></svg><span></span></a>
         <span class="status" role="status" hidden></span>
+        <a class="page" target="_blank" rel="noopener" hidden>♥ Like</a>
         <a class="report" target="_blank" rel="noopener">Report</a>
         <button type="button" hidden>Invite players</button>
       </div>`;
@@ -98,6 +99,7 @@
     brand.querySelector("span").textContent = "Hosted with " + site;
     brand.href = (cfg.app || "") + "/";
     root.querySelector(".report").href = cfg.report || "/report";
+    if (cfg.page) { const pg = root.querySelector(".page"); pg.href = cfg.page; pg.hidden = false; pg.title = "Like this game and read the comments"; }
     const btn = root.querySelector("button"), pop = root.querySelector(".pop"), input = root.querySelector("input");
     btn.addEventListener("click", async () => {
       const link = joined ? joined.inviteLink() : location.href;

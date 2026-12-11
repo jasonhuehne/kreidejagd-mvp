@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game – {{SITE_NAME}}</title>
+<link rel="icon" href="/img/mark.svg">
+<link rel="stylesheet" href="/style.css">
+<style>
+  .gp { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(280px, 1fr); gap: 36px; align-items: start; margin-top: 18px; }
+  @media (max-width: 860px) { .gp { grid-template-columns: 1fr; gap: 22px; } }
+  .page-cover { aspect-ratio: 16 / 9; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: var(--sunk); }
+  .page-cover img { width: 100%; height: 100%; object-fit: cover; display: block; image-rendering: pixelated; }
+  .gp h1 { margin: 0 0 10px; font-size: 38px; overflow-wrap: anywhere; }
+  .by { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 15px; }
+  .by a { font-weight: 600; color: var(--ink); text-decoration: none; }
+  .by a:hover { color: var(--signal-deep); }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 0; }
+  .acts { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 0; }
+  .like { min-width: 92px; }
+  .like .h { font-size: 17px; line-height: 1; transition: transform .15s; }
+  .like.on { background: var(--signal-soft); border-color: var(--signal-deep); color: var(--signal-deep); }
+  .like.on .h { transform: scale(1.15); }
+  .like.pop .h { animation: heart .4s ease; }
+  @keyframes heart { 40% { transform: scale(1.5); } }
+  .desc { white-space: pre-wrap; overflow-wrap: anywhere; margin: 22px 0 0; font-size: 16.5px; }
+  .stats { display: flex; gap: 18px; margin-top: 18px; color: var(--muted); font-size: 14px; flex-wrap: wrap; }
+  .stats b { color: var(--ink); font-weight: 600; }
+  .side-links { margin-top: 18px; display: flex; gap: 14px; font-size: 14px; }
+  .side-links a { color: var(--muted); }
+
+  #comments { margin-top: 56px; max-width: 760px; }
+  #comments h2 { display: flex; align-items: baseline; gap: 10px; }
+  #comments h2 .n { font: 400 14px var(--pixel); color: var(--faint); }
+  .compose { display: grid; gap: 10px; margin: 16px 0 26px; }
+  .compose .row { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
+  .compose .count { color: var(--faint); font-size: 13px; margin-right: auto; }
+  .compose .count.over { color: var(--danger); }
+  .cmt { display: grid; grid-template-columns: 36px 1fr; gap: 12px; padding: 16px 0; border-top: 1px solid var(--line); }
+  .cmt.reply { margin-left: 48px; border-top: 1px dashed var(--line); }
+  .cmt .top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+  .cmt .top a.h { font-weight: 600; text-decoration: none; }
+  .cmt .txt { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 6px; }
+  .cmt.hidden .txt { color: var(--faint); }
+  .cmt .tools { display: flex; gap: 4px; flex-wrap: wrap; margin-left: -10px; }
+  .cmt .tools button { font-size: 13px; padding: 4px 10px; }
+  .badge { font: 400 11px/1 var(--pixel); text-transform: uppercase; padding: 4px 6px; background: var(--ink); color: var(--signal); }
+  .reply-box { margin: 6px 0 4px; }
+  .owner-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .owner-bar label { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }
+  .handle-form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .handle-form input { flex: 1; min-width: 180px; }
+  .rules { font-size: 13px; color: var(--faint); margin: 0; }
+</style>
+</head>
+<body>
+{{HEADER}}
+<main class="page" id="main">
+<div class="wrap">
+  <a class="small muted" href="/discover">← Discover</a>
+  <div id="notice"></div>
+  <section class="gp" id="gp" aria-busy="true">
+    <div class="page-cover" id="cover"><img alt=""></div>
+    <div>
+      <span class="eyebrow" id="type"></span>
+      <h1 id="title">…</h1>
+      <div class="by" id="by"></div>
+      <div class="pills" id="uses"></div>
+      <div class="acts">
+        <a class="btn primary big" id="play" target="_blank" rel="noopener">▶ Play</a>
+        <button class="btn big like" type="button" id="like" aria-pressed="false"><span class="h">♥</span> <span id="likes">0</span></button>
+        <button class="btn big ghost" type="button" id="share">Share</button>
+      </div>
+      <div class="stats" id="stats"></div>
+      <div class="side-links"><a id="reportGame" href="/report">Report this game</a><a id="editLink" href="/dashboard" hidden>Edit in dashboard</a></div>
+    </div>
+  </section>
+  <p class="desc" id="desc"></p>
+
+  <section id="comments">
+    <div class="owner-bar">
+      <h2>Comments <span class="n" id="ccount"></span></h2>
+      <label id="ownerToggle" hidden><input type="checkbox" id="commentsOff"> Turn comments off</label>
+    </div>
+    <div id="composeArea"></div>
+    <div id="list"></div>
+  </section>
+</div>
+</main>
+{{FOOTER}}
+<script src="/ui.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const addr = location.pathname.split("/")[2];
+const here = `/games/${addr}`;
+let G = null, C = { comments: [] };
+const REASONS = { hate: "Mean, hateful or bullying", sexual: "Sexual, or not OK for kids", scam: "Spam or scam", other: "Something else" };
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { "x-requested-with": "app", ...(opts.body ? { "content-type": "application/json" } : {}), ...(opts.headers || {}) } });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(d.error || "That didn't work. Please try again."), { status: r.status });
+  return d;
+}
+const signInToast = (what) => UI.toast(`Sign in to ${what}. Playing works without an account.`, "info", { label: "Sign in", onClick: () => { location.href = "/login?next=" + encodeURIComponent(here + "#comments"); } });
+
+async function load() {
+  try { G = await api(`/api/page/game/${addr}`); }
+  catch (e) {
+    $("#gp").replaceWith(UI.el("div", { class: "card empty-state", style: "margin-top:24px" }, UI.el("img", { src: "/img/mascot-sad.svg", alt: "" }),
+      UI.el("h2", { textContent: "Game not found" }), UI.el("p", { textContent: "This game doesn't exist (anymore), or it isn't public." }), UI.el("a", { class: "btn primary", href: "/discover", textContent: "Discover games" })));
+    $("#desc").remove(); $("#comments").remove(); return;
+  }
+  if (G.page && !location.pathname.endsWith("/" + G.page.split("/").pop())) history.replaceState(null, "", "/games/" + G.page.split("/").pop() + location.hash);
+  document.title = `${G.title} – ${document.title.split(" – ").pop()}`;
+  $("#gp").removeAttribute("aria-busy");
+  const cover = $("#cover");
+  cover.classList.toggle("shot", !!G.cover);
+  cover.querySelector("img").src = G.cover || UI.thumb(G.id);
+  $("#type").textContent = G.type === "singleplayer" ? "Singleplayer" : "Multiplayer";
+  $("#title").textContent = G.title;
+  const by = $("#by");
+  by.replaceChildren(...(G.by ? [UI.avatar(G.by, 28), UI.el("span", {}, "by ", UI.el("a", { href: "/u/" + G.by, textContent: G.by }))] : [UI.el("span", { textContent: "by a creator without a public profile" })]));
+  $("#uses").replaceChildren(...G.uses.map((u) => UI.el("span", { class: "pill", textContent: u })));
+  $("#play").href = G.url;
+  $("#reportGame").href = "/report?game=" + G.id;
+  renderLike();
+  $("#stats").replaceChildren(
+    ...(G.live && G.live.players ? [UI.el("span", { class: "pill live", textContent: `${G.live.players} playing now` })] : []),
+    UI.el("span", {}, UI.el("b", { textContent: G.views || 0 }), " plays"),
+    UI.el("span", {}, "Updated ", UI.el("b", { textContent: UI.ago(G.updatedAt) })));
+  $("#desc").textContent = G.description || "";
+  $("#desc").hidden = !G.description;
+  if (G.viewer.mine || G.viewer.admin) {
+    $("#editLink").hidden = !G.viewer.mine;
+    $("#ownerToggle").hidden = !G.viewer.mine;
+    $("#commentsOff").checked = !!G.commentsOff;
+    const n = { unlisted: "Only you can see this page: the game is link-only, so it isn't on Discover. Make it public in your dashboard to get likes and comments.",
+      review: "This game is waiting for a review. Only you can see this page for now.", blocked: "This game was removed. Only you can see this page.",
+      "owner-blocked": "This account is blocked.", kill: "Games are offline for maintenance." }[G.notice];
+    if (n) $("#notice").replaceChildren(UI.el("div", { class: "notice warn", textContent: n }));
+  }
+  renderCompose();
+  loadComments();
+}
+
+function renderLike() {
+  const b = $("#like");
+  b.classList.toggle("on", !!G.liked);
+  b.setAttribute("aria-pressed", String(!!G.liked));
+  b.title = G.liked ? "You like this game" : "Like this game";
+  $("#likes").textContent = G.likes;
+}
+$("#like").addEventListener("click", async () => {
+  if (!G.viewer.signedIn) return signInToast("like games");
+  const b = $("#like"), on = !G.liked;
+  G.liked = on; G.likes += on ? 1 : -1; renderLike(); // sofort zeigen, Server bestätigt
+  if (on) { b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); }
+  try { Object.assign(G, await api(`/api/page/game/${addr}/like`, { method: "POST", body: JSON.stringify({ on }) })); renderLike(); UI.toast(on ? "Liked! The creator will be happy." : "Like removed"); }
+  catch (e) { G.liked = !on; G.likes += on ? -1 : 1; renderLike(); UI.fail(null, e.message); }
+});
+$("#share").addEventListener("click", (e) => UI.copy(location.origin + "/games/" + (G.page ? G.page.split("/").pop() : addr), e.currentTarget, "Link to this page"));
+$("#commentsOff").addEventListener("change", async (e) => {
+  const off = e.target.checked;
+  try { await api(`/api/games/${G.id}`, { method: "PATCH", body: JSON.stringify({ commentsOff: off }) }); G.commentsOff = off; G.viewer.canComment = true;
+    UI.toast(off ? "Comments are off. Nobody else can write new ones." : "Comments are on again."); renderCompose(); }
+  catch (err) { e.target.checked = !off; UI.fail(null, err.message); }
+});
+
+// ---------- Schreiben ----------
+function composer(parentId, onDone) {
+  const max = G.limits.commentMaxChars;
+  const ta = UI.el("textarea", { rows: parentId ? 2 : 3, maxLength: max + 50, placeholder: parentId ? "Write a reply…" : "Say something nice about this game…", "aria-label": parentId ? "Reply" : "Comment" });
+  const count = UI.el("span", { class: "count", textContent: `0 / ${max}` });
+  const post = UI.el("button", { class: "btn primary small", type: "submit", textContent: parentId ? "Reply" : "Post" });
+  const f = UI.el("form", { class: "compose" + (parentId ? " reply-box" : "") }, ta, UI.el("div", { class: "row" }, count, ...(parentId ? [UI.el("button", { class: "btn ghost small", type: "button", textContent: "Cancel", onclick: () => f.remove() })] : []), post));
+  ta.addEventListener("input", () => { const n = ta.value.trim().length; count.textContent = `${n} / ${max}`; count.classList.toggle("over", n > max); });
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!ta.value.trim()) { UI.toast("Write something first.", "info"); ta.focus(); return; }
+    try {
+      C = await UI.run(post, () => api(`/api/page/game/${addr}/comments`, { method: "POST", body: JSON.stringify({ text: ta.value, parentId }) }), { done: "Posted", toast: parentId ? "Reply posted" : "Comment posted" });
+      ta.value = ""; ta.dispatchEvent(new Event("input")); renderComments(); if (onDone) onDone();
+    } catch { ta.focus(); }
+  });
+  return f;
+}
+function renderCompose() {
+  const area = $("#composeArea");
+  const v = G.viewer;
+  if (G.commentsOff && !(v.mine || v.admin)) return area.replaceChildren(UI.el("p", { class: "muted", textContent: "The creator turned comments off for this game." }));
+  if (!v.signedIn) return area.replaceChildren(UI.el("div", { class: "card soft", style: "margin:14px 0 22px" },
+    UI.el("p", { style: "margin:0 0 10px", textContent: "Sign in to like games and write comments. You can play without an account." }),
+    UI.el("a", { class: "btn small primary", href: "/login?next=" + encodeURIComponent(here + "#comments"), textContent: "Sign in to comment" })));
+  if (!v.handle) {
+    const inp = UI.el("input", { type: "text", id: "handle", placeholder: "e.g. pixel_fox", maxLength: 20, autocomplete: "off", "aria-label": "Username" });
+    const btn = UI.el("button", { class: "btn primary", type: "submit", textContent: "Save username" });
+    const f = UI.el("form", { class: "handle-form" }, inp, btn);
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try { const r = await UI.run(btn, () => api("/api/profile", { method: "PUT", body: JSON.stringify({ handle: inp.value.trim() }) }), { toast: "Username saved. You can comment now!" });
+        G.viewer.handle = r.handle; renderCompose(); } catch { inp.focus(); }
+    });
+    return area.replaceChildren(UI.el("div", { class: "card soft", style: "margin:14px 0 22px" },
+      UI.el("strong", { textContent: "Pick a username first" }),
+      UI.el("p", { class: "small muted", style: "margin:4px 0 0", textContent: "Others see this name next to your comments and on your profile. Your email always stays private. Letters, numbers and _ only." }), f));
+  }
+  area.replaceChildren(composer(null), UI.el("p", { class: "rules", textContent: "Be kind. No links, no personal info (real name, address, phone). Mean comments get removed." }));
+}
+
+// ---------- Liste ----------
+async function loadComments() {
+  try { C = await api(`/api/page/game/${addr}/comments`); renderComments(); } catch (e) { UI.fail(null, e.message); }
+}
+function renderComments() {
+  $("#ccount").textContent = C.total ? String(C.total) : "";
+  if (!C.comments.length) return $("#list").replaceChildren(UI.el("p", { class: "muted", textContent: G.commentsOff ? "" : "No comments yet. Be the first!" }));
+  $("#list").replaceChildren(...C.comments.map(commentEl));
+}
+function commentEl(c) {
+  const tools = UI.el("div", { class: "tools" });
+  const btn = (label, fn, cls = "") => tools.append(UI.el("button", { class: "btn ghost small " + cls, type: "button", textContent: label, onclick: fn }));
+  const node = UI.el("article", { class: "cmt" + (c.parentId ? " reply" : "") + (c.status === "hidden" ? " hidden" : ""), id: c.id },
+    c.author !== "deleted" ? UI.avatar(c.author, 36) : UI.el("span"),
+    UI.el("div", {},
+      UI.el("div", { class: "top" },
+        c.author !== "deleted" ? UI.el("a", { class: "h", href: "/u/" + c.author, textContent: c.author }) : UI.el("span", { class: "faint", textContent: "deleted account" }),
+        c.creator ? UI.el("span", { class: "badge", textContent: "Creator" }) : null,
+        UI.el("span", { class: "faint", textContent: UI.ago(c.createdAt) }),
+        c.status === "hidden" ? UI.el("span", { class: "pill warn", textContent: c.hiddenBy === "reports" ? "Hidden after reports" : "Hidden" }) : null,
+        c.reports ? UI.el("span", { class: "pill bad", textContent: UI.plural(c.reports, "report", "reports") }) : null),
+      UI.el("p", { class: "txt", textContent: c.text }),
+      tools));
+  const ctx = node.lastChild;
+  if (!c.parentId && G.viewer.signedIn && G.viewer.handle && (!G.commentsOff || G.viewer.mine || G.viewer.admin))
+    btn("Reply", () => { if (ctx.querySelector(".reply-box")) return; const f = composer(c.id); ctx.append(f); f.querySelector("textarea").focus(); });
+  if (c.canHide) btn(c.status === "hidden" ? "Show again" : "Hide", () => act(c, c.status === "hidden" ? "show" : "hide", c.status === "hidden" ? "Comment is visible again" : "Comment hidden. Only you and the author still see it."));
+  if (c.canDelete) btn("Delete", async () => { if (await UI.confirm(c.mine ? "Delete your comment?" : "Delete this comment for everyone?", { ok: "Delete", danger: true })) act(c, "delete", "Comment deleted"); }, "danger");
+  if (!c.mine) btn("Report", () => reportComment(c));
+  return node;
+}
+async function act(c, action, msg) {
+  try { C = await api(`/api/comments/${c.id}`, { method: "POST", body: JSON.stringify({ action }) }); renderComments(); UI.toast(msg); UI.flash(document.getElementById(c.id)); }
+  catch (e) { UI.fail(null, e.message); }
+}
+function reportComment(c) {
+  const sel = UI.el("select", { id: "reason", "aria-label": "Reason" }, ...Object.entries(REASONS).map(([k, v]) => UI.el("option", { value: k, textContent: v })));
+  const d = UI.el("dialog", { class: "ui-dlg" });
+  const f = UI.el("form", { method: "dialog" },
+    UI.el("p", { innerHTML: "<strong>Report this comment</strong><br><span class='small muted'>We'll take a look. Reported comments are hidden automatically if several people report them.</span>" }),
+    sel,
+    UI.el("div", { class: "row" }, UI.el("button", { type: "button", class: "btn", textContent: "Cancel", onclick: () => d.close() }), UI.el("button", { type: "submit", class: "btn danger-solid", id: "sendReport", textContent: "Report" })));
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try { const r = await api(`/api/comments/${c.id}/report`, { method: "POST", body: JSON.stringify({ reason: sel.value }) }); d.close();
+      UI.toast(r.hidden ? "Thanks! The comment is hidden until we check it." : "Thanks for telling us. We'll take a look."); if (r.hidden) loadComments(); }
+    catch (err) { UI.fail(null, err.message); }
+  });
+  d.append(f); d.addEventListener("close", () => d.remove()); document.body.append(d); d.showModal(); sel.focus();
+}
+load();
+</script>
+</body>
+</html>

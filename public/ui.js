@@ -34,17 +34,33 @@
     if (s < 60) return "just now"; if (s < 3600) return `${Math.round(s / 60)} min ago`;
     if (s < 86400) return `${Math.round(s / 3600)} h ago`; return new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" });
   }
-  // Game card used on the landing page and on Discover
+  // Game card used on the landing page and on Discover: links to the game's page (cover, description, likes, comments)
   function gameCard(g) {
     const live = g.live && g.live.players;
-    return el("a", { class: "gcard", href: g.url },
-      el("div", { class: "thumb" }, el("img", { src: thumb(g.id), alt: "" })),
+    return el("a", { class: "gcard", href: g.page || g.url },
+      el("div", { class: "thumb" + (g.cover ? " shot" : "") }, el("img", { src: g.cover || thumb(g.id), alt: "", loading: "lazy" })),
       el("div", { class: "meta" },
         el("strong", { textContent: g.title }),
-        live ? el("span", { class: "pill live", textContent: `${live} playing` }) : el("span", { class: "faint small", textContent: plural(g.views || 0, "play", "plays") }),
+        live ? el("span", { class: "pill live", textContent: `${live} playing` })
+          : el("span", { class: "faint small", textContent: g.likes ? `♥ ${g.likes}` : plural(g.views || 0, "play", "plays") }),
       ),
     );
   }
+  // Pixel avatar for a username (no profile pictures: nothing to upload, nothing to moderate)
+  function avatar(handle, size = 32) {
+    return el("img", { class: "avatar", src: thumb("u:" + String(handle).toLowerCase()), alt: "", width: size, height: size });
+  }
+  // ---------- Pro-only features: one look everywhere ----------
+  // A greyed-out control with a lock and a PRO badge. Shown only to Free accounts, instead of the real control.
+  // Click: pages that have the plan comparison listen for "ui:pro" (and cancel it); elsewhere it goes to pricing.
+  function proLock(label, hint) {
+    const b = el("button", { type: "button", class: "pro-lock", title: hint ? hint + " Available with Pro." : "Available with Pro." },
+      el("span", { class: "lock", "aria-hidden": "true" }), el("span", { textContent: label }), el("span", { class: "pro-badge", textContent: "Pro" }));
+    b.setAttribute("aria-label", `${label} (Pro only)`);
+    b.addEventListener("click", () => { if (document.dispatchEvent(new CustomEvent("ui:pro", { cancelable: true, detail: { label } }))) location.href = "/#pricing"; });
+    return b;
+  }
+
   // ---------- Feedback: every action answers visibly ----------
   // Toast bottom right. kind: "ok" (default), "err", "info". Optional action: { label, onClick }.
   function toast(text, kind = "ok", action) {
@@ -136,5 +152,5 @@
   const toastAfterReload = (text) => sessionStorage.setItem("ui-toast", text);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initHeader); else initHeader();
 
-  global.UI = { thumb, el, ago, plural, gameCard, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, me, toastAfterReload };
+  global.UI = { thumb, el, ago, plural, gameCard, avatar, proLock, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, me, toastAfterReload };
 })(window);

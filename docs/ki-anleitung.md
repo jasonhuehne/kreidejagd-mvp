@@ -193,13 +193,13 @@ When the host changes (`onHost`), the new host continues from `room.state`; noth
 - Works with 2 players in two browser tabs with the same link, and with a third player who joins mid-game.
 - Host leaving does not freeze the game.
 - Uses only the building blocks it needs (no chat in a game that doesn't need one).
-- Clear title in `<title>`, short `<meta name="description" content="…">` (shown on the Discover page).
+- Clear title in `<title>`, short `<meta name="description" content="…">` (shown on the game's page and on Discover; max 500 characters, no links, no rude words). The start screen should look good without other players: {{SITE_NAME}} takes a screenshot of it as the game's cover picture.
 - Works on phones: responsive layout, touch input, no hover-only controls.
 - Readable at a glance: big buttons, visible "who is here" list, clear whose turn it is.
 
 ## Publishing
 
-- **With the {{SITE_NAME}} connector:** when the user says to put the game online, call `publish_game` and give them the link. Single file: pass `html`. Several files: pass `files`, a list of `{ path, content, encoding }` including `index.html` (text as is, images and sounds as base64 with `encoding: "base64"`). For changes later use `update_game` with the same id: send only the files that changed (`html` replaces index.html, `remove_files` deletes files). The link stays the same.
+- **With the {{SITE_NAME}} connector:** when the user says to put the game online, call `publish_game` and give them the link. Single file: pass `html`. Several files: pass `files`, a list of `{ path, content, encoding }` including `index.html` (text as is, images and sounds as base64 with `encoding: "base64"`). For changes later use `update_game` with the same id: send only the files that changed (`html` replaces index.html, `remove_files` deletes files). The link stays the same. Both tools return the game's page too (cover picture, description, likes, comments): share it when the user wants feedback. Pass `description` to set or change the text there.
 - **Own address (Pro plan only):** by default a game gets a random link like `/g/k7m2xq9p/`. If the user asks for a specific name or link, pass `address` (e.g. `"star-hunt"`) to `publish_game` or `update_game`: 3 to 30 characters, only a-z, 0-9 and hyphens, not taken and not reserved. Old addresses keep redirecting after a change. On the free plan the call fails with a message about Pro: then publish without `address` and tell the user.
 - **No account yet:** the first time the user wants to publish, tell them to create a free account at {{BASE_URL}}/login (one email, no password). Players never need an account.
 - **Without the connector:** after signing up, the user can connect {{SITE_NAME}} to you from the dashboard ({{BASE_URL}}/dashboard, "Connect your AI"), or upload the game there themselves: an HTML file, a ZIP or the whole folder.

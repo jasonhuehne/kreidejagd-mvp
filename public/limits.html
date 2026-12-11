@@ -88,6 +88,17 @@
       ["Scores per leaderboard", n(F.leaderboard.maxEntries), n(P.leaderboard.maxEntries), "Best score per player."],
       ["Scores sent per minute", n(F.leaderboard.submitsPerMin), n(P.leaderboard.submitsPerMin)],
     ]],
+    ["Game pages, comments and likes", (() => { const c = d.community, both = (x) => [x, x]; return [
+      ["Liking and commenting", ...both("Account"), "Playing and reading never needs an account."],
+      ["Description of a game", ...both(`${n(c.descriptionMaxChars)} characters`), "No links."],
+      ["Comment length", ...both(`${n(c.commentMaxChars)} characters`), "No links, word filter, one level of replies."],
+      ["Comments per minute / per day", ...both(`${c.commentsPerMinute} / ${c.commentsPerDay}`)],
+      ["New accounts can comment after", ...both(mins(c.newAccountWaitMs))],
+      ["Reports that hide a comment until checked", ...both(n(c.commentHideAt))],
+      ["Username", ...both(`${c.handleMin}–${c.handleMax} characters, a–z 0–9 _`), "Shown instead of your email, which stays private."],
+      ["Profile text", ...both(`${n(c.bioMaxChars)} characters`)],
+      ["Own cover picture", ...both(`PNG, JPEG or WebP, ${size(c.coverMaxBytes)}`)],
+    ]; })()],
     ["For everyone", [
       ["Connections per network (IP)", n(d.server.maxPerIp), n(d.server.maxPerIp), "Schools and families share one IP."],
       ["New connections per minute and IP", n(d.server.connectsPerMin), n(d.server.connectsPerMin)],
