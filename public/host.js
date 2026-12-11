@@ -135,7 +135,7 @@
     const el = root.querySelector(".status");
     el.textContent = (err.code === "full" ? "Room is full" : "Game already started") + " · ";
     const a = document.createElement("a");
-    const u = new URL(location.href); u.searchParams.delete("room");
+    const u = new URL(location.href); u.searchParams.set("room", Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[b % 31]).join("")); // neue Lobby
     a.href = u.toString(); a.textContent = "Start a new room"; a.style.padding = "0"; a.style.textDecoration = "underline";
     el.appendChild(a);
     el.hidden = false;

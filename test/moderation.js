@@ -82,7 +82,7 @@ const admin = (cookie, p, body, method = "POST") => fetch(APP + "/api/admin/" + 
     const player = await guests.newPage();
     player.on("pageerror", (e) => errors.push(e.message));
     await player.goto(clean.url);
-    await player.waitForFunction(() => location.search.includes("room="));
+    await player.waitForFunction(() => { const b = document.getElementById("__hostbar"); const k = b && b.shadowRoot.querySelector("button"); return k && !k.hidden; }) // beigetreten (ohne ?room: Standard-Lobby);
     const bar = player.locator("#__hostbar");
     assert.match(await bar.evaluate(el => el.shadowRoot.textContent), /Hosted with Lobbly/);
     await shot(player, "moderation-1-spiel-leiste.png");

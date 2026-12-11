@@ -126,7 +126,7 @@ const textOf = (r) => r.content.map(c => c.text).join("\n");
       pages.push(p);
     }
     await pages[0].goto(game.url);
-    await pages[0].waitForFunction(() => location.search.includes("room="));
+    await pages[0].waitForFunction(() => { const b = document.getElementById("__hostbar"); const k = b && b.shadowRoot.querySelector("button"); return k && !k.hidden; }) // beigetreten (ohne ?room: Standard-Lobby);
     const invite = pages[0].url();
     await pages[1].goto(invite);
     await pages[2].goto(invite);

@@ -63,7 +63,7 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     const a = await guests.newPage(), b = await guests.newPage();
     for (const p of [a, b]) p.on("pageerror", (e) => errors.push(e.message));
     await a.goto(link);
-    await a.waitForFunction(() => location.search.includes("room="));
+    await a.waitForFunction(() => { const b = document.getElementById("__hostbar"); const k = b && b.shadowRoot.querySelector("button"); return k && !k.hidden; }) // beigetreten (ohne ?room: Standard-Lobby);
     const invite = a.url();
     await b.goto(invite);
     await b.waitForFunction(() => document.getElementById("status").textContent.includes("2 Spieler"), null, { timeout: 5000 });

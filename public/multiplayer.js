@@ -46,9 +46,10 @@
   "use strict";
   if (global.Multiplayer) return; // schon geladen (z. B. vom Hosting automatisch eingefügt)
 
-  const PRESENCE_INTERVAL_MS = 50; // höchstens 20 Presence-Updates pro Sekunde
+  const PRESENCE_INTERVAL_MS = 50; // höchstens 20 Presence-Updates pro Sekunde (oder weniger, wenn der Plan weniger erlaubt)
 
   // Kurzer Raumcode ohne verwechselbare Zeichen (kein I, L, O, 0, 1), gut am Handy einzutippen
+  const DEFAULT_ROOM = "MAIN";
   function randomRoomId() {
     const abc = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     let s = "";
@@ -80,11 +81,14 @@
     const url = new URL(location.href);
     let roomId = opts.room || opts.code || url.searchParams.get("room");
     if (roomId) roomId = String(roomId).trim().toUpperCase(); // Codes gelten ohne Groß-/Kleinschreibung
-    if (!roomId) {
+    // Ohne Raum im Link landen alle in der Standard-Lobby des Spiels ("MAIN"). Eine weitere Lobby mit eigenem Code
+    // gibt es nur auf Wunsch (join({ newRoom: true })), begrenzt durch die Anzahl Lobbys pro Spiel (Plan).
+    if (!roomId && opts.newRoom) {
       roomId = randomRoomId();
       url.searchParams.set("room", roomId);
       try { history.replaceState(null, "", url); } catch { /* manche Sandboxen erlauben das nicht */ }
     }
+    if (!roomId) roomId = DEFAULT_ROOM;
     const server = opts.server || global.MULTIPLAYER_SERVER || defaultServer();
     const game = opts.game || global.MULTIPLAYER_GAME; // vom Hosting gesetzt: Räume gehören zu diesem Spiel
     let myName = opts.name || loadName();
@@ -113,6 +117,15 @@
       }
 
       // Presence wird gebündelt: nur der jeweils letzte Stand geht raus.
+      // Presence nie schneller schicken, als der Server erlaubt (sonst gehen Stände verloren). Die Hälfte des
+      // Nachrichtenbudgets bleibt für send/setState/Chat; das Budget gilt pro Spieler und pro Raum (geteilt).
+      let presenceInterval = PRESENCE_INTERVAL_MS, rate = null;
+      function applyRate(r = rate, players = peers.size + 1) {
+        rate = r;
+        if (!r || !r.perSecond) return;
+        const perPlayer = Math.min(r.perSecond, r.room ? r.room / Math.max(1, players) : Infinity);
+        presenceInterval = Math.max(PRESENCE_INTERVAL_MS, Math.ceil(1000 / (perPlayer * 0.5)));
+      }
       let pendingPresence, lastPresence, lastSentJson = "", flushTimer = null, lastFlush = 0;
       function flushPresence() {
         flushTimer = null;
@@ -161,7 +174,7 @@
           pendingPresence = state;
           lastPresence = state;
           if (!flushTimer) {
-            const wait = Math.max(0, PRESENCE_INTERVAL_MS - (performance.now() - lastFlush));
+            const wait = Math.max(0, presenceInterval - (performance.now() - lastFlush));
             flushTimer = setTimeout(flushPresence, wait);
           }
           return Promise.resolve();
@@ -216,7 +229,7 @@
         },
         inviteLink() {
           const u = new URL(location.href);
-          u.searchParams.set("room", roomId);
+          if (roomId === DEFAULT_ROOM) u.searchParams.delete("room"); else u.searchParams.set("room", roomId);
           return u.toString();
         },
         leave() {
@@ -244,6 +257,7 @@
               const first = !me;
               if (!m.resumed) me = { id: m.id, name: m.name }; // neuer Platz (z. B. zu lange weg): neue ID
               else me.name = m.name;
+              applyRate(m.rate, (m.peers || []).length + 1);
               myKey = m.key;
               singleRoom = !!m.singleRoom;
               if (m.room) roomId = m.room; // der Server kann einen anderen Raum zuweisen (z. B. ein Raum pro Spiel)
@@ -302,10 +316,12 @@
               break;
             case "join":
               peers.set(m.peer, { peer: m.peer, name: m.name, presence: null });
+              applyRate();
               emitPeers();
               break;
             case "leave":
               peers.delete(m.peer);
+              applyRate();
               emitPeers();
               break;
             case "presence": {
@@ -455,7 +471,7 @@
   const whenBody = () => document.body ? Promise.resolve() : new Promise(r => document.addEventListener("DOMContentLoaded", r, { once: true }));
   function newRoomUrl(code) {
     const u = new URL(location.href);
-    if (code) u.searchParams.set("room", code.trim().toUpperCase()); else u.searchParams.delete("room");
+    u.searchParams.set("room", code ? code.trim().toUpperCase() : randomRoomId()); // ohne Code: neue Lobby
     return u.toString();
   }
   async function copy(text, btn, label) {
