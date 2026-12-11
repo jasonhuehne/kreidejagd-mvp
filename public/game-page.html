@@ -120,7 +120,7 @@ async function load() {
   $("#type").textContent = G.type === "singleplayer" ? "Singleplayer" : "Multiplayer";
   $("#title").textContent = G.title;
   const by = $("#by");
-  by.replaceChildren(...(G.by ? [UI.avatar(G.by, 28), UI.el("span", {}, "by ", UI.el("a", { href: "/u/" + G.by, textContent: G.by }))] : [UI.el("span", { textContent: "by a creator without a public profile" })]));
+  by.replaceChildren(...(G.by ? [UI.avatar(G.by, 28), UI.el("span", {}, "by ", UI.el("a", { href: "/u/" + G.by, textContent: G.by })), G.pro ? UI.el("span", { class: "pro-badge", title: "Pro creator", textContent: "Pro" }) : null].filter(Boolean) : [UI.el("span", { textContent: "by a creator without a public profile" })]));
   $("#uses").replaceChildren(...G.uses.map((u) => UI.el("span", { class: "pill", textContent: u })));
   $("#play").href = G.url;
   $("#reportGame").href = "/report?game=" + G.id;
