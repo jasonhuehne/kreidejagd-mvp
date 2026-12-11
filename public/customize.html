@@ -12,24 +12,18 @@
   .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
   .tabs button { flex: 1; }
   .tabs button[aria-selected="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
-  fieldset { border: 0; padding: 0; margin: 0 0 18px; }
-  legend { font-weight: 600; margin-bottom: 8px; font-size: 14px; }
-  .variants { display: grid; gap: 8px; }
-  .variants label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1.5px solid var(--line-strong); border-radius: 10px; cursor: pointer; background: var(--surface); }
-  .variants label:hover { border-color: var(--ink); }
-  .variants label:has(input:checked) { border-color: var(--ink); box-shadow: 0 0 0 2px var(--signal); }
-  .variants small { display: block; color: var(--muted); }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
-  .grid2 label { font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
-  input[type=color] { width: 100%; height: 36px; border: 1.5px solid var(--line-strong); border-radius: 8px; background: var(--surface); padding: 2px; }
-  select, input[type=range] { width: 100%; }
-  select { font: inherit; padding: 7px 8px; border: 1.5px solid var(--line-strong); border-radius: 8px; background: var(--surface); }
+  .opts { display: grid; gap: 14px; margin-bottom: 18px; }
+  .opt { display: grid; gap: 6px; }
+  .opt > span { font-weight: 600; font-size: 14px; }
+  .opt small { color: var(--muted); }
+  .switch { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+  .switch input { margin-top: 3px; }
+  select { width: 100%; font: inherit; padding: 7px 8px; border: 1.5px solid var(--line-strong); border-radius: 8px; background: var(--surface); }
   .stage { position: relative; aspect-ratio: 16 / 10; border-radius: 14px; overflow: hidden; border: 1.5px solid var(--line-strong);
            background: repeating-linear-gradient(45deg, #2c3a33 0 14px, #26332d 14px 28px); }
   .stage .fake { position: absolute; left: 24px; top: 20px; color: #cfe3d4; font: 700 15px/1.3 var(--font); opacity: .7; }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; }
   .note { font-size: 13px; color: var(--muted); margin-top: 10px; }
-  pre.code { font-size: 12.5px; }
 </style>
 </head>
 <body>
@@ -41,52 +35,25 @@
   </nav>
   <div class="eyebrow">Building blocks</div>
   <h1 style="font-size:32px">Customize <span id="gtitle">…</span></h1>
-  <p class="muted">Change how the ready-made lobby, leaderboard and chat look in this game. Only the blocks found in the game's code are shown. Changes apply right away, no new upload needed.</p>
+  <p class="muted">Choose how the ready-made lobby, chat and leaderboard behave in this game. They take on your game's font and colors by themselves. Only the blocks found in the game's code are shown, and changes apply right away without a new upload.</p>
   <div id="msg"></div>
 
   <div class="cz">
     <form id="form" class="card">
       <div class="tabs" role="tablist">
         <button type="button" class="btn small" role="tab" data-block="lobby" aria-selected="true">Lobby</button>
-        <button type="button" class="btn small" role="tab" data-block="leaderboard">Leaderboard</button>
         <button type="button" class="btn small" role="tab" data-block="chat">Chat</button>
+        <button type="button" class="btn small" role="tab" data-block="leaderboard">Leaderboard</button>
       </div>
-      <fieldset><legend>Layout</legend><div class="variants" id="variants"></div></fieldset>
-      <fieldset id="posBox" hidden><legend>Position</legend>
-        <select id="position"><option value="left">Bottom left</option><option value="right">Bottom right</option></select>
-      </fieldset>
-      <fieldset id="lbBox" hidden><legend>Scores</legend>
-        <div class="grid2">
-          <label style="grid-column:1/-1">Counts for<select id="scope">
-            <option value="game">Whole game: all lobbies, kept permanently</option>
-            <option value="lobby">This lobby only: gone when the lobby closes</option>
-            <option value="both">Both: tabs "This lobby" and "All time"</option></select></label>
-          <label style="grid-column:1/-1">Show<select id="show">
-            <option value="manual">When the game opens it (e.g. after a round)</option>
-            <option value="always">Always on screen, in the corner</option></select></label>
-        </div>
-      </fieldset>
-      <fieldset><legend>Look <span class="muted small">(all blocks)</span></legend>
-        <div class="grid2">
-          <label>Accent<input type="color" id="accent"></label>
-          <label>Background<input type="color" id="background"></label>
-          <label>Text<input type="color" id="text"></label>
-          <label>Font<select id="font">
-            <option value="system">System</option><option value="game">Same as the game</option><option value="rounded">Rounded</option>
-            <option value="serif">Serif</option><option value="mono">Monospace</option></select></label>
-          <label style="grid-column:1/-1">Corners <span id="radiusVal"></span><input type="range" id="radius" min="0" max="24" step="1"></label>
-        </div>
-      </fieldset>
+      <div class="opts" id="opts"></div>
       <div class="actions">
         <button class="btn primary" type="submit" id="save">Save</button>
         <button class="btn" type="button" id="reset">Reset to default</button>
       </div>
-      <p class="note">Developers can still style everything from the game's own CSS, for example <code>#__mp_lobby::part(start):hover</code>, or skip the ready-made views and build their own with the data functions.</p>
     </form>
     <div>
       <div class="stage" id="stage"><div class="fake">Your game</div></div>
-      <p class="note">Preview with example players and scores.</p>
-      <pre class="code" id="code"></pre>
+      <p class="note">Preview with example players and scores in a neutral look. In the game, the blocks use your game's font and colors.</p>
     </div>
   </div>
 </div>
@@ -97,40 +64,48 @@ const H = { "x-requested-with": "app" };
 const $ = (s) => document.querySelector(s);
 const id = new URLSearchParams(location.search).get("game") || "";
 const D = Multiplayer.UI_DEFAULTS;
-const VARIANTS = {
-  lobby: [["card", "Card", "Centered window over the game"], ["sidebar", "Sidebar", "Docked on the right, the game stays visible"], ["bar", "Bar", "Slim bar at the top: code, players, start"]],
-  leaderboard: [["list", "List", "Ranked list in a window"], ["podium", "Podium", "Top 3 on a podium, then the rest"], ["compact", "Compact", "Small top 5 in the corner"]],
-  chat: [["panel", "Panel", "Classic chat lines"], ["bubbles", "Bubbles", "Message bubbles, yours on the right"]],
+// Nur Schalter fürs Verhalten. [Schlüssel, Titel, Hinweis, Optionen] – ohne Optionen = an/aus
+const OPTIONS = {
+  lobby: [
+    ["invite", "Invite players with", "", [["code", "Room code and link"], ["link", "Link only (no code shown)"]]],
+    ["newLobby", "Players can open a new lobby", "Shows “New lobby” and “Join with a code”. Needs a plan with more than one lobby."],
+    ["lockOnStart", "Lock the lobby when the game starts", "Nobody new can join mid-game. Players who drop out still get back in."],
+    ["chat", "Chat in the lobby", "Players can talk while they wait. Stays available during the game."],
+  ],
+  chat: [
+    ["open", "Chat starts open", "Otherwise it is a small bar players can click to open."],
+  ],
+  leaderboard: [
+    ["scope", "Scores count for", "", [["game", "Whole game: all lobbies, kept permanently"], ["lobby", "This lobby only: gone when the lobby closes"], ["both", "Both: tabs “This lobby” and “All time”"]]],
+    ["show", "Show", "", [["manual", "When the game opens it (e.g. after a round)"], ["always", "Always on screen, in the corner"]]],
+  ],
 };
-const CALLS = { lobby: "const room = await Multiplayer.lobby({ minPlayers: 2 });", leaderboard: "Multiplayer.leaderboardBox(\"main\");", chat: "Multiplayer.chatBox(room);" };
 let block = "lobby", ui = {}, gameTitle = "Your game";
 
 function current() {
-  return { theme: { ...D.theme, ...(ui.theme || {}) }, lobby: { ...D.lobby, ...(ui.lobby || {}) }, leaderboard: { ...D.leaderboard, ...(ui.leaderboard || {}) }, chat: { ...D.chat, ...(ui.chat || {}) } };
+  const c = {};
+  for (const b of Object.keys(D)) c[b] = { ...D[b], ...(ui[b] || {}) };
+  return c;
 }
+function set(k, v) { ui[block] = { ...(ui[block] || {}), [k]: v }; render(); }
 function render() {
-  const c = current();
+  const c = current()[block];
   document.querySelectorAll("[role=tab]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.block === block)));
-  $("#variants").replaceChildren(...VARIANTS[block].map(([v, label, hint]) => {
-    const input = UI.el("input", { type: "radio", name: "variant", value: v, checked: c[block].variant === v });
-    input.addEventListener("change", () => { ui[block] = { ...(ui[block] || {}), variant: v }; render(); });
-    return UI.el("label", {}, input, UI.el("span", {}, UI.el("strong", { textContent: label }), UI.el("small", { textContent: hint })));
+  $("#opts").replaceChildren(...OPTIONS[block].map(([k, label, hint, choices]) => {
+    if (choices) {
+      const sel = UI.el("select", { id: "opt-" + k });
+      choices.forEach(([v, t]) => sel.append(UI.el("option", { value: v, textContent: t })));
+      sel.value = c[k];
+      sel.addEventListener("change", () => set(k, sel.value));
+      return UI.el("label", { class: "opt" }, UI.el("span", { textContent: label }), sel, hint ? UI.el("small", { textContent: hint }) : "");
+    }
+    const box = UI.el("input", { type: "checkbox", id: "opt-" + k });
+    box.checked = c[k] !== false;
+    box.addEventListener("change", () => set(k, box.checked));
+    return UI.el("label", { class: "opt switch" }, box, UI.el("span", {}, UI.el("strong", { textContent: label }), UI.el("small", { textContent: " " + hint, style: "display:block" })));
   }));
-  $("#posBox").hidden = block !== "chat";
-  $("#position").value = c.chat.position;
-  $("#lbBox").hidden = block !== "leaderboard";
-  $("#scope").value = c.leaderboard.scope; $("#show").value = c.leaderboard.show;
-  for (const k of ["accent", "background", "text"]) $("#" + k).value = c.theme[k];
-  $("#font").value = c.theme.font; $("#radius").value = c.theme.radius; $("#radiusVal").textContent = c.theme.radius + " px";
-  Multiplayer.preview($("#stage"), block, c, { title: gameTitle });
-  $("#code").textContent = "// In the game (written by the AI):\n" + CALLS[block] + "\n// The look comes from these settings, not from the code.";
+  Multiplayer.preview($("#stage"), block, current(), { title: gameTitle });
 }
-function setTheme(k, v) { ui.theme = { ...(ui.theme || {}), [k]: v }; render(); }
-for (const k of ["accent", "background", "text"]) $("#" + k).addEventListener("input", (e) => setTheme(k, e.target.value));
-$("#font").addEventListener("change", (e) => setTheme("font", e.target.value));
-$("#radius").addEventListener("input", (e) => setTheme("radius", Number(e.target.value)));
-$("#position").addEventListener("change", (e) => { ui.chat = { ...(ui.chat || {}), position: e.target.value }; render(); });
-for (const k of ["scope", "show"]) $("#" + k).addEventListener("change", (e) => { ui.leaderboard = { ...(ui.leaderboard || {}), [k]: e.target.value }; render(); });
 document.querySelectorAll("[role=tab]").forEach(b => b.addEventListener("click", () => { block = b.dataset.block; render(); }));
 
 async function api(path, opts = {}) {
@@ -144,7 +119,7 @@ function say(text, err) { $("#msg").replaceChildren(UI.el("div", { class: "notic
 async function save(value) {
   try {
     const g = await api(`/api/games/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ ui: value }) });
-    ui = g.ui || {}; render(); say(value ? "Saved. Players see the new look the next time they open the game." : "Back to the default look.");
+    ui = g.ui || {}; render(); say(value ? "Saved. Players get the new settings the next time they open the game." : "Back to the default settings.");
   } catch (e) { say(e.message, true); }
 }
 $("#form").addEventListener("submit", (e) => { e.preventDefault(); save(ui); });
@@ -153,7 +128,7 @@ $("#reset").addEventListener("click", () => save(null));
 api(`/api/games/${id}`).then((g) => {
   gameTitle = g.title; $("#gtitle").textContent = "“" + g.title + "”"; document.title = "Customize " + g.title;
   // Nur Bausteine, die das Spiel nutzt (beim Upload aus dem Code erkannt)
-  const used = ["lobby", "leaderboard", "chat"].filter(b => (g.blocks || []).includes(b));
+  const used = ["lobby", "chat", "leaderboard"].filter(b => (g.blocks || []).includes(b));
   document.querySelectorAll("[role=tab]").forEach(b => { b.hidden = !used.includes(b.dataset.block); });
   if (!used.length) {
     $(".cz").hidden = true;
