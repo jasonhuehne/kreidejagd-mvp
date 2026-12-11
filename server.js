@@ -656,7 +656,8 @@ const relay = attachRelay(server, {
   },
   // Grenzen eines Raums = Plan des Spiel-Besitzers (lib/limits.js); ohne Spiel (lokaler Test-Raum) gilt Free
   limits: { ...FREE.relay, maxConnections: SERVER_LIMITS.maxConnections },
-  limitsFor: (gameId) => { const g = store.gameById(gameId), u = g && store.userById(g.ownerId); return limitsFor(u && u.plan).relay; },
+  // ganzes Objekt (relay, state, chat, names …), der Relay liest daraus pro Raum
+  limitsFor: (gameId) => { const g = store.gameById(gameId), u = g && store.userById(g.ownerId); return limitsFor(u && u.plan); },
   log,
 });
 
