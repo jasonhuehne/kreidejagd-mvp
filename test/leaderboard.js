@@ -41,6 +41,21 @@ const ok = (m) => console.log("✓", m);
     assert.deepEqual(store.leaderboardNames("g1"), ["main"]);
     ok("Logik: Bestwert pro Name, Rangfolge, maxEntries, maxBoards, Reihenfolge asc/desc, Eingaben geprüft, Zurücksetzen");
 
+    // Bestenliste pro Lobby: nur im Speicher, getrennt von der dauerhaften, nur solange die Lobby offen ist
+    const open = new Set(["g1:ABCDE", "g1:MAIN"]);
+    const lr = createLeaderboards({ store, limitsFor: () => ({ leaderboard: { maxBoards: 1, maxEntries: 3, maxNameChars: 5, submitsPerMin: 10 } }),
+      cleanName: (n, max) => String(n || "").trim().slice(0, max), roomOpen: (g, r) => open.has(`${g}:${r}`) });
+    assert.equal(lr.submit("g1", "main", { name: "Ola", score: 3, room: "abcde" }).room, "ABCDE", "Code egal ob klein oder groß");
+    assert.equal(lr.submit("g1", "zwei", { name: "Ola", score: 3, room: "MAIN" }).improved, true, "Lobby-Listen zählen nicht zu maxBoards des Spiels");
+    assert.deepEqual(lr.top("g1", "main", 10, "ABCDE").entries.map(e => e.name), ["Ola"]);
+    assert.ok(!lr.top("g1", "main").entries.some(e => e.name === "Ola"), "dauerhafte Liste bleibt unberührt");
+    assert.equal(lr.top("g1", "main", 10, "MAIN").entries.length, 0, "andere Lobby hat eigene Liste");
+    assert.throws(() => lr.submit("g1", "main", { name: "X", score: 1, room: "ZZZZZ" }), (e) => e.status === 404, "geschlossene Lobby");
+    assert.throws(() => lr.submit("g1", "main", { name: "X", score: 1, room: "../x" }), (e) => e.status === 400);
+    lr.dropRoom("g1", "ABCDE");
+    assert.equal(lr.top("g1", "main", 10, "ABCDE").entries.length, 0, "Lobby zu: Liste weg");
+    ok("Bestenliste pro Lobby: getrennt von der dauerhaften, je Lobby eigene, verfällt mit der Lobby");
+
     // ---------- Server ----------
     const port = 8000 + Math.floor(Math.random() * 900);
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "lb-srv-"));
@@ -51,7 +66,7 @@ const ok = (m) => console.log("✓", m);
     const u = new URL(devLink);
     const r = await fetch(B + "/auth/verify", { method: "POST", headers: { "content-type": "application/json", "x-requested-with": "app" }, body: JSON.stringify({ token: u.searchParams.get("token") }) });
     const cookie = r.headers.get("set-cookie").split(";")[0];
-    const html = `<!doctype html><html><head><title>Score Test</title></head><body><h1>Score Test</h1></body></html>`;
+    const html = `<!doctype html><html><head><title>Score Test</title></head><body><h1>Score Test</h1><script>window.lb = () => Multiplayer.leaderboard("main");</script></body></html>`;
     const game = await (await fetch(B + "/api/games?title=Score", { method: "POST", headers: { cookie, "x-requested-with": "app", "content-type": "text/html" }, body: html })).json();
     const LB = `${B}/g/${game.id}/_lb/main`;
 
@@ -63,6 +78,8 @@ const ok = (m) => console.log("✓", m);
     assert.deepEqual(top.entries.map(e => [e.name, e.score]), [["Lea", 42]]);
     assert.equal((await fetch(`${B}/g/${game.id}/_lb/zweite`, { method: "POST", body: JSON.stringify({ name: "A", score: 1 }) })).status, 409, `Free: ${PLANS.free.leaderboard.maxBoards} Bestenliste`);
     assert.equal((await fetch(`${B}/g/nichtda1/_lb/main`)).status, 404);
+    const plain = await (await fetch(B + "/api/games?title=Plain", { method: "POST", headers: { cookie, "x-requested-with": "app", "content-type": "text/html" }, body: "<!doctype html><title>Plain</title><p>no scores here</p>" })).json();
+    assert.equal((await fetch(`${B}/g/${plain.id}/_lb/main`, { method: "POST", body: JSON.stringify({ name: "A", score: 1 }) })).status, 403, "Spiel ohne Bestenliste im Code");
     // Ratenlimit pro IP und Spiel
     let limited = 0;
     for (let i = 0; i < PLANS.free.leaderboard.submitsPerMin + 2; i++) {
@@ -74,8 +91,22 @@ const ok = (m) => console.log("✓", m);
 
     // Besitzer: Dashboard-API
     const H = { cookie, "x-requested-with": "app" };
-    const view = (await (await fetch(`${B}/api/games`, { headers: H })).json()).games[0];
+    const all = (await (await fetch(`${B}/api/games`, { headers: H })).json()).games;
+    const view = all.find(x => x.id === game.id), plainView = all.find(x => x.id === plain.id);
     assert.equal(view.leaderboards, 1);
+    assert.deepEqual(view.blocks, ["leaderboard"]); assert.deepEqual(plainView.blocks, [], "Bausteine beim Upload erkannt");
+    assert.equal((await fetch(`${B}/api/games/${plain.id}`, { method: "PATCH", headers: { ...H, "content-type": "application/json" }, body: JSON.stringify({ ui: { lobby: { variant: "bar" } } }) })).status, 409, "nichts anzupassen ohne Bausteine");
+    const saved = await (await fetch(`${B}/api/games/${game.id}`, { method: "PATCH", headers: { ...H, "content-type": "application/json" }, body: JSON.stringify({ ui: { lobby: { variant: "bar" }, leaderboard: { variant: "podium" } } }) })).json();
+    assert.deepEqual(saved.ui, { leaderboard: { variant: "podium" } }, "Einstellungen nur für genutzte Bausteine");
+    // Relay: Chat und Raumzustand nur für Spiele, die sie nutzen
+    const WebSocket = require("ws");
+    const relayReply = (gid, msg) => new Promise((resolve, reject) => {
+      const w = new WebSocket(`ws://localhost:${port}/ws?room=T1&game=${gid}`, { headers: { origin: "null" } });
+      w.on("message", (raw) => { const m = JSON.parse(raw); if (m.t === "welcome") w.send(JSON.stringify(msg)); else if (m.t === "error" || m.t === "chat" || m.t === "state") { w.close(); resolve(m); } });
+      w.on("error", reject); setTimeout(() => { w.close(); resolve(null); }, 3000);
+    });
+    assert.deepEqual(await relayReply(plain.id, { t: "chat", text: "hi" }), { t: "error", code: "not_used", block: "chat" });
+    assert.equal((await relayReply(plain.id, { t: "state", d: { a: 1 } })).code, "not_used");
     const owned = await (await fetch(`${B}/api/games/${game.id}/leaderboards`, { headers: H })).json();
     assert.equal(owned.leaderboards[0].board, "main"); assert.ok(owned.leaderboards[0].entries.length >= 1);
     const other = await (async () => {
@@ -87,6 +118,7 @@ const ok = (m) => console.log("✓", m);
     assert.equal((await fetch(`${B}/api/games/${game.id}/leaderboards/main`, { method: "DELETE", headers: H })).status, 200);
     assert.equal((await (await fetch(LB)).json()).entries.length, 0);
     ok("Dashboard-API: Besitzer sieht und setzt zurück, Fremde nicht");
+    ok("Nur genutzte Bausteine: erkannt beim Upload, Einstellungen und Bestenliste/Chat/Zustand nur dafür");
 
     // SDK im gehosteten Spiel (Sandbox, Origin null) und fertige Anzeige
     browser = await chromium.launch();
@@ -106,6 +138,34 @@ const ok = (m) => console.log("✓", m);
     await page.screenshot({ path: path.join(os.tmpdir(), "leaderboard.png") });
     assert.deepEqual(errors, []);
     ok("SDK: eintragen und lesen aus der Sandbox, fertige Anzeige");
+
+    // Konfigurator: zählt für Spiel + Lobby, immer sichtbar
+    const game3 = await (await fetch(B + "/api/games?title=Scope", { method: "POST", headers: { cookie, "x-requested-with": "app", "content-type": "text/html" }, body: html })).json();
+    assert.equal((await fetch(`${B}/api/games/${game3.id}`, { method: "PATCH", headers: { ...H, "content-type": "application/json" },
+      body: JSON.stringify({ ui: { leaderboard: { variant: "list", scope: "both", show: "always" } } }) })).status, 200);
+    const pa = await browser.newPage(), pb = await browser.newPage();
+    for (const p of [pa, pb]) p.on("pageerror", (e) => errors.push(e.message));
+    await pa.goto(game3.url); await pb.goto(game3.url);
+    const codeA = await pa.evaluate(async () => { const r = await Multiplayer.join(); await Multiplayer.leaderboard("main").submit(50, { name: "Ana" }); return r.code; });
+    const codeB = await pb.evaluate(async () => { const r = await Multiplayer.join({ newRoom: true }); await Multiplayer.leaderboard("main").submit(30, { name: "Ben" }); return r.code; });
+    assert.notEqual(codeA, codeB);
+    const shadow = (p) => p.evaluate(() => { const h = document.getElementById("__mp_lb_main"); return h ? h.shadowRoot.querySelector(".box").textContent : ""; });
+    await pb.waitForFunction(() => { const h = document.getElementById("__mp_lb_main"); return h && /This lobby/.test(h.shadowRoot.textContent) && /Ben/.test(h.shadowRoot.textContent); });
+    let t = await shadow(pb);
+    assert.ok(!/Ana/.test(t) && !/Close|✕/.test(t), "Reiter \"This lobby\" zeigt nur die eigene Lobby, ohne Schließen-Knopf");
+    await pb.evaluate(() => [...document.getElementById("__mp_lb_main").shadowRoot.querySelectorAll("[role=tab]")].find(b => /All time/.test(b.textContent)).click());
+    await pb.waitForFunction(() => /Ana/.test(document.getElementById("__mp_lb_main").shadowRoot.textContent));
+    assert.ok(/Ben/.test(await shadow(pb)), "All time enthält beide Lobbys");
+    await pb.evaluate(() => Multiplayer.leaderboardBox("main"));
+    assert.equal(await pb.evaluate(() => document.querySelectorAll("[id^=__mp_lb]").length), 1, "kein zweites Fenster, nur neu laden");
+    assert.equal((await (await fetch(`${B}/g/${game3.id}/_lb/main?room=${codeB}`)).json()).entries.length, 1);
+    await pb.goto("about:blank"); // Tab verlassen = sofort raus
+    await new Promise((r) => setTimeout(r, 500));
+    assert.equal((await (await fetch(`${B}/g/${game3.id}/_lb/main?room=${codeB}`)).json()).entries.length, 0, "Lobby zu: Liste verfällt");
+    assert.equal((await fetch(`${B}/g/${game3.id}/_lb/main?room=${codeB}`, { method: "POST", body: JSON.stringify({ name: "Z", score: 1 }) })).status, 404);
+    assert.equal((await (await fetch(`${B}/g/${game3.id}/_lb/main`)).json()).entries.length, 2, "dauerhafte Liste bleibt");
+    assert.deepEqual(errors, []);
+    ok("Konfigurator: Bestenliste pro Lobby + dauerhaft (Reiter), immer sichtbar, verfällt mit der Lobby");
 
     console.log("\nAlle Prüfungen bestanden.");
   } catch (e) {

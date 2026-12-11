@@ -271,7 +271,7 @@
               if (m.lobby) lobby = Object.freeze({ ...m.lobby });
               host = m.host || null;
               setStatus("connected");
-              if (first) { lastRoom = room; resolve(room); }
+              if (first) { lastRoom = room; resolve(room); lbListeners.forEach((fn) => fn(null)); }
               else {
                 // eigenen Stand wieder verteilen und Liegengebliebenes nachsenden
                 if (lastPresence !== undefined) { lastSentJson = ""; pendingPresence = lastPresence; flushPresence(); }
@@ -393,7 +393,7 @@
   const UI_DEFAULTS = {
     theme: { accent: "#a9dc76", background: "#f6f5f0", text: "#1c2420", font: "system", radius: 12 },
     lobby: { variant: "card" },          // card | sidebar | bar
-    leaderboard: { variant: "list" },    // list | podium | compact
+    leaderboard: { variant: "list", scope: "game", show: "manual" }, // list | podium | compact · game | lobby | both · manual | always
     chat: { variant: "panel", position: "left" }, // panel | bubbles · left | right
   };
   const FONTS = {
@@ -495,6 +495,9 @@
     .corner .body { padding: 10px; }
     .corner li { padding: 5px 7px; }
     .corner .x { color: var(--mp-bg); }
+    .tabs { display: flex; gap: 4px; margin-bottom: 10px; }
+    .tabs button { flex: 1; padding: 6px 8px; font-size: 13px; background: transparent; }
+    .tabs button.on { background: var(--mp-ink); color: var(--mp-bg); }
     /* Chat */
     .chat { position: fixed; bottom: 12px; width: min(300px, calc(100vw - 24px)); background: var(--mp-bg); border-radius: var(--mp-radius);
             border: 2px solid var(--mp-ink); box-shadow: 3px 3px 0 var(--mp-ink); overflow: hidden; }
@@ -711,55 +714,97 @@
 
 
   // ---------- Bestenliste ----------
+  // scope: "game" = dauerhaft für das ganze Spiel (lobbyübergreifend), "lobby" = nur diese Lobby (verfällt mit ihr),
+  // "both" = Ergebnisse zählen in beiden, die Anzeige hat zwei Reiter. Standard aus dem Dashboard, Code darf überschreiben.
+  const lbListeners = new Set(); // Anzeigen, die nach einem eigenen Eintrag neu laden
+  const pinned = new Map();      // board -> dauerhaft sichtbare Anzeige
   function leaderboard(board = "main", opts = {}) {
     const game = opts.game || global.MULTIPLAYER_GAME;
+    const cfg = uiFor("leaderboard");
+    const scope = ["game", "lobby", "both"].includes(opts.scope) ? opts.scope : (cfg.scope || "game");
     const base = `${location.protocol}//${location.host}/g/${encodeURIComponent(game || "")}/_lb/${encodeURIComponent(board)}`;
+    const roomCode = () => opts.room || (lastRoom && lastRoom.code) || null;
     async function call(method, body, query = "") {
       if (!game) throw Object.assign(new Error("Leaderboards work only on the hosted game"), { code: "unavailable" });
       // text/plain: kein CORS-Vorab-Request nötig (Spiele laufen in der Sandbox)
       const r = await fetch(base + query, body ? { method, headers: { "content-type": "text/plain" }, body: JSON.stringify(body) } : { method });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw Object.assign(new Error(d.error || "Leaderboard error"), { code: r.status === 429 ? "too_fast" : r.status === 409 ? "too_many_boards" : "error" });
+      if (!r.ok) throw Object.assign(new Error(d.error || "Leaderboard error"), { code: r.status === 429 ? "too_fast" : r.status === 409 ? "too_many_boards" : r.status === 404 ? "closed" : "error" });
       return d;
     }
-    return {
-      board,
-      submit(score, o = {}) {
-        const name = o.name || (lastRoom && lastRoom.me && lastRoom.me.name) || loadName() || "Player";
-        return call("POST", { score, name, order: opts.order });
-      },
-      top(limit = 10) { return call("GET", null, `?limit=${encodeURIComponent(limit)}`); },
+    const q = (s, extra = "") => {
+      if (s !== "lobby") return extra ? "?" + extra : "";
+      return "?room=" + encodeURIComponent(roomCode()) + (extra ? "&" + extra : "");
     };
+    const lb = {
+      board, scope,
+      async submit(score, o = {}) {
+        const name = o.name || (lastRoom && lastRoom.me && lastRoom.me.name) || loadName() || "Player";
+        const body = { score, name, order: opts.order };
+        let res;
+        if (scope === "lobby") {
+          if (!roomCode()) throw Object.assign(new Error("Join a lobby first"), { code: "no_room" });
+          res = await call("POST", body, q("lobby"));
+        } else {
+          res = await call("POST", body);
+          if (scope === "both" && roomCode()) res.lobby = await call("POST", body, q("lobby")).catch(() => null);
+        }
+        lbListeners.forEach((fn) => fn(board));
+        return res;
+      },
+      // o.scope: welche Liste ("game" oder "lobby"); bei scope "both" ohne Angabe die dauerhafte
+      async top(limit = 10, o = {}) {
+        const s = o.scope || (scope === "lobby" ? "lobby" : "game");
+        if (s === "lobby" && !roomCode()) return { board, order: opts.order || "desc", entries: [] };
+        return call("GET", null, q(s, "limit=" + encodeURIComponent(limit)));
+      },
+    };
+    // Im Dashboard "immer sichtbar" eingestellt: Anzeige erscheint von selbst, sobald das Spiel die Liste benutzt
+    if (cfg.show === "always" && !opts.noPin && !pinned.has(board) && game) leaderboardBox(board, { ...opts, noPin: true });
+    return lb;
   }
   async function leaderboardBox(board = "main", opts = {}) {
     if (!opts.container) await whenBody();
     const ui = uiFor("leaderboard", opts.ui);
     const variant = ["list", "podium", "compact"].includes(ui.variant) ? ui.variant : "list";
-    const { host, root } = mount("__mp_lb", 2147483603, ui, opts.container);
+    const scope = ["game", "lobby", "both"].includes(opts.scope) ? opts.scope : (ui.scope || "game");
+    const always = (opts.show || ui.show) === "always";
+    // Schon dauerhaft sichtbar: nur neu laden statt ein zweites Fenster zu öffnen
+    if (always && !opts.container && pinned.has(board)) { const p = pinned.get(board); p.refresh(); return p; }
+    const corner = variant === "compact" || always;
+    const { host, root } = mount("__mp_lb" + (always && !opts.container ? "_" + board : ""), 2147483603, ui, opts.container);
     const title = opts.title || document.title || "Best scores";
     const list = el("ol", { part: "leaderboard-list" }, el("li", { className: "empty" }, "Loading…"));
     const extra = el("div", {});
-    const close = () => host.remove();
+    let timer = null;
+    const close = () => { host.remove(); clearInterval(timer); lbListeners.delete(onSubmit); if (pinned.get(board) === api) pinned.delete(board); };
+    let tab = scope === "game" ? "game" : "lobby"; // bei "both" zuerst die eigene Lobby
+    const tabs = scope === "both" ? el("div", { className: "tabs", role: "tablist", part: "leaderboard-tabs" }) : null;
+    const drawTabs = () => tabs && tabs.replaceChildren(...[["lobby", "This lobby"], ["game", "All time"]].map(([k, label]) =>
+      el("button", { type: "button", role: "tab", "aria-selected": String(tab === k), className: tab === k ? "on" : "",
+        part: tab === k ? "leaderboard-tab active" : "leaderboard-tab", on: { click: () => { tab = k; drawTabs(); load(); } } }, label)));
+    drawTabs();
     let box;
-    if (variant === "compact") {
+    if (corner) {
       box = el("div", { className: "box corner", role: "region", "aria-label": "Leaderboard", part: "leaderboard" },
         el("div", { className: "top" }, el("h2", { part: "leaderboard-title" }, title),
-          el("button", { type: "button", className: "ghost x", "aria-label": "Close", on: { click: close } }, "✕")),
-        el("div", { className: "body" }, list));
+          always ? null : el("button", { type: "button", className: "ghost x", "aria-label": "Close", on: { click: close } }, "✕")),
+        el("div", { className: "body" }, tabs, extra, list));
       root.append(box);
     } else {
       box = el("div", { className: "box", role: "dialog", "aria-label": "Leaderboard", part: "leaderboard" },
         el("div", { className: "top" }, el("div", { className: "eyebrow" }, "Leaderboard"), el("h2", { part: "leaderboard-title" }, title)),
-        el("div", { className: "body" }, extra, list,
+        el("div", { className: "body" }, tabs, extra, list,
           el("div", { className: "sec" }, el("button", { type: "button", className: "primary wide", part: "button primary close", on: { click: close } }, "Close"))));
       root.append(el("div", { className: "ov card", on: { click: (e) => { if (e.target === e.currentTarget) close(); } } }, box));
     }
     box.style.pointerEvents = "auto";
     const fmt = opts.format || String;
-    try {
-      const d = opts.entries ? { entries: opts.entries } : await leaderboard(board, opts).top(variant === "compact" ? Math.min(5, opts.limit || 5) : (opts.limit || 10));
+    const limit = variant === "compact" ? Math.min(5, opts.limit || 5) : (opts.limit || (always ? 5 : 10));
+    function render(d) {
       const me = (lastRoom && lastRoom.me && lastRoom.me.name) || opts.me || "";
       let rest = d.entries;
+      extra.replaceChildren();
       if (variant === "podium" && d.entries.length) {
         const top3 = d.entries.slice(0, 3);
         rest = d.entries.slice(3);
@@ -767,12 +812,27 @@
           el("div", { className: "step" }, String(e.rank))) : el("div", { className: "col " + cls });
         extra.replaceChildren(el("div", { className: "podium", part: "podium" }, col(top3[1], "s2"), col(top3[0], "s1"), col(top3[2], "s3")));
       }
+      const empty = tab === "lobby" ? "No scores in this lobby yet." : "No scores yet. Be the first!";
       list.replaceChildren(...(d.entries.length ? rest.map(e => el("li", { className: e.name === me ? "me" : "", part: e.name === me ? "entry me" : "entry" },
         el("div", { className: "p" }, el("span", { className: "av", textContent: String(e.rank), part: "rank" }), el("span", { className: "n" }, e.name),
-          el("span", { className: "score", part: "score" }, fmt(e.score))))) : [el("li", { className: "empty" }, "No scores yet. Be the first!")]));
-      if (variant === "podium" && !rest.length && d.entries.length) list.remove();
-    } catch (err) { list.replaceChildren(el("li", { className: "empty" }, err.message)); }
-    return { element: host, close };
+          el("span", { className: "score", part: "score" }, fmt(e.score))))) : [el("li", { className: "empty" }, empty)]));
+      list.hidden = variant === "podium" && !rest.length && d.entries.length > 0;
+    }
+    async function load() {
+      try {
+        const sample = opts.entries && (tab === "lobby" && opts.lobbyEntries ? opts.lobbyEntries : opts.entries);
+        render(sample ? { entries: sample } : await leaderboard(board, { ...opts, scope, noPin: true }).top(limit, { scope: tab }));
+      } catch (err) { list.replaceChildren(el("li", { className: "empty" }, err.message)); }
+    }
+    const onSubmit = (b) => { if (!b || b === board) load(); }; // null = Lobby betreten
+    const api = { element: host, close, refresh: load };
+    if (!opts.entries) lbListeners.add(onSubmit);
+    if (always && !opts.container) {
+      pinned.set(board, api);
+      timer = setInterval(() => { if (!document.hidden) load(); }, opts.refreshMs || 15000); // andere Spieler tragen auch ein
+    }
+    await load();
+    return api;
   }
 
   // ---------- Vorschau für den Baustein-Konfigurator im Dashboard ----------
@@ -794,7 +854,8 @@
     container.querySelectorAll("#__mp_lobby, #__mp_chat, #__mp_lb").forEach((n) => n.remove());
     if (block === "lobby") lobby({ room: sampleRoom(opts), container, ui, title: opts.title || "Your game", minPlayers: 2, chat: false });
     else if (block === "chat") { const c = chatBox(sampleRoom(opts), { container, ui, open: true }); c && c.open(); }
-    else if (block === "leaderboard") leaderboardBox("main", { container, ui, title: opts.title || "Your game", me: "You", entries: [
+    else if (block === "leaderboard") leaderboardBox("main", { container, ui, title: opts.title || "Your game", me: "You",
+      lobbyEntries: [{ rank: 1, name: "You", score: 1975 }, { rank: 2, name: "Mia", score: 1210 }, { rank: 3, name: "Noah", score: 860 }], entries: [
       { rank: 1, name: "Mia", score: 2480 }, { rank: 2, name: "Noah", score: 2110 }, { rank: 3, name: "You", score: 1975 },
       { rank: 4, name: "Lea", score: 1620 }, { rank: 5, name: "Sam", score: 1340 }, { rank: 6, name: "Kai", score: 990 }] });
   }

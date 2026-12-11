@@ -10,6 +10,7 @@ const { createAuth, createDevMailer } = require("./lib/auth");
 const { attachRelay, cleanText } = require("./lib/relay");
 const { createLeaderboards } = require("./lib/leaderboard");
 const { sanitizeUi } = require("./lib/ui-config");
+const { detectBlocks, uiForBlocks, views: viewsOf } = require("./lib/blocks");
 const { createModeration, REPORT_REASONS } = require("./lib/moderation");
 const { createGames, GameError } = require("./lib/games");
 const { createMcpHandler } = require("./lib/mcp");
@@ -115,23 +116,35 @@ const gameLimits = (gameId) => { const g = store.gameById(gameId), u = g && stor
 const leaderboards = createLeaderboards({
   store, limitsFor: gameLimits,
   cleanName: (n, max) => cleanText(n || "", max, mod.settings().blockedWords || []).replace(/\[link removed\]/g, "").trim(),
+  roomOpen: (gameId, room) => relay.hasRoom(gameId, room), // Bestenliste pro Lobby nur, solange die Lobby offen ist
 });
 
 const games = createGames({
   store, limitsFor, allow, isAdmin,
   uploadsPaused: () => mod.settings().killSwitch,
-  checkUpload: (draft, files) => mod.checkUpload(draft, files),
+  checkUpload: (draft, files) => ({ ...mod.checkUpload(draft, files), blocks: detectBlocks(files) }), // genutzte Bausteine bei jedem Upload neu erkennen
   afterSave: (g) => { if (mod.offlineReason(g)) relay.closeGame(g.id); },
 });
 
+// Genutzte Bausteine eines Spiels (beim Upload erkannt; ältere Spiele werden beim ersten Bedarf nachgeprüft)
+function blocksOf(g) {
+  if (!g) return [];
+  if (Array.isArray(g.blocks)) return g.blocks;
+  let blocks = [];
+  try { blocks = detectBlocks(store.readGameFiles(g.id)); } catch { /* Dateien fehlen: nichts freischalten */ }
+  store.updateGame(g.id, { blocks });
+  return blocks;
+}
+
 function gameView(g, req) {
+  const blocks = blocksOf(g);
   return {
     id: g.id, title: g.title, description: g.description, visibility: g.visibility,
     url: `${gamesUrl(req)}/g/${g.id}/`, views: g.views, bytes: g.bytes, fileCount: (g.files || []).length,
     createdAt: g.createdAt, updatedAt: g.updatedAt,
     live: relay.gameStats(g.id),
     leaderboards: store.leaderboardNames(g.id).length,
-    ui: g.ui || null,
+    blocks, ui: uiForBlocks(g.ui, blocks),
     status: g.status || "active", statusBy: g.statusBy || null,
     ...(g.warnings && g.warnings.length ? { warnings: g.warnings } : {}),
   };
@@ -165,7 +178,7 @@ async function readGameInput(req) {
 function injectRuntime(html, gameId, req) {
   const g = store.gameById(gameId);
   // ui: Aussehen der fertigen SDK-Ansichten aus dem Baustein-Konfigurator (gilt sofort, ohne neuen Upload)
-  const site = { name: CONFIG.siteName, app: appUrl(req), report: `${appUrl(req)}/report?game=${gameId}`, ...(g && g.ui ? { ui: g.ui } : {}) };
+  const site = { name: CONFIG.siteName, app: appUrl(req), report: `${appUrl(req)}/report?game=${gameId}`, ...(g && uiForBlocks(g.ui, blocksOf(g)) ? { ui: uiForBlocks(g.ui, blocksOf(g)) } : {}) };
   const tags = `<script>window.MULTIPLAYER_GAME=${JSON.stringify(gameId)};window.HOST_INFO=${JSON.stringify(site).replace(/</g, "\\u003c")};</script>` +
     `<script src="/multiplayer.js"></script><script src="/host.js"></script>`;
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + tags);
@@ -572,7 +585,10 @@ async function handle(req, res) {
       }
       if (req.method === "PATCH") {
         const b = await readJson(req);
-        if (b.ui !== undefined) store.updateGame(game.id, { ui: b.ui === null ? null : sanitizeUi(b.ui) }); // Baustein-Konfigurator
+        if (b.ui !== undefined) { // Baustein-Konfigurator: nur für Ansichten, die das Spiel wirklich nutzt
+          if (b.ui !== null && !viewsOf(blocksOf(game)).length) return json(res, 409, { error: "This game doesn't use a ready-made lobby, chat or leaderboard, so there is nothing to customize." });
+          store.updateGame(game.id, { ui: b.ui === null ? null : uiForBlocks(sanitizeUi(b.ui), blocksOf(game)) });
+        }
         if (b.title === undefined && b.visibility === undefined) return json(res, 200, gameView(store.gameById(game.id), req));
         return json(res, 200, gameView(games.update(user, game.id, { title: b.title, visibility: b.visibility }), req));
       }
@@ -597,15 +613,17 @@ async function handle(req, res) {
     if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
     const game = GAME_ID_RE.test(lb[1]) && store.gameById(lb[1]);
     if (!game || mod.settings().killSwitch || mod.offlineReason(game)) return json(res, 404, { error: "This game doesn't exist (anymore)." }, cors);
+    // Bestenlisten nur für Spiele, die den Baustein nutzen (erkannt beim Upload)
+    if (!blocksOf(game).includes("leaderboard")) return json(res, 403, { error: "This game doesn't use a leaderboard. Upload a version that calls Multiplayer.leaderboard()." }, cors);
     try {
       if (req.method === "GET") {
         if (!allow(`lbget:${ip}`, 120, 60 * 1000)) return json(res, 429, { error: "Too many requests." }, cors);
-        return json(res, 200, leaderboards.top(game.id, lb[2], Number(url.searchParams.get("limit")) || 10), cors);
+        return json(res, 200, leaderboards.top(game.id, lb[2], Number(url.searchParams.get("limit")) || 10, url.searchParams.get("room")), cors);
       }
       if (req.method === "POST") {
         if (!allow(`lb:${ip}:${game.id}`, leaderboards.limits(game.id).submitsPerMin, 60 * 1000)) return json(res, 429, { error: "Too many scores. Try again in a minute." }, cors);
         const b = await readJson(req);
-        return json(res, 200, leaderboards.submit(game.id, lb[2], { name: b.name, score: b.score, order: b.order }), cors);
+        return json(res, 200, leaderboards.submit(game.id, lb[2], { name: b.name, score: b.score, order: b.order, room: url.searchParams.get("room") }), cors);
       }
     } catch (e) { if (e.status) return json(res, e.status, { error: e.message }, cors); throw e; }
     return json(res, 405, { error: "Method not allowed." }, cors);
@@ -682,6 +700,9 @@ const mcp = createMcpHandler({
 });
 
 const relay = attachRelay(server, {
+  onRoomClosed: (gameId, room) => leaderboards.dropRoom(gameId, room),
+  // Chat und Raumzustand nur für Spiele, die sie nutzen (null = keine Prüfung, z. B. lokaler Test-Raum)
+  featuresOf: (gameId) => { const g = store.gameById(gameId); return g ? blocksOf(g) : null; },
   blockedWords: () => mod.settings().blockedWords || [], // gleiche Wortliste wie bei der Upload-Prüfung, auch für Chat und Namen
   gameExists: (id) => {
     if (mod.settings().killSwitch) return false;

@@ -44,6 +44,8 @@ The platform offers building blocks. **Use only the ones this game needs**; each
 
 A reaction game needs only the core. A quiz needs host + shared state + lobby. Don't add chat to a game that doesn't need it.
 
+{{SITE_NAME}} reads the game's code on every upload to see which blocks it uses. Shared state, chat and the leaderboard only work for games whose HTML/JS files contain the calls (`setState`/`onState`, `chatBox`/`room.chat.send`, `Multiplayer.leaderboard`/`leaderboardBox`), and the dashboard offers "Customize" only for the ready-made views the game uses. So write these calls out plainly, don't build their names from strings, and when you add a block later, upload the new version.
+
 ### Getting the room
 
 Works on {{SITE_NAME}}, in Claude artifact previews, and falls back to single player elsewhere:
@@ -114,6 +116,8 @@ Multiplayer.leaderboardBox("main");                          // ready-made overl
 - At most {{LB_BOARDS}} leaderboard(s) per game and {{LB_ENTRIES}} entries each (free plan). Use `"main"` unless the game really needs more. The first submission fixes the order of a board.
 - Scores are numbers. Names are filtered and cut to {{NAME_CHARS}} characters. Scores come from the browser, so don't promise prizes.
 - `submit`/`top` throw when not hosted (e.g. in a chat preview): wrap them in `try`.
+- **All lobbies or one lobby:** the creator chooses in the dashboard ("Customize" → Leaderboard → "Counts for") whether scores count for the whole game (kept permanently), only for the current lobby (gone when the lobby closes) or both (the ready-made view then has the tabs "This lobby" and "All time"). The same code works for every choice, so don't build this yourself. Only if the user explicitly asks for it in code: `Multiplayer.leaderboard("main", { scope: "lobby" })` (`"game"`, `"lobby"`, `"both"`), and `lb.top(10, { scope: "lobby" })` to read one of the two lists.
+- **Always visible:** if the creator sets "Show: Always on screen", the list appears in a corner as soon as the game uses `Multiplayer.leaderboard(...)` and refreshes by itself. Calling `leaderboardBox` then only refreshes it. So it's fine to call `leaderboardBox("main")` at the end of a round in any case.
 
 ### Look of the ready-made blocks
 
@@ -127,7 +131,7 @@ If the user wants a look that the dashboard can't give, style the blocks from th
 ::part(player me) { outline: 2px solid gold; }
 ```
 
-Parts: `lobby`, `lobby-header`, `lobby-title`, `code`, `players`, `player`, `me`, `avatar`, `host-tag`, `button`, `primary`, `start`, `invite`, `waiting`, `chat`, `chat-head`, `chat-lines`, `chat-input`, `chat-send`, `chat-message`, `mine`, `leaderboard`, `leaderboard-title`, `leaderboard-list`, `entry`, `rank`, `score`, `podium`, `podium-place`. For a completely own interface, skip the ready-made blocks and use the calls above (`room.peers`, `room.state`, `room.chat`, `lb.top`).
+Parts: `lobby`, `lobby-header`, `lobby-title`, `code`, `players`, `player`, `me`, `avatar`, `host-tag`, `button`, `primary`, `start`, `invite`, `waiting`, `chat`, `chat-head`, `chat-lines`, `chat-input`, `chat-send`, `chat-message`, `mine`, `leaderboard`, `leaderboard-title`, `leaderboard-list`, `entry`, `rank`, `score`, `podium`, `podium-place`, `leaderboard-tabs`, `leaderboard-tab`, `active`. For a completely own interface, skip the ready-made blocks and use the calls above (`room.peers`, `room.state`, `room.chat`, `lb.top`).
 
 ## Patterns that work
 
