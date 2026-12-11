@@ -7,7 +7,7 @@ const os = require("os");
 const path = require("path");
 const http = require("http");
 const WebSocket = require("ws");
-const { PLANS, SERVER, limitsFor, planOf, maxOverPlans } = require("../lib/limits");
+const { PLANS, SERVER, limitsFor, planOf, maxOverPlans, gameLimits } = require("../lib/limits");
 const { createStore } = require("../lib/store");
 const { createGames } = require("../lib/games");
 const { attachRelay } = require("../lib/relay");
@@ -20,9 +20,12 @@ const MB = 1024 * 1024;
   assert.deepEqual(Object.keys(PLANS).sort(), ["free", "pro"]);
   for (const group of Object.keys(PLANS.free)) {
     assert.deepEqual(Object.keys(PLANS.pro[group]).sort(), Object.keys(PLANS.free[group]).sort(), `pro.${group} hat dieselben Schlüssel wie free`);
-    for (const [k, v] of Object.entries(PLANS.free[group])) {
+    // eine Ebene tiefer (hosting.singleplayer) mitprüfen
+    const flat = (o, pre = "") => Object.entries(o).flatMap(([k, v]) => v && typeof v === "object" ? flat(v, pre + k + ".") : [[pre + k, v]]);
+    const proFlat = new Map(flat(PLANS.pro[group]));
+    for (const [k, v] of flat(PLANS.free[group])) {
       assert.ok(typeof v === "boolean" || (Number.isFinite(v) && v > 0), `free.${group}.${k} ist eine positive Zahl oder ein Schalter`);
-      assert.ok(PLANS.pro[group][k] >= v, `pro.${group}.${k} ist nicht kleiner als free`);
+      assert.ok(proFlat.get(k) >= v, `pro.${group}.${k} ist nicht kleiner als free`);
     }
   }
   assert.equal(planOf(undefined), "free"); assert.equal(planOf("gold"), "free"); assert.equal(planOf("__proto__"), "free");
@@ -51,11 +54,37 @@ const MB = 1024 * 1024;
   games.update(free, g1.id, { ...chunky(4), replaceAll: true });
   ok("Free: Speicher pro Account begrenzt, Aktualisieren zählt das alte Spiel nicht doppelt");
 
-  // Grenzen hängen vom Plan ab: eine 8-MB-Datei geht nur mit Pro
-  const huge = html(8 * MB);
+  // Grenzen hängen vom Plan ab: eine 8-MB-Datei in einem Multiplayer-Spiel geht nur mit Pro
+  const MP_JOIN = "<script>Multiplayer.join()</script>";
+  const huge = html(8 * MB).replace("</body>", MP_JOIN + "</body>");
   assert.throws(() => games.publish({ id: "u_free2", plan: "free" }, huge), (e) => e.status === 413);
   games.publish(pro, huge);
   ok("Pro darf größere Spiele hochladen als Free");
+
+  // ---------- Spieltyp: Singleplayer darf größer sein als Multiplayer ----------
+  const H = PLANS.free.hosting;
+  for (const h of Object.values(PLANS).map(p => p.hosting)) assert.ok(gameLimits(h, "singleplayer").maxGameBytes > gameLimits(h, "multiplayer").maxGameBytes);
+  // 32 MB aus 4 × 8 MB: über der Multiplayer-, unter der Singleplayer-Grenze (Free)
+  const bigGame = (index) => ({ files: [{ path: "index.html", data: Buffer.from(index) },
+    ...Array.from({ length: 4 }, (_, i) => ({ path: `img/${i}.png`, data: Buffer.alloc(8 * MB, i) }))] });
+  assert.ok(4 * 8 * MB > H.maxGameBytes && 4 * 8 * MB < H.singleplayer.maxGameBytes);
+  const solo = { id: "u_solo", plan: "free" };
+  const sp = games.publish(solo, bigGame(html(10)));
+  assert.equal(sp.type, "singleplayer");
+  // Bestenliste allein bleibt Singleplayer
+  const lb = games.publish({ id: "u_lb", plan: "free" }, bigGame(html(10).replace("</body>", "<script>Multiplayer.leaderboard('best').submit(5)</script></body>")));
+  assert.equal(lb.type, "singleplayer");
+  // Dasselbe Spiel mit Multiplayer ist zu groß, und die Meldung nennt beide Grenzen
+  for (const code of [MP_JOIN, "<script>Multiplayer.lobby({})</script>", "<script>const r = await window.claude.use('room')</script>", "<script>room.setState({a:1})</script>"]) {
+    assert.throws(() => games.publish({ id: "u_mp", plan: "free" }, bigGame(html(10).replace("</body>", code + "</body>"))),
+      (e) => e.status === 413 && /multiplayer/i.test(e.message) && /singleplayer games up to 50 MB/.test(e.message), code);
+  }
+  // Aus Singleplayer wird per Update Multiplayer: neue (kleinere) Grenze greift
+  assert.throws(() => games.update(solo, sp.id, { html: html(10).replace("</body>", MP_JOIN + "</body>") }), (e) => e.status === 413);
+  // Klein genug: Multiplayer-Spiel wird als solches gespeichert
+  const mp = games.publish({ id: "u_mp2", plan: "free" }, html(10).replace("</body>", MP_JOIN + "</body>"));
+  assert.equal(mp.type, "multiplayer"); assert.equal(store.gameById(mp.id).type, "multiplayer");
+  ok(`Spieltyp: Singleplayer bis ${H.singleplayer.maxGameBytes / MB} MB, Multiplayer bis ${H.maxGameBytes / MB} MB; Bestenliste allein = Singleplayer; Update prüft neu`);
 
   // Anzahl Spiele pro Account
   const many = { id: "u_many", plan: "free" };
