@@ -14,7 +14,7 @@ const BASE = `http://localhost:${PORT}`;
 const ROOT = path.join(__dirname, "..");
 const FIXTURE = path.join(__dirname, "fixtures", "example-game-artifact.html");
 const ok = (m) => console.log("✓", m);
-const PAGES = ["/", "/welcome", "/discover", "/developers", "/login", "/report", "/new", "/dashboard", "/customize", "/connect", "/admin"];
+const PAGES = ["/", "/welcome", "/discover", "/developers", "/login", "/report", "/new", "/dashboard", "/publish", "/account", "/customize", "/connect", "/admin"];
 
 (async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "ui-test-"));
@@ -77,9 +77,10 @@ const PAGES = ["/", "/welcome", "/discover", "/developers", "/login", "/report",
     ok("Angemeldet: Admin-Reiter und gleiche Links auf allen " + PAGES.length + " Seiten");
 
     // 4. Upload: Toast "is online", Adresse speichern: Toast, Link kopieren: Toast
-    await page.goto(BASE + "/dashboard");
+    await page.goto(BASE + "/publish");
     await page.setInputFiles("#file", FIXTURE);
     await page.waitForFunction(() => /is online/.test(document.getElementById("toasts").textContent));
+    await page.goto(BASE + "/dashboard");
     await page.waitForSelector(".game");
     const id = await page.getAttribute(".game", "data-id");
     await page.click(`.game[data-id="${id}"] details.more summary`);

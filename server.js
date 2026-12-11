@@ -424,7 +424,7 @@ function sendPost(req, res, slug) {
     og: { "og:type": "article", "og:url": url, "article:published_time": new Date(p.publishedAt).toISOString(), ...(p.cover ? { "og:image": p.cover.startsWith("/") ? appUrl(req) + p.cover : p.cover } : {}) },
     body: `<div class="wrap narrow"><article class="post"><a class="post-date" href="/blog">← Blog</a> <span class="post-date">· ${fmtDate(p.publishedAt)}</span><h1>${esc(p.title)}</h1>
 ${p.cover ? `<p><img src="${esc(p.cover)}" alt="" style="max-width:100%;border-radius:12px"></p>` : ""}<div class="body">${markdown.render(p.body)}</div>
-<div class="post-foot"><span class="muted">Want updates by email?</span><a class="btn small" href="/dashboard#email">Get the newsletter</a><a class="btn small ghost" href="/blog/rss.xml">RSS</a></div></article></div>` });
+<div class="post-foot"><span class="muted">Want updates by email?</span><a class="btn small" href="/account#email">Get the newsletter</a><a class="btn small ghost" href="/blog/rss.xml">RSS</a></div></article></div>` });
 }
 function sendRss(req, res) {
   const base = appUrl(req);
@@ -775,7 +775,7 @@ async function handle(req, res) {
   }
 
   // Hübsche Pfade für die Plattform-Seiten
-  const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html", "/connect": "/connect.html", "/customize": "/customize.html", "/welcome": "/welcome.html" };
+  const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html", "/connect": "/connect.html", "/customize": "/customize.html", "/welcome": "/welcome.html", "/publish": "/publish.html", "/account": "/account.html" };
   if (req.method === "GET" && pages[p]) return serveStatic(req, res, pages[p]);
   if (req.method === "GET" && /^\/games\/[a-z0-9-]+\/?$/.test(p)) return serveStatic(req, res, "/game-page.html");
   if (req.method === "GET" && /^\/u\/[A-Za-z0-9_]{1,40}\/?$/.test(p)) return serveStatic(req, res, "/profile.html");
@@ -805,9 +805,9 @@ async function handle(req, res) {
     }
     return sendPage(req, res, { title: "Unsubscribe", noindex: true, body: valid
       ? `<div class="wrap narrow"><h1>Unsubscribe from updates</h1><p class="muted">${esc(u.email)} will stop getting newsletter emails from ${esc(CONFIG.siteName)}. Important service messages about your account still arrive.</p>
-<form method="post" id="unsub"><button class="btn primary" type="submit">Unsubscribe</button></form><p id="unsubDone" class="notice" hidden>Done. You won't get newsletter emails anymore. You can switch them back on in your <a href="/dashboard#email">dashboard</a>.</p>
+<form method="post" id="unsub"><button class="btn primary" type="submit">Unsubscribe</button></form><p id="unsubDone" class="notice" hidden>Done. You won't get newsletter emails anymore. You can switch them back on in your <a href="/account#email">account settings</a>.</p>
 <script>document.getElementById("unsub").addEventListener("submit",async(e)=>{e.preventDefault();const r=await fetch(location.href,{method:"POST",headers:{accept:"application/json"}});if(r.ok){e.target.hidden=true;document.getElementById("unsubDone").hidden=false;}});</script></div>`
-      : `<div class="wrap narrow"><h1>Link not valid</h1><p class="muted">This unsubscribe link doesn't work. You can switch off emails in your <a href="/dashboard#email">dashboard</a>.</p></div>` });
+      : `<div class="wrap narrow"><h1>Link not valid</h1><p class="muted">This unsubscribe link doesn't work. You can switch off emails in your <a href="/account#email">account settings</a>.</p></div>` });
   }
 
   // ----- Anmeldung -----

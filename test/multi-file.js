@@ -271,16 +271,17 @@ const asJson = (files) => JSON.stringify({ files: Object.entries(files).map(([p,
     await ctx.addCookies([{ name: jason.cookie.split("=")[0], value: jason.cookie.split("=").slice(1).join("="), url: BASE }]);
     const dash = await ctx.newPage();
     dash.on("pageerror", (e) => errors.push(e.message));
-    await dash.goto(BASE + "/dashboard");
-    await dash.click("#manual summary");
+    await dash.goto(BASE + "/publish#manual");
     await dash.setInputFiles("#folder", gameDir);
     await dash.waitForSelector("#uploaded a");
     assert.match(await dash.textContent("#uploaded"), /6 files/);
     const folderUrl = await dash.getAttribute("#uploaded a", "href");
-    const card = dash.locator(`.game[data-id="${folderUrl.split("/").filter(Boolean).pop()}"]`);
+    const games = await ctx.newPage();
+    await games.goto(BASE + "/dashboard");
+    const card = games.locator(`.game[data-id="${folderUrl.split("/").filter(Boolean).pop()}"]`);
     await card.waitFor();
     assert.match(await card.locator(".files").textContent(), /6 files/);
-    if (SHOTS) await dash.screenshot({ path: path.join(SHOTS, "mehrere-dateien-dashboard.png") });
+    if (SHOTS) await games.screenshot({ path: path.join(SHOTS, "mehrere-dateien-dashboard.png") });
     // ZIP über die Dateiauswahl
     const zipPath = path.join(folder, "spiel.zip");
     fs.writeFileSync(zipPath, makeZip(GAME));

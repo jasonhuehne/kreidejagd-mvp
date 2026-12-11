@@ -51,11 +51,13 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     await page.waitForFunction(() => document.getElementById("who").textContent.includes("jason@"));
     ok("Anmeldung per Login-Link");
 
-    // 2. Original-Artifact unverändert hochladen
+    // 2. Original-Artifact unverändert hochladen (eigene Seite "Put a game online")
+    await page.goto(BASE + "/publish");
     await page.setInputFiles("#file", FIXTURE);
     await page.waitForSelector("#uploaded a");
     const link = await page.getAttribute("#uploaded a", "href");
     assert.match(link, /\/g\/[a-z0-9]+\/$/);
+    await page.goto(BASE + "/dashboard");
     await page.waitForSelector(".game");
     assert.equal(await page.inputValue(".game .t"), "Example Game");
     ok("Upload im Dashboard: " + link);
@@ -106,7 +108,7 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     ok("„Nur mit Link“ verschwindet von Entdecken");
 
     // 6. Upload per API-Schlüssel (so wird später der Connector hochladen)
-    await page.click("#connect summary");
+    await page.goto(BASE + "/publish"); // "From your AI chat" ist dort schon offen
     await page.click("#connect details.nerd summary"); // „For developers“
     await page.click("#newKey");
     await page.waitForSelector("#keyOut .notice");
@@ -120,7 +122,7 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     ok("Upload per API-Schlüssel, falscher Schlüssel abgelehnt");
 
     // 7. Löschen trennt die Spieler und der Link ist weg
-    await page.reload();
+    await page.goto(BASE + "/dashboard");
     await page.waitForSelector(`.game[data-id="${link.split("/").filter(Boolean).pop()}"]`);
     await page.click(`.game[data-id="${link.split("/").filter(Boolean).pop()}"] .menu summary`); // ⋯-Menü
     await page.click(`.game[data-id="${link.split("/").filter(Boolean).pop()}"] .del`);

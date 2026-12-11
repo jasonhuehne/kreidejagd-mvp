@@ -143,7 +143,9 @@
       for (const n of document.querySelectorAll("[data-signed-in]")) n.hidden = !u;
       for (const n of document.querySelectorAll("[data-signed-out]")) n.hidden = !!u;
       for (const n of document.querySelectorAll("[data-admin]")) n.hidden = !(u && u.isAdmin);
-      const who = document.getElementById("who"); if (who && u) who.textContent = u.email;
+      const who = document.getElementById("who");
+      if (who && u) who.replaceChildren(u.handle ? avatar(u.handle, 26) : el("img", { class: "avatar", src: "/img/mascot.svg", alt: "", width: 26, height: 26 }),
+        el("span", { class: "name", textContent: u.handle || u.email }));
       if (u && u.viewAs) viewAsBanner(u);
     });
     const out = document.getElementById("logout");

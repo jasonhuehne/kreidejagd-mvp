@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your account – {{SITE_NAME}}</title>
+<link rel="icon" href="/img/mark.svg">
+<link rel="stylesheet" href="/style.css">
+<style>
+  .hello { display: flex; align-items: center; gap: 16px; margin: 22px 0 26px; flex-wrap: wrap; }
+  .hello #accAvatar img { width: 56px; height: 56px; image-rendering: pixelated; border-radius: 10px; }
+  .hello h1 { margin: 0; font-size: 34px; }
+  .hello p { margin: 2px 0 0; }
+  .hello .spacer { flex: 1; }
+  .back { font-size: 14px; color: var(--muted); text-decoration: none; }
+  .acc { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 32px; align-items: start; }
+  .acc nav { position: sticky; top: 90px; display: grid; gap: 2px; }
+  .acc nav a { text-decoration: none; color: var(--muted); font-weight: 500; padding: 8px 12px; border-radius: 8px; }
+  .acc nav a:hover, .acc nav a.on { color: var(--ink); background: var(--sunk); }
+  section { margin-bottom: 40px; scroll-margin-top: 90px; }
+  .sh { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+  .sh h2 { margin: 0; font-size: 22px; }
+  .sh .spacer { flex: 1; }
+  .profile-card { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .profile-card .avatar { width: 48px; height: 48px; }
+  .profile-card form { display: flex; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 240px; }
+  .profile-card input { flex: 1; min-width: 160px; }
+  .plan-now { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+  .plan-now .name { font: 700 26px var(--display); }
+  .plan-now .spacer { flex: 1; }
+  .plan-card table { margin-top: 4px; }
+  @media (max-width: 760px) { .acc { grid-template-columns: 1fr; } .acc nav { position: static; display: flex; overflow-x: auto; } }
+</style>
+</head>
+<body>
+{{HEADER}}
+<main class="page" id="main">
+<div class="wrap">
+  <a class="back" href="/dashboard">← Your games</a>
+  <div class="hello">
+    <span id="accAvatar"></span>
+    <div><h1 id="accName">Your account</h1><p class="muted" id="accEmail">&nbsp;</p></div>
+    <span class="spacer"></span>
+    <a class="btn small" id="profLink" hidden target="_blank" rel="noopener">View public profile</a>
+  </div>
+
+  <div class="acc">
+    <nav aria-label="Account sections"><a href="#profile">Profile</a><a href="#plan">Plan</a><a href="#email">Email</a></nav>
+    <div>
+      <section id="profile">
+        <div class="sh"><h2>Public profile</h2></div>
+        <div class="card profile-card" id="profCard"><p class="muted">Loading…</p></div>
+      </section>
+
+      <section id="plan">
+        <div class="sh"><h2>Plan</h2></div>
+        <div class="card plan-card">
+          <div class="plan-now">
+            <div><span class="eyebrow">Your plan</span><div class="name" id="planName">Free</div></div>
+            <span class="spacer"></span>
+            <button class="btn primary" type="button" disabled id="getPro">Get Pro · coming soon</button>
+            <span class="muted small" id="planPrice">$9/month or $79/year</span>
+          </div>
+          <div id="planTable"></div>
+        </div>
+      </section>
+
+      <section id="email">
+        <div class="sh"><h2>Email</h2></div>
+        <div class="card" style="padding:18px 22px">
+          <p class="small muted" style="margin:0 0 12px">Signed in as <strong id="emailAddr"></strong>. Only you see this address.</p>
+          <label class="row" style="display:flex;gap:12px;align-items:flex-start;cursor:pointer">
+            <input type="checkbox" id="newsletter">
+            <span><strong>Send me news and updates</strong><br><span class="muted small">New features, tips and games we love. A few emails a month at most, unsubscribe any time. Important messages about your account always arrive.</span></span>
+          </label>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+</main>
+{{FOOTER}}
+
+<script src="/ui.js"></script>
+<script src="/plans.js"></script>
+<script>
+const H = { "x-requested-with": "app" };
+const $ = (s, el = document) => el.querySelector(s);
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { ...H, ...(opts.headers || {}) } });
+  if (r.status === 401) { location.href = "/login?next=/account"; throw new Error("not signed in"); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "That didn't work. Please try again.");
+  return d;
+}
+
+// Öffentliches Profil: Benutzername (Profil-Link /u/<name>) und kurzer Text; die E-Mail bleibt privat
+function renderProfile(me) {
+  const card = $("#profCard");
+  const name = UI.el("input", { type: "text", id: "profHandle", value: me.handle || "", maxLength: 20, placeholder: "Pick a username, e.g. pixel_fox", autocomplete: "off", "aria-label": "Username" });
+  const bio = UI.el("input", { type: "text", id: "profBio", value: me.bio || "", maxLength: 200, placeholder: "A few words about you (optional, no links)", "aria-label": "About you" });
+  const save = UI.el("button", { class: "btn primary small", type: "submit", textContent: "Save" });
+  const form = UI.el("form", {}, name, bio, save);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try { const r = await UI.run(save, () => api("/api/profile", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ handle: name.value.trim(), bio: bio.value }) }), { toast: "Profile saved" });
+      me.handle = r.handle; me.bio = r.bio; renderProfile(me); UI.flash(card); } catch {}
+  });
+  const link = $("#profLink");
+  link.hidden = !me.handle; if (me.handle) link.href = "/u/" + me.handle;
+  $("#accName").textContent = me.handle || "Your account";
+  $("#accAvatar").replaceChildren(me.handle ? UI.avatar(me.handle, 56) : UI.el("img", { src: "/img/mascot-wave.svg", alt: "", width: 56, height: 56 }));
+  card.replaceChildren(me.handle ? UI.avatar(me.handle, 48) : UI.el("img", { class: "avatar", src: "/img/mascot.svg", alt: "", width: 48, height: 48 }),
+    UI.el("div", { style: "flex:1;min-width:240px" },
+      UI.el("p", { class: "small muted", style: "margin:0 0 8px", textContent: me.handle ? "Others see this name on your games and comments. Your email always stays private." : "You need a username to comment and like. It also shows as the creator on your game pages." }), form));
+}
+
+
+async function load() {
+  const me = await api("/api/me");
+  $("#accEmail").textContent = me.handle ? "Your profile, plan and email settings" : "Pick a username so others can see who made your games.";
+  $("#emailAddr").textContent = me.email;
+  renderProfile(me);
+  const pro = me.limits.plan === "pro";
+  $("#planName").textContent = pro ? "Pro" : "Free";
+  $("#getPro").hidden = $("#planPrice").hidden = pro;
+  $("#planTable").replaceChildren(Plans.table(me.limits));
+}
+load().catch(() => {});
+
+// Seitenleiste: aktuellen Abschnitt markieren
+const links = [...document.querySelectorAll(".acc nav a")];
+const mark = () => { let cur = links[0]; for (const a of links) if (document.querySelector(a.hash).getBoundingClientRect().top < 140) cur = a; links.forEach(a => a.classList.toggle("on", a === cur)); };
+addEventListener("scroll", mark, { passive: true }); mark();
+
+// Newsletter an/aus (Zustimmung, standardmäßig aus)
+(async () => {
+  const box = document.getElementById("newsletter");
+  const me = await fetch("/api/me").then(r => r.ok ? r.json() : null).catch(() => null);
+  if (!me) return;
+  box.checked = !!me.newsletter;
+  box.addEventListener("change", async () => {
+    const r = await fetch("/api/me/email", { method: "PUT", headers: { "x-requested-with": "app", "content-type": "application/json" }, body: JSON.stringify({ newsletter: box.checked }) });
+    if (r.ok) UI.toast(box.checked ? "You'll get our updates by email" : "No more update emails");
+    else { box.checked = !box.checked; UI.fail(null, "That didn't work. Please try again."); }
+  });
+})();
+</script>
+</body>
+</html>
