@@ -268,13 +268,17 @@ a{display:inline-block;color:#1c2420;font-weight:600;text-decoration:none;border
 <body><main>${SAD_MASCOT}<h1>${esc(title)}</h1><p>${esc(text)}</p><a href="${esc(appUrl(req))}/">Go to ${esc(CONFIG.siteName)}</a></main></body></html>`);
 }
 
+// Gemeinsamer Kopf und Fuß aller Plattform-Seiten (eine Quelle, damit Navigation und Links überall gleich sind)
+const PARTIALS = { header: fs.readFileSync(path.join(__dirname, "views", "header.html"), "utf8"), footer: fs.readFileSync(path.join(__dirname, "views", "footer.html"), "utf8") };
+
 function serveStatic(req, res, rel) {
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!file.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }); return res.end("Nicht gefunden"); }
     const ext = path.extname(file);
-    if (ext === ".html") data = data.toString("utf8").replaceAll("{{SITE_NAME_LC}}", CONFIG.siteName.toLowerCase()).replaceAll("{{SITE_NAME}}", CONFIG.siteName);
+    if (ext === ".html") data = data.toString("utf8").replace("{{HEADER}}", () => PARTIALS.header).replace("{{FOOTER}}", () => PARTIALS.footer)
+      .replaceAll("{{SITE_NAME_LC}}", CONFIG.siteName.toLowerCase()).replaceAll("{{SITE_NAME}}", CONFIG.siteName);
     res.writeHead(200, { "content-type": MIME[ext] || "application/octet-stream", "cache-control": "no-cache", ...APP_SECURITY_HEADERS });
     res.end(data);
   });
@@ -543,6 +547,7 @@ async function handle(req, res) {
   }
 
   // ----- Öffentliche API -----
+  if (p === "/api/plans" && req.method === "GET") return json(res, 200, { plans: planOverview() }); // Planvergleich auf der Startseite
   if (p === "/api/discover" && req.method === "GET") {
     return json(res, 200, { games: store.publicGames().filter(g => !mod.offlineReason(g)).slice(0, 100).map(g => {
       const v = gameView(g, req); return { id: v.id, title: v.title, description: v.description, url: v.url, views: v.views, live: v.live, updatedAt: v.updatedAt };

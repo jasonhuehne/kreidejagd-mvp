@@ -19,36 +19,30 @@
 </style>
 </head>
 <body>
-<div class="wrap">
-  <nav class="top">
-    <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
-    <span class="spacer"></span>
-    <a class="link" href="/discover">Discover</a>
-    <a class="link" href="/login" data-auth-link>Sign in</a>
-  </nav>
-</div>
-<section class="block" id="nerds">
+{{HEADER}}
+<main class="page" id="main">
+<section class="block" id="nerds" style="padding-top:12px">
   <div class="wrap nerds">
     <div class="intro">
       <span class="eyebrow">For developers</span>
-      <h2 style="font-size:32px;margin-top:8px">Under the hood</h2>
+      <h1 style="font-size:40px;margin-top:8px">Under the hood</h1>
       <p>You never need any of this to use {{SITE_NAME}}. If you're curious, or want your AI to publish directly, here's how it fits together.</p>
     </div>
     <div class="list">
-      <details class="nerd" open><summary>The skill: SKILL.md <span class="tag">Start here</span></summary>
+      <details class="nerd" id="skill" open><summary>The skill: SKILL.md <span class="tag">Start here</span></summary>
         <div class="body">
           <p class="muted" style="margin-top:0">A Markdown file with everything your AI needs: what kind of games work, the hard rules (one file or a folder with relative paths, no secrets, runs alone too), the room API with patterns, and how to publish. Add it as a skill in Claude, to a Claude project, a custom GPT or a Gemini Gem.</p>
           <a class="btn primary" href="/SKILL.md" download="SKILL.md">Download SKILL.md</a> <a class="btn" href="/guide.md">Read it in the browser</a>
         </div>
       </details>
-      <details class="nerd"><summary>Publish straight from the chat <span class="tag">MCP</span></summary>
+      <details class="nerd" id="connector"><summary>Publish straight from the chat <span class="tag">MCP</span></summary>
         <div class="body">
           <p class="muted" style="margin-top:0">Connect your AI once, then “put it online” is enough. The connector speaks MCP over Streamable HTTP and offers four tools: <code>get_game_guide</code>, <code>publish_game</code>, <code>update_game</code>, <code>list_my_games</code>. Sign-in is OAuth 2.1 (dynamic client registration, PKCE), so in Claude, ChatGPT or Gemini you just add <code><span class="origin"></span>/mcp</code> as a custom connector and click Connect. Scripts can use a personal key instead:</p>
 <pre>claude mcp add --transport http {{SITE_NAME_LC}} <span class="origin"></span>/mcp \
   --header "Authorization: Bearer sk_…"</pre>
         </div>
       </details>
-      <details class="nerd"><summary>Multiplayer SDK and Claude Artifacts <span class="tag">SDK</span></summary>
+      <details class="nerd" id="sdk"><summary>Multiplayer SDK and Claude Artifacts <span class="tag">SDK</span></summary>
         <div class="body">
           <p class="muted" style="margin-top:0">Every game gets a tiny SDK injected: rooms, messages and per-player presence over a generic WebSocket relay. Artifacts that use <code>window.claude.use("room")</code> run unchanged. Your AI gets a build guide at <a href="/guide.md">/guide.md</a>.</p>
 <pre>const room = await Multiplayer.join();
@@ -57,7 +51,7 @@ room.on("star", (d, from) => { /* … */ });
 room.send("star", { id: 3 });</pre>
         </div>
       </details>
-      <details class="nerd"><summary>REST API <span class="tag">HTTP</span></summary>
+      <details class="nerd" id="rest"><summary>REST API <span class="tag">HTTP</span></summary>
         <div class="body">
 <pre>curl -X POST "<span class="origin"></span>/api/games?title=My%20Game" \
   -H "Authorization: Bearer sk_…" \
@@ -70,20 +64,27 @@ curl -X POST "<span class="origin"></span>/api/games" \
           <p class="muted small">Or JSON: <code>{"files": [{"path": "index.html", "content": "…"}, {"path": "img/star.png", "content": "iVBOR…", "encoding": "base64"}]}</code>. Also <code>PUT</code> for a new version under the same link, <code>PATCH</code> for title and visibility, <code>DELETE</code>, and <code>GET /api/discover</code>.</p>
         </div>
       </details>
-      <details class="nerd"><summary>Security and limits <span class="tag">Safety</span></summary>
+      <details class="nerd" id="limits"><summary>Security and limits <span class="tag">Safety</span></summary>
         <div class="body">
           <dl>
             <dt>Sandbox</dt><dd>Games run under a CSP sandbox on a separate domain, with no access to cookies or the platform.</dd>
             <dt>Checks</dt><dd>Every upload is scanned for phishing, miners and redirects. Players can report a game from the in-game badge.</dd>
-            <dt>Limits</dt><dd>One HTML file, a ZIP or a folder with an index.html: up to 20 MB per game, 5 MB per file, 300 files. 20 games per account, players need no account.</dd>
+            <dt>Limits</dt><dd>One HTML file, a ZIP or a folder with an index.html: on the Free plan up to 20 MB per multiplayer game (50 MB for singleplayer games), 5 MB per file, 300 files and 10 games per account. Players never need an account. <a href="/#pricing">Compare plans</a>.</dd>
           </dl>
         </div>
       </details>
     </div>
   </div>
 </section>
-<div class="wrap"><footer class="site"><span>{{SITE_NAME}}</span><a href="/">Home</a><a href="/discover">Discover</a><a href="/guide.md">Guide for AIs</a></footer></div>
+</main>
+{{FOOTER}}
 <script src="/ui.js"></script>
-<script>document.querySelectorAll(".origin").forEach((e) => { e.textContent = location.origin; });</script>
+<script>
+document.querySelectorAll(".origin").forEach((e) => { e.textContent = location.origin; });
+// Footer and landing page link to #sdk, #connector …: open that section
+function openHash() { const d = location.hash && document.querySelector(`details${location.hash}`); if (d) { d.open = true; d.scrollIntoView({ block: "start" }); } }
+addEventListener("hashchange", openHash); openHash();
+document.querySelectorAll('a[download]').forEach((a) => a.addEventListener("click", () => UI.toast("SKILL.md is downloading")));
+</script>
 </body>
 </html>

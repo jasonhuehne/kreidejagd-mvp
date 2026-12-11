@@ -27,13 +27,11 @@
 </style>
 </head>
 <body>
+{{HEADER}}
+<main class="page" id="main">
 <div class="wrap">
-  <nav class="top">
-    <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
-    <span class="spacer"></span>
-    <a class="link" href="/dashboard">Dashboard</a>
-  </nav>
-  <div class="eyebrow">Building blocks</div>
+  <a class="small muted" href="/dashboard#yours" style="text-decoration:none">← Your games</a>
+  <div class="eyebrow" style="margin-top:14px">Building blocks</div>
   <h1 style="font-size:32px">Customize <span id="gtitle">…</span></h1>
   <p class="muted">Choose how the ready-made lobby, chat and leaderboard behave in this game. They take on your game's font and colors by themselves. Only the blocks found in the game's code are shown, and changes apply right away without a new upload.</p>
   <div id="msg"></div>
@@ -57,6 +55,8 @@
     </div>
   </div>
 </div>
+</main>
+{{FOOTER}}
 <script src="/ui.js"></script>
 <script src="/multiplayer.js"></script>
 <script>
@@ -119,13 +119,16 @@ function say(text, err) { $("#msg").replaceChildren(UI.el("div", { class: "notic
 async function save(value) {
   try {
     const g = await api(`/api/games/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ ui: value }) });
-    ui = g.ui || {}; render(); say(value ? "Saved. Players get the new settings the next time they open the game." : "Back to the default settings.");
-  } catch (e) { say(e.message, true); }
+    ui = g.ui || {}; render(); $("#msg").replaceChildren();
+    UI.done(value ? $("#save") : $("#reset"), value ? "Saved" : "Reset");
+    UI.toast(value ? "Saved. Players get the new settings the next time they open the game." : "Back to the default settings.");
+  } catch (e) { say(e.message, true); UI.fail(value ? $("#save") : $("#reset"), e.message); }
 }
 $("#form").addEventListener("submit", (e) => { e.preventDefault(); save(ui); });
 $("#reset").addEventListener("click", () => save(null));
 
-api(`/api/games/${id}`).then((g) => {
+if (!id) { $(".cz").hidden = true; say("Open Customize from one of your games in the dashboard (⋯ menu → Customize)."); }
+else api(`/api/games/${id}`).then((g) => {
   gameTitle = g.title; $("#gtitle").textContent = "“" + g.title + "”"; document.title = "Customize " + g.title;
   // Nur Bausteine, die das Spiel nutzt (beim Upload aus dem Code erkannt)
   const used = ["lobby", "chat", "leaderboard"].filter(b => (g.blocks || []).includes(b));

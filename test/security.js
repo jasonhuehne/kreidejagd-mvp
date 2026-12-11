@@ -165,8 +165,11 @@ function wsOpen(url, headers = {}) {
     ok("Relay: höchstens WS_PER_IP gleichzeitige Verbindungen pro IP");
 
     // Reconnect im Protokoll: Abbruch ohne bye -> Platz bleibt, gleiche ID mit Schlüssel
-    const a = wsOpen(`${W}?room=re`), b = wsOpen(`${W}?room=re`);
-    const wa = await a.next("welcome"); await b.next("welcome");
+    // B erst nach A verbinden: sonst liegt A's normales "join" schon in B's Puffer und täuscht unten einen neuen Spieler vor
+    const a = wsOpen(`${W}?room=re`);
+    const wa = await a.next("welcome");
+    const b = wsOpen(`${W}?room=re`);
+    await b.next("welcome");
     a.send(JSON.stringify({ t: "presence", d: { score: 7 } }));
     await b.next("presence");
     a.terminate();
