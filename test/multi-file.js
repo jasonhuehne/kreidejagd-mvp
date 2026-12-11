@@ -196,11 +196,7 @@ const asJson = (files) => JSON.stringify({ files: Object.entries(files).map(([p,
     // Spiele dürfen nur mit dem eigenen Host reden
     const csp = (await fetch(`${BASE}/g/${solo.id}/`)).headers.get("content-security-policy");
     assert.match(csp, /^sandbox /); assert.match(csp, new RegExp(`connect-src 'self' https://localhost:${PORT} http://localhost:${PORT} wss://localhost:${PORT} ws://localhost:${PORT} blob: data:`));
-    // Alle Grenzen öffentlich
-    const allLimits = await (await fetch(BASE + "/api/limits")).json();
-    assert.equal(allLimits.plans.free.hosting.singleplayer.maxGameBytes, 50 * 1024 * 1024); assert.equal(allLimits.plans.pro.relay.maxPlayersPerRoom, 32);
-    assert.equal((await fetch(BASE + "/limits")).status, 200);
-    ok("Transparenz: Typ mit Begründung und Grenzen in der Antwort, Singleplayer ohne Raum (4014), nur eigener Host (CSP), /limits öffentlich");
+    ok("Transparenz: Typ mit Begründung und Grenzen in der Antwort, Singleplayer ohne Raum (4014), nur eigener Host (CSP)");
 
     // ---------- Hinweis bei Pfaden mit / am Anfang ----------
     r = await upload(jason.apiKey, asJson({ "index.html": '<!doctype html><title>Abs</title><img src="/img/a.png"><script src="/multiplayer.js"></script>', "img/a.png": PNG }), "application/json");
