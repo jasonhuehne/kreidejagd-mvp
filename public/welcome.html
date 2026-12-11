@@ -60,7 +60,7 @@
   .drop.over { border-color: var(--signal-deep); background: var(--signal-soft); }
   .drop img { width: 36px; height: 36px; image-rendering: pixelated; }
   .drop .pick { background: none; border: 0; padding: 0; font: inherit; color: var(--signal-deep); text-decoration: underline; cursor: pointer; }
-  .won { display: flex; gap: 14px; align-items: center; padding: 14px 16px; border: 1.5px solid var(--ink); border-radius: var(--radius); background: var(--signal-soft); max-width: 560px; flex-wrap: wrap; }
+  .won { display: flex; gap: 14px; align-items: center; padding: 14px 16px; border: 1.5px solid var(--ink); border-radius: var(--radius); background: var(--signal-soft); max-width: 520px; margin-top: 12px; flex-wrap: wrap; }
   .won img.th { width: 96px; aspect-ratio: 16 / 10; border-radius: 6px; image-rendering: pixelated; object-fit: cover; }
   .won .t { font: 700 18px var(--display); }
   .won a.l { font: 13px var(--mono); color: var(--signal-deep); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 300px; }
@@ -73,12 +73,15 @@
   .tile i { display: block; width: 18px; height: 6px; background: var(--signal); margin-bottom: 10px; }
 
   @media (max-width: 720px) {
-    .stage { grid-template-columns: 1fr; padding: 22px 18px; gap: 6px; }
+    .stage { grid-template-columns: minmax(0, 1fr); padding: 22px 18px; gap: 6px; }
+    .top { gap: 10px; } .top .spacer { display: none; } .top #skip { margin-left: auto; }
+    .bubble { margin-left: 8px; }
+    .nav .btn.big { order: -1; width: 100%; } .nav .spacer { display: none; }
     .side { flex-direction: row; padding: 0; }
     .side img { width: 64px; height: 64px; }
     .step h1 { font-size: 28px; }
     .tiles { grid-template-columns: 1fr; }
-    .dots button { width: 30px; }
+    .dots button { width: 22px; }
   }
   @media (prefers-reduced-motion: reduce) { .step, .side img.hop, .wait::before { animation: none; } }
 </style>
@@ -147,6 +150,7 @@ function go(i) {
   idx = Math.max(0, Math.min(ob.order.length - 1, i));
   history.replaceState(null, "", "/welcome?step=" + ob.order[idx]);
   renderDots();
+  scrollTo({ top: 0 });
   const box = $("#step");
   box.replaceChildren(STEPS[ob.order[idx]]());
   box.firstChild.classList.add("step");
