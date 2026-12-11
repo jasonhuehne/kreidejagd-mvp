@@ -1,4 +1,4 @@
-// Ende-zu-Ende-Test fürs Hosting: anmelden, Original-Artifact der Kreidejagd unverändert hochladen,
+// Ende-zu-Ende-Test fürs Hosting: anmelden, Original-Artifact des Beispielspiels unverändert hochladen,
 // Link in zwei Tabs öffnen, bis zum Sieg spielen, Dashboard/Entdecken/API prüfen.
 // Start: node test/hosting.js   (startet einen eigenen Server mit leerem Datenordner)
 "use strict";
@@ -12,7 +12,7 @@ const assert = require("assert");
 const PORT = 8000 + Math.floor(Math.random() * 900);
 const BASE = `http://localhost:${PORT}`;
 const ROOT = path.join(__dirname, "..");
-const FIXTURE = path.join(__dirname, "fixtures", "kreidejagd-artifact.html");
+const FIXTURE = path.join(__dirname, "fixtures", "example-game-artifact.html");
 const SHOTS = process.env.SHOTS ? path.join(ROOT, "screenshots") : null;
 
 function rnd(i, s) {
@@ -55,7 +55,7 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     const link = await page.getAttribute("#uploaded a", "href");
     assert.match(link, /\/g\/[a-z0-9]+\/$/);
     await page.waitForSelector(".game");
-    assert.equal(await page.inputValue(".game .t"), "Kreidejagd");
+    assert.equal(await page.inputValue(".game .t"), "Example Game");
     ok("Upload im Dashboard: " + link);
 
     // 3. Zwei Mitspieler ohne Account (eigener Browser-Kontext ohne Cookie)
@@ -68,7 +68,7 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     await b.goto(invite);
     await b.waitForFunction(() => document.getElementById("status").textContent.includes("2 Spieler"), null, { timeout: 5000 });
     ok("Zwei Tabs im selben Raum: " + invite);
-    assert.ok(await a.$("#__spielhafen"), "Einladen-Knopf fehlt");
+    assert.ok(await a.$("#__hostbar"), "Einladen-Knopf fehlt");
     const cookieVisible = await a.evaluate(() => { try { return document.cookie; } catch { return "gesperrt"; } });
     assert.ok(!cookieVisible.includes("sid="), "Spiel darf das Login-Cookie nicht sehen");
     ok("Sandbox: Spiel sieht kein Login-Cookie");
@@ -92,7 +92,7 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     // 5. Entdecken-Seite, dann auf „Nur mit Link“ stellen
     await page.goto(BASE + "/discover");
     await page.waitForSelector(".g");
-    assert.equal(await page.textContent(".g h3"), "Kreidejagd");
+    assert.equal(await page.textContent(".g h3"), "Example Game");
     await shot(page, "hosting-4-entdecken.png");
     ok("Spiel erscheint auf Entdecken");
     await page.goto(BASE + "/dashboard");
