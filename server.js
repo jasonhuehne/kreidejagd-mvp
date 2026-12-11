@@ -15,6 +15,7 @@ const { createOAuth, OAuthError } = require("./lib/oauth");
 const { createMailer } = require("./lib/mail");
 const bundle = require("./lib/bundle");
 const { parseTrustProxy, createClientInfo, APP_SECURITY_HEADERS } = require("./lib/net");
+const { limitsFor, maxOverPlans, SERVER: SERVER_LIMITS, DEFAULT_PLAN } = require("./lib/limits");
 
 const CONFIG = {
   port: Number(process.env.PORT) || 8080,
@@ -29,16 +30,7 @@ const CONFIG = {
   killSwitch: process.env.KILL_SWITCH === "1", // Notschalter ohne Browser: KILL_SWITCH=1 node server.js
   devMode: process.env.NODE_ENV !== "production",  // lokal: Login-Link direkt anzeigen, erster Account wird Admin
   trustProxy: parseTrustProxy(process.env.TRUST_PROXY), // Proxy/CDN davor? Dann echte Client-IP aus dessen Header (lib/net.js)
-  // Ein Spiel = index.html plus beliebige Dateien (Bilder, Sounds, JS, CSS …)
-  maxGameBytes: 20 * 1024 * 1024, // alle Dateien zusammen
-  maxFileBytes: 5 * 1024 * 1024,  // pro Datei
-  maxFiles: 300,
-  maxGamesPerUser: 20,
-  uploadsPerHour: 30,
-  loginsPer10Min: 10,
-  reportsPerHour: 10,
-  wsPerIp: Number(process.env.WS_PER_IP) || 40,       // gleichzeitige Spiel-Verbindungen pro IP (eine Familie/Schule teilt sich eine IP)
-  wsConnectsPerMin: Number(process.env.WS_CONNECTS_PER_MIN) || 120, // neue Verbindungen pro IP und Minute
+  // Alle Grenzen (Spieler, Nachrichten, Upload, Speicher …) stehen in lib/limits.js, je Plan.
 };
 
 // In Produktion darf die eigene Adresse nie aus dem Host-Header der Anfrage kommen: sonst ließen sich
@@ -117,7 +109,7 @@ setInterval(() => {
 
 // Anlegen/Aktualisieren gemeinsam für REST-API und MCP-Connector, inklusive Prüfung (Moderation)
 const games = createGames({
-  store, config: CONFIG, allow, isAdmin,
+  store, limitsFor, allow, isAdmin,
   uploadsPaused: () => mod.settings().killSwitch,
   checkUpload: (draft, files) => mod.checkUpload(draft, files),
   afterSave: (g) => { if (mod.offlineReason(g)) relay.closeGame(g.id); },
@@ -134,11 +126,21 @@ function gameView(g, req) {
   };
 }
 
+// Grenzen des Accounts fürs Dashboard (Anzeige) und /api/me
+function userLimits(user) {
+  const l = limitsFor(user.plan), h = l.hosting;
+  const usedBytes = store.gamesByOwner(user.id).reduce((n, g) => n + (g.bytes || 0), 0);
+  return { plan: l.plan, maxGames: h.maxGamesPerUser, maxBytes: h.maxGameBytes, maxFileBytes: h.maxFileBytes, maxFiles: h.maxFiles,
+    maxAccountBytes: h.maxAccountBytes, usedBytes, maxPlayersPerRoom: l.relay.maxPlayersPerRoom, leaderboards: l.leaderboard.maxBoards };
+}
+
 // Spielinhalt aus einer REST-Anfrage: HTML-Datei, ZIP oder JSON { files: [{ path, content, encoding }] }
-const MAX_REQUEST = Math.ceil(CONFIG.maxGameBytes * 1.4) + 1024 * 1024; // Base64 ist etwa 4/3 so groß
+// Transportgrenze = größter Plan; die genaue Grenze des Accounts prüft lib/games.js
+const MAX_UPLOAD = maxOverPlans("hosting", "maxGameBytes");
+const MAX_REQUEST = Math.ceil(MAX_UPLOAD * 1.4) + 1024 * 1024; // Base64 ist etwa 4/3 so groß
 async function readGameInput(req) {
   const type = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
-  const body = await readBody(req, type === "application/json" ? MAX_REQUEST : CONFIG.maxGameBytes);
+  const body = await readBody(req, type === "application/json" ? MAX_REQUEST : MAX_UPLOAD);
   if (type === "application/zip" || type === "application/x-zip-compressed" || (body.length > 4 && body.readUInt32LE(0) === 0x04034b50)) return { zip: body };
   if (type === "application/json") {
     let b; try { b = JSON.parse(body.toString("utf8")); } catch { throw new GameError(400, "Invalid JSON."); }
@@ -411,7 +413,7 @@ async function handle(req, res) {
   if (p === "/auth/login" && req.method === "POST") {
     // Nur JSON (wie unsere Login-Seite es schickt): ein Formular einer fremden Seite kann das nicht und löst keine Mails aus
     if (!/^application\/json\b/i.test(String(req.headers["content-type"] || ""))) return fail(res, 415, "Send JSON.");
-    if (!allow("login:" + ip, CONFIG.loginsPer10Min, 10 * 60 * 1000)) return fail(res, 429, "Too many attempts. Please try again in a few minutes.");
+    if (!allow("login:" + ip, SERVER_LIMITS.loginsPer10Min, 10 * 60 * 1000)) return fail(res, 429, "Too many attempts. Please try again in a few minutes.");
     const { email, next } = await readJson(req);
     const e = auth.normalizeEmail(email);
     if (!e) return fail(res, 400, "Please enter a valid email address.");
@@ -470,7 +472,7 @@ async function handle(req, res) {
     if (req.method === "GET") return json(res, 200, { id: game.id, title: game.title, reasons: REPORT_REASONS });
     if (req.method === "POST") {
       if (req.headers["x-requested-with"] !== "spielhafen") return fail(res, 403, "Request rejected.");
-      if (!allow("report:" + ip, CONFIG.reportsPerHour, 3600 * 1000)) return fail(res, 429, "Too many reports. Please try again later.");
+      if (!allow("report:" + ip, SERVER_LIMITS.reportsPerHour, 3600 * 1000)) return fail(res, 429, "Too many reports. Please try again later.");
       const b = await readJson(req);
       if (!REPORT_REASONS[b.reason]) return fail(res, 400, "Please choose a reason.");
       const text = String(b.text || "").trim().slice(0, 2000);
@@ -499,7 +501,7 @@ async function handle(req, res) {
 
     if (p === "/api/me" && req.method === "GET") {
       return json(res, 200, { email: user.email, role: user.role, isAdmin: isAdmin(user), plan: user.plan, apiKeyHint: user.apiKeyHint || null,
-        limits: { maxGames: CONFIG.maxGamesPerUser, maxBytes: CONFIG.maxGameBytes, maxFileBytes: CONFIG.maxFileBytes, maxFiles: CONFIG.maxFiles } });
+        limits: userLimits(user) });
     }
     // ----- Verbundene Apps (OAuth): Zustimmungsseite und Dashboard, nur mit Cookie -----
     if (p.startsWith("/api/oauth/")) {
@@ -611,7 +613,7 @@ const server = http.createServer((req, res) => {
   handle(req, res).catch((e) => {
     if (!res.headersSent) {
       if (e instanceof GameError) fail(res, e.status, e.message);
-      else fail(res, e.status || 500, e.status === 413 ? `File too large (max ${CONFIG.maxGameBytes / 1024 / 1024} MB).` : "Server error.");
+      else fail(res, e.status || 500, e.status === 413 ? `File too large (max ${MAX_UPLOAD / 1024 / 1024} MB).` : "Server error.");
     }
     if (!e.status) console.error(e);
   });
@@ -619,11 +621,13 @@ const server = http.createServer((req, res) => {
 
 // Bauanleitung für die KI: eine Datei, ausgeliefert per MCP-Werkzeug und unter /guide.md
 const GUIDE_FILE = path.join(__dirname, "docs", "ki-anleitung.md");
+const FREE = limitsFor(DEFAULT_PLAN);
 const guideText = (base) => fs.readFileSync(GUIDE_FILE, "utf8").replaceAll("{{SITE_NAME}}", CONFIG.siteName).replaceAll("{{BASE_URL}}", base)
-  .replaceAll("{{MAX_GAME_MB}}", CONFIG.maxGameBytes / 1048576).replaceAll("{{MAX_FILE_MB}}", CONFIG.maxFileBytes / 1048576).replaceAll("{{MAX_FILES}}", CONFIG.maxFiles);
+  .replaceAll("{{MAX_GAME_MB}}", FREE.hosting.maxGameBytes / 1048576).replaceAll("{{MAX_FILE_MB}}", FREE.hosting.maxFileBytes / 1048576).replaceAll("{{MAX_FILES}}", FREE.hosting.maxFiles)
+  .replaceAll("{{MAX_PLAYERS}}", FREE.relay.maxPlayersPerRoom).replaceAll("{{MAX_MESSAGE_KB}}", FREE.relay.maxMessageBytes / 1024).replaceAll("{{MSGS_PER_SECOND}}", FREE.relay.msgsPerSecond);
 
 const mcp = createMcpHandler({
-  auth, oauth, userById: (id) => store.userById(id), games, siteName: CONFIG.siteName, maxBytes: CONFIG.maxGameBytes, maxFileBytes: CONFIG.maxFileBytes, maxFiles: CONFIG.maxFiles,
+  auth, oauth, userById: (id) => store.userById(id), games, siteName: CONFIG.siteName, maxBytes: FREE.hosting.maxGameBytes, maxFileBytes: FREE.hosting.maxFileBytes, maxFiles: FREE.hosting.maxFiles,
   view: (g, req) => gameView(g, req),
   listGames: (user) => store.gamesByOwner(user.id),
   guide: (req) => guideText(appUrl(req)),
@@ -651,7 +655,10 @@ const relay = attachRelay(server, {
     const gh = hostOf(CONFIG.gamesOrigin), oh = hostOf(o);
     return !!(gh && oh && oh.endsWith("." + gh));
   },
-  limits: { maxPerIp: CONFIG.wsPerIp, connectsPerMin: CONFIG.wsConnectsPerMin, graceMs: Number(process.env.RELAY_GRACE_MS) || undefined },
+  // Grenzen eines Raums = Plan des Spiel-Besitzers (lib/limits.js); ohne Spiel (lokaler Test-Raum) gilt Free
+  limits: { ...FREE.relay, maxConnections: SERVER_LIMITS.maxConnections },
+  // ganzes Objekt (relay, state, chat, names …), der Relay liest daraus pro Raum
+  limitsFor: (gameId) => { const g = store.gameById(gameId), u = g && store.userById(g.ownerId); return limitsFor(u && u.plan); },
   log,
 });
 
