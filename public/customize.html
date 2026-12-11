@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customize building blocks – {{SITE_NAME}}</title>
+<link rel="icon" href="/img/mark.svg">
+<link rel="stylesheet" href="/style.css">
+<style>
+  .cz { display: grid; grid-template-columns: 340px 1fr; gap: 24px; align-items: start; margin-top: 8px; }
+  @media (max-width: 900px) { .cz { grid-template-columns: 1fr; } }
+  .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+  .tabs button { flex: 1; }
+  .tabs button[aria-selected="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+  fieldset { border: 0; padding: 0; margin: 0 0 18px; }
+  legend { font-weight: 600; margin-bottom: 8px; font-size: 14px; }
+  .variants { display: grid; gap: 8px; }
+  .variants label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1.5px solid var(--line-strong); border-radius: 10px; cursor: pointer; background: var(--surface); }
+  .variants label:hover { border-color: var(--ink); }
+  .variants label:has(input:checked) { border-color: var(--ink); box-shadow: 0 0 0 2px var(--signal); }
+  .variants small { display: block; color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+  .grid2 label { font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
+  input[type=color] { width: 100%; height: 36px; border: 1.5px solid var(--line-strong); border-radius: 8px; background: var(--surface); padding: 2px; }
+  select, input[type=range] { width: 100%; }
+  select { font: inherit; padding: 7px 8px; border: 1.5px solid var(--line-strong); border-radius: 8px; background: var(--surface); }
+  .stage { position: relative; aspect-ratio: 16 / 10; border-radius: 14px; overflow: hidden; border: 1.5px solid var(--line-strong);
+           background: repeating-linear-gradient(45deg, #2c3a33 0 14px, #26332d 14px 28px); }
+  .stage .fake { position: absolute; left: 24px; top: 20px; color: #cfe3d4; font: 700 15px/1.3 var(--font); opacity: .7; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .note { font-size: 13px; color: var(--muted); margin-top: 10px; }
+  pre.code { font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="top">
+    <a class="logo" href="/"><img src="/img/mark.svg" alt="">{{SITE_NAME}}</a>
+    <span class="spacer"></span>
+    <a class="link" href="/dashboard">Dashboard</a>
+  </nav>
+  <div class="eyebrow">Building blocks</div>
+  <h1 style="font-size:32px">Customize <span id="gtitle">…</span></h1>
+  <p class="muted">Change how the ready-made lobby, leaderboard and chat look in this game. Changes apply right away, no new upload needed. Games that build their own interface ignore this.</p>
+  <div id="msg"></div>
+
+  <div class="cz">
+    <form id="form" class="card">
+      <div class="tabs" role="tablist">
+        <button type="button" class="btn small" role="tab" data-block="lobby" aria-selected="true">Lobby</button>
+        <button type="button" class="btn small" role="tab" data-block="leaderboard">Leaderboard</button>
+        <button type="button" class="btn small" role="tab" data-block="chat">Chat</button>
+      </div>
+      <fieldset><legend>Layout</legend><div class="variants" id="variants"></div></fieldset>
+      <fieldset id="posBox" hidden><legend>Position</legend>
+        <select id="position"><option value="left">Bottom left</option><option value="right">Bottom right</option></select>
+      </fieldset>
+      <fieldset><legend>Look <span class="muted small">(all blocks)</span></legend>
+        <div class="grid2">
+          <label>Accent<input type="color" id="accent"></label>
+          <label>Background<input type="color" id="background"></label>
+          <label>Text<input type="color" id="text"></label>
+          <label>Font<select id="font">
+            <option value="system">System</option><option value="game">Same as the game</option><option value="rounded">Rounded</option>
+            <option value="serif">Serif</option><option value="mono">Monospace</option></select></label>
+          <label style="grid-column:1/-1">Corners <span id="radiusVal"></span><input type="range" id="radius" min="0" max="24" step="1"></label>
+        </div>
+      </fieldset>
+      <div class="actions">
+        <button class="btn primary" type="submit" id="save">Save</button>
+        <button class="btn" type="button" id="reset">Reset to default</button>
+      </div>
+      <p class="note">Developers can still style everything from the game's own CSS, for example <code>#__mp_lobby::part(start):hover</code>, or skip the ready-made views and build their own with the data functions.</p>
+    </form>
+    <div>
+      <div class="stage" id="stage"><div class="fake">Your game</div></div>
+      <p class="note">Preview with example players and scores.</p>
+      <pre class="code" id="code"></pre>
+    </div>
+  </div>
+</div>
+<script src="/ui.js"></script>
+<script src="/multiplayer.js"></script>
+<script>
+const H = { "x-requested-with": "app" };
+const $ = (s) => document.querySelector(s);
+const id = new URLSearchParams(location.search).get("game") || "";
+const D = Multiplayer.UI_DEFAULTS;
+const VARIANTS = {
+  lobby: [["card", "Card", "Centered window over the game"], ["sidebar", "Sidebar", "Docked on the right, the game stays visible"], ["bar", "Bar", "Slim bar at the top: code, players, start"]],
+  leaderboard: [["list", "List", "Ranked list in a window"], ["podium", "Podium", "Top 3 on a podium, then the rest"], ["compact", "Compact", "Small top 5 in the corner"]],
+  chat: [["panel", "Panel", "Classic chat lines"], ["bubbles", "Bubbles", "Message bubbles, yours on the right"]],
+};
+const CALLS = { lobby: "const room = await Multiplayer.lobby({ minPlayers: 2 });", leaderboard: "Multiplayer.leaderboardBox(\"main\");", chat: "Multiplayer.chatBox(room);" };
+let block = "lobby", ui = {}, gameTitle = "Your game";
+
+function current() {
+  return { theme: { ...D.theme, ...(ui.theme || {}) }, lobby: { ...D.lobby, ...(ui.lobby || {}) }, leaderboard: { ...D.leaderboard, ...(ui.leaderboard || {}) }, chat: { ...D.chat, ...(ui.chat || {}) } };
+}
+function render() {
+  const c = current();
+  document.querySelectorAll("[role=tab]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.block === block)));
+  $("#variants").replaceChildren(...VARIANTS[block].map(([v, label, hint]) => {
+    const input = UI.el("input", { type: "radio", name: "variant", value: v, checked: c[block].variant === v });
+    input.addEventListener("change", () => { ui[block] = { ...(ui[block] || {}), variant: v }; render(); });
+    return UI.el("label", {}, input, UI.el("span", {}, UI.el("strong", { textContent: label }), UI.el("small", { textContent: hint })));
+  }));
+  $("#posBox").hidden = block !== "chat";
+  $("#position").value = c.chat.position;
+  for (const k of ["accent", "background", "text"]) $("#" + k).value = c.theme[k];
+  $("#font").value = c.theme.font; $("#radius").value = c.theme.radius; $("#radiusVal").textContent = c.theme.radius + " px";
+  Multiplayer.preview($("#stage"), block, c, { title: gameTitle });
+  $("#code").textContent = "// In the game (written by the AI):\n" + CALLS[block] + "\n// The look comes from these settings, not from the code.";
+}
+function setTheme(k, v) { ui.theme = { ...(ui.theme || {}), [k]: v }; render(); }
+for (const k of ["accent", "background", "text"]) $("#" + k).addEventListener("input", (e) => setTheme(k, e.target.value));
+$("#font").addEventListener("change", (e) => setTheme("font", e.target.value));
+$("#radius").addEventListener("input", (e) => setTheme("radius", Number(e.target.value)));
+$("#position").addEventListener("change", (e) => { ui.chat = { ...(ui.chat || {}), position: e.target.value }; render(); });
+document.querySelectorAll("[role=tab]").forEach(b => b.addEventListener("click", () => { block = b.dataset.block; render(); }));
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { ...H, ...(opts.headers || {}) } });
+  if (r.status === 401) { location.href = "/login"; throw new Error("not signed in"); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "That didn't work. Please try again.");
+  return d;
+}
+function say(text, err) { $("#msg").replaceChildren(UI.el("div", { class: "notice" + (err ? " err" : ""), textContent: text })); }
+async function save(value) {
+  try {
+    const g = await api(`/api/games/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ ui: value }) });
+    ui = g.ui || {}; render(); say(value ? "Saved. Players see the new look the next time they open the game." : "Back to the default look.");
+  } catch (e) { say(e.message, true); }
+}
+$("#form").addEventListener("submit", (e) => { e.preventDefault(); save(ui); });
+$("#reset").addEventListener("click", () => save(null));
+
+api(`/api/games/${id}`).then((g) => {
+  gameTitle = g.title; $("#gtitle").textContent = "“" + g.title + "”"; document.title = "Customize " + g.title;
+  ui = g.ui || {}; render();
+}).catch((e) => say(e.message, true));
+</script>
+</body>
+</html>
