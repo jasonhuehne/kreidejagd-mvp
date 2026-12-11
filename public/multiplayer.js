@@ -43,6 +43,7 @@
   const PRESENCE_INTERVAL_MS = 50; // höchstens 20 Presence-Updates pro Sekunde
 
   // Kurzer Raumcode ohne verwechselbare Zeichen (kein I, L, O, 0, 1), gut am Handy einzutippen
+  const DEFAULT_ROOM = "MAIN";
   function randomRoomId() {
     const abc = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     let s = "";
@@ -72,11 +73,14 @@
     const url = new URL(location.href);
     let roomId = opts.room || opts.code || url.searchParams.get("room");
     if (roomId) roomId = String(roomId).trim().toUpperCase(); // Codes gelten ohne Groß-/Kleinschreibung
-    if (!roomId) {
+    // Ohne Raum im Link landen alle in der Standard-Lobby des Spiels ("MAIN"). Eine weitere Lobby mit eigenem Code
+    // gibt es nur auf Wunsch (join({ newRoom: true })), begrenzt durch die Anzahl Lobbys pro Spiel (Plan).
+    if (!roomId && opts.newRoom) {
       roomId = randomRoomId();
       url.searchParams.set("room", roomId);
       try { history.replaceState(null, "", url); } catch { /* manche Sandboxen erlauben das nicht */ }
     }
+    if (!roomId) roomId = DEFAULT_ROOM;
     const server = opts.server || global.MULTIPLAYER_SERVER || defaultServer();
     const game = opts.game || global.MULTIPLAYER_GAME; // vom Hosting gesetzt: Räume gehören zu diesem Spiel
     let myName = opts.name || loadName();
@@ -208,7 +212,7 @@
         },
         inviteLink() {
           const u = new URL(location.href);
-          u.searchParams.set("room", roomId);
+          if (roomId === DEFAULT_ROOM) u.searchParams.delete("room"); else u.searchParams.set("room", roomId);
           return u.toString();
         },
         leave() {
@@ -447,7 +451,7 @@
   const whenBody = () => document.body ? Promise.resolve() : new Promise(r => document.addEventListener("DOMContentLoaded", r, { once: true }));
   function newRoomUrl(code) {
     const u = new URL(location.href);
-    if (code) u.searchParams.set("room", code.trim().toUpperCase()); else u.searchParams.delete("room");
+    u.searchParams.set("room", code ? code.trim().toUpperCase() : randomRoomId()); // ohne Code: neue Lobby
     return u.toString();
   }
   async function copy(text, btn, label) {
