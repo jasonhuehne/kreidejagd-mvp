@@ -17,6 +17,7 @@ const { createOAuth, OAuthError } = require("./lib/oauth");
 const { createMailer } = require("./lib/mail");
 const bundle = require("./lib/bundle");
 const { parseTrustProxy, createClientInfo, APP_SECURITY_HEADERS } = require("./lib/net");
+const { ADDRESS_MIN, ADDRESS_MAX } = require("./lib/address");
 const { limitsFor, maxOverPlans, SERVER: SERVER_LIMITS, DEFAULT_PLAN } = require("./lib/limits");
 
 const CONFIG = {
@@ -28,6 +29,9 @@ const CONFIG = {
   // Leer lassen = alles auf einem Host (lokal). Ist GAMES_ORIGIN gesetzt, liefert dieser Host nur noch Spiele aus.
   appOrigin: (process.env.APP_ORIGIN || "").replace(/\/$/, ""),
   gamesOrigin: (process.env.GAMES_ORIGIN || "").replace(/\/$/, ""),
+  // GAME_SUBDOMAINS=1 (nur mit GAMES_ORIGIN): jedes Spiel unter eigener Subdomain, <adresse>.<spiele-domain>.
+  // Braucht Wildcard-DNS (*.<spiele-domain>) und ein Wildcard-Zertifikat. Aus = Pfade /g/<adresse>/ (z. B. Demo auf fly.dev).
+  gameSubdomains: process.env.GAME_SUBDOMAINS === "1",
   adminEmails: (process.env.ADMIN_EMAILS || "").split(",").map(e => e.trim().toLowerCase()).filter(Boolean),
   killSwitch: process.env.KILL_SWITCH === "1", // Notschalter ohne Browser: KILL_SWITCH=1 node server.js
   devMode: process.env.NODE_ENV !== "production",  // lokal: Login-Link direkt anzeigen, erster Account wird Admin
@@ -43,7 +47,9 @@ if (!CONFIG.devMode && !CONFIG.baseUrl && !CONFIG.appOrigin) {
 }
 if (!CONFIG.devMode && !CONFIG.adminEmails.length) console.warn("Hinweis: ADMIN_EMAILS ist leer, in Produktion gibt es dann keinen Admin.");
 const PUBLIC_DIR = path.join(__dirname, "public");
-const GAME_ID_RE = /^[a-z0-9]{6,16}$/;
+// Adresse eines Spiels im Link: zufällige ID (8 Zeichen) oder Wunsch-Adresse (Pro, lib/address.js)
+const GAME_ADDR_RE = /^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$/;
+const findGame = (a) => (GAME_ADDR_RE.test(a) && store.gameByAddress(a)) || null;
 
 const store = createStore(CONFIG.dataDir);
 const mailer = createMailer({ devMailer: createDevMailer(), siteName: CONFIG.siteName, devMode: CONFIG.devMode, log: (s) => console.log(s) });
@@ -88,6 +94,27 @@ const appUrl = (req) => CONFIG.appOrigin || baseUrl(req);
 const gamesUrl = (req) => CONFIG.gamesOrigin || baseUrl(req);
 const hostOf = (o) => { try { return o ? new URL(o).host : null; } catch { return null; } };
 const GAMES_HOST = hostOf(CONFIG.gamesOrigin);
+const SUBDOMAINS = !!(GAMES_HOST && CONFIG.gameSubdomains);
+if (CONFIG.gameSubdomains && !GAMES_HOST) console.warn("Hinweis: GAME_SUBDOMAINS=1 braucht GAMES_ORIGIN, Spiele bleiben unter /g/<adresse>/.");
+// Öffentlicher Link eines Spiels (Wunsch-Adresse, sonst ID); rest = Pfad im Spiel samt Query
+function gameUrl(g, req, rest = "/") {
+  const a = g.address || g.id;
+  if (SUBDOMAINS) { const u = new URL(CONFIG.gamesOrigin); return `${u.protocol}//${a}.${u.host}${rest}`; }
+  return `${gamesUrl(req)}/g/${a}${rest}`;
+}
+// Wie eine Adresse im Link aussieht (fürs Dashboard): Vorsilbe und Nachsilbe um den Namen
+function addressBase(req) {
+  if (SUBDOMAINS) { const u = new URL(CONFIG.gamesOrigin); return { before: `${u.protocol}//`, after: `.${u.host}/` }; }
+  return { before: `${CONFIG.gamesOrigin || "" }/g/`, after: "/" };
+}
+// Subdomain eines Spiels aus dem Host-Header (nur im Subdomain-Modus), sonst null
+function subdomainOf(req) {
+  if (!SUBDOMAINS) return null;
+  const h = String(req.headers.host || "").toLowerCase();
+  if (!h.endsWith("." + GAMES_HOST)) return null;
+  const label = h.slice(0, -GAMES_HOST.length - 1);
+  return GAME_ADDR_RE.test(label) ? label : "";
+}
 
 // Admin: in Produktion nur über ADMIN_EMAILS. Lokal zusätzlich der erste Account (role "admin").
 const isAdmin = (user) => !!user && (CONFIG.adminEmails.includes(user.email) || (CONFIG.devMode && user.role === "admin"));
@@ -119,6 +146,7 @@ const leaderboards = createLeaderboards({
 
 const games = createGames({
   store, limitsFor, allow, isAdmin,
+  blockedWords: () => mod.settings().blockedWords || [],
   uploadsPaused: () => mod.settings().killSwitch,
   checkUpload: (draft, files) => mod.checkUpload(draft, files),
   afterSave: (g) => { if (mod.offlineReason(g)) relay.closeGame(g.id); },
@@ -127,7 +155,7 @@ const games = createGames({
 function gameView(g, req) {
   return {
     id: g.id, title: g.title, description: g.description, visibility: g.visibility,
-    url: `${gamesUrl(req)}/g/${g.id}/`, views: g.views, bytes: g.bytes, fileCount: (g.files || []).length,
+    url: gameUrl(g, req), address: g.address || null, oldAddresses: g.oldAddresses || [], idUrl: gameUrl({ id: g.id }, req), views: g.views, bytes: g.bytes, fileCount: (g.files || []).length,
     createdAt: g.createdAt, updatedAt: g.updatedAt,
     live: relay.gameStats(g.id),
     leaderboards: store.leaderboardNames(g.id).length,
@@ -142,7 +170,8 @@ function userLimits(user) {
   const l = limitsFor(user.plan), h = l.hosting;
   const usedBytes = store.gamesByOwner(user.id).reduce((n, g) => n + (g.bytes || 0), 0);
   return { plan: l.plan, maxGames: h.maxGamesPerUser, maxBytes: h.maxGameBytes, maxFileBytes: h.maxFileBytes, maxFiles: h.maxFiles,
-    maxAccountBytes: h.maxAccountBytes, usedBytes, maxPlayersPerRoom: l.relay.maxPlayersPerRoom, leaderboards: l.leaderboard.maxBoards };
+    maxAccountBytes: h.maxAccountBytes, usedBytes, maxPlayersPerRoom: l.relay.maxPlayersPerRoom, leaderboards: l.leaderboard.maxBoards,
+    customAddress: h.customAddress || isAdmin(user), addressPattern: { min: ADDRESS_MIN, max: ADDRESS_MAX }, addressBase: addressBase() };
 }
 
 // Spielinhalt aus einer REST-Anfrage: HTML-Datei, ZIP oder JSON { files: [{ path, content, encoding }] }
@@ -156,7 +185,7 @@ async function readGameInput(req) {
   if (type === "application/json") {
     let b; try { b = JSON.parse(body.toString("utf8")); } catch { throw new GameError(400, "Invalid JSON."); }
     if (!b || (b.files === undefined && b.html === undefined)) throw new GameError(400, "Send { files: [{ path, content, encoding }] } or { html }.");
-    return { files: b.files, html: b.html, removeFiles: b.removeFiles, title: b.title, visibility: b.visibility };
+    return { files: b.files, html: b.html, removeFiles: b.removeFiles, title: b.title, visibility: b.visibility, address: b.address };
   }
   return { html: body.toString("utf8") };
 }
@@ -306,6 +335,13 @@ async function handleAdmin(req, res, p, admin, url) {
       } else if (b.action === "approve") { // freigeben: wieder online, offene Meldungen abgewiesen
         store.updateGame(game.id, { status: "active", statusBy: actor, statusAt: Date.now(), statusNote: note, notifiedAt: null });
         closeReports("dismissed");
+      } else if (b.action === "reset-address" || b.action === "release-address") {
+        // Anstößige oder irreführende Wunsch-Adresse: zurück auf die ID. "reset" lässt den Namen für dieses Spiel
+        // belegt (alte Links leiten weiter), "release" gibt ihn frei und alte Links enden auf 404.
+        if (!game.address && !(game.oldAddresses || []).length) return fail(res, 400, "This game has no custom address.");
+        games.resetAddress(game.id, { release: b.action === "release-address" });
+        mod.audit(actor, "game-" + b.action, game.id, `${game.title} · ${[game.address, ...(game.oldAddresses || [])].filter(Boolean).join(", ")}${note ? " · " + note : ""}`);
+        return json(res, 200, adminGame(store.gameById(game.id), req));
       } else if (b.action === "delete") {
         closeReports("resolved");
         relay.closeGame(game.id);
@@ -331,6 +367,12 @@ async function handleAdmin(req, res, p, admin, url) {
       for (const g of store.gamesByOwner(u.id)) relay.closeGame(g.id);
     } else if (b.action === "unblock") {
       store.updateUser(u.id, { blocked: false, blockedNote: note });
+    } else if (b.action === "plan") {
+      // Plan von Hand setzen, solange es noch keine Bezahlung gibt (z. B. Pro für Tests und Demo)
+      if (!["free", "pro"].includes(b.plan)) return fail(res, 400, "Unknown plan.");
+      store.updateUser(u.id, { plan: b.plan });
+      mod.audit(actor, "user-plan", u.email, b.plan + (note ? " · " + note : ""));
+      return json(res, 200, { ok: true });
     } else return fail(res, 400, "Unknown action.");
     mod.audit(actor, "user-" + b.action, u.email, note);
     return json(res, 200, { ok: true });
@@ -402,9 +444,14 @@ async function handle(req, res) {
 
   if (p === "/health") return json(res, 200, { ok: true, version: VERSION, ...relay.stats() });
 
+  // Subdomain pro Spiel: meinspiel.<spiele-domain>/img/a.png wird intern zu /g/meinspiel/img/a.png
+  const sub = subdomainOf(req);
+  if (sub === "") { res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }); return res.end("Game not found."); }
+  if (sub && !(/^\/g\//.test(p) || p === "/multiplayer.js" || p === "/host.js")) p = `/g/${sub}${p}`;
+
   // Getrennte Domains: Der Spiele-Host liefert nur Spiele und SDK aus, nie Login, Dashboard oder Admin.
   if (GAMES_HOST) {
-    const onGamesHost = req.headers.host === GAMES_HOST;
+    const onGamesHost = req.headers.host === GAMES_HOST || !!sub;
     const gamePath = /^\/g\//.test(p) || p === "/multiplayer.js" || p === "/host.js";
     if (onGamesHost && !gamePath) { res.writeHead(p === "/" ? 302 : 404, p === "/" ? { location: appUrl(req) + "/" } : {}); return res.end(); }
     if (!onGamesHost && /^\/g\//.test(p)) { res.writeHead(301, { location: CONFIG.gamesOrigin + req.url }); return res.end(); }
@@ -478,9 +525,9 @@ async function handle(req, res) {
   }
 
   // ----- Melden (ohne Account) -----
-  const rm = p.match(/^\/api\/report\/([a-z0-9]+)$/);
+  const rm = p.match(/^\/api\/report\/([a-z0-9-]+)$/);
   if (rm) {
-    const game = GAME_ID_RE.test(rm[1]) && store.gameById(rm[1]);
+    const found = findGame(rm[1]), game = found && found.game;
     if (!game) return fail(res, 404, "This game doesn't exist (anymore).");
     if (req.method === "GET") return json(res, 200, { id: game.id, title: game.title, reasons: REPORT_REASONS });
     if (req.method === "POST") {
@@ -548,7 +595,7 @@ async function handle(req, res) {
     }
     if (p === "/api/games" && req.method === "POST") {
       const input = await readGameInput(req);
-      const game = games.publish(user, input, { title: url.searchParams.get("title") || input.title, visibility: url.searchParams.get("visibility") || input.visibility });
+      const game = games.publish(user, input, { title: url.searchParams.get("title") || input.title, visibility: url.searchParams.get("visibility") || input.visibility, address: url.searchParams.get("address") || input.address || undefined });
       return json(res, 201, gameView(game, req));
     }
     // Bestenlisten eines eigenen Spiels ansehen und zurücksetzen
@@ -557,6 +604,14 @@ async function handle(req, res) {
       const game = games.owned(user, lbm[1]);
       if (!lbm[2] && req.method === "GET") return json(res, 200, { leaderboards: leaderboards.list(game.id), limits: leaderboards.limits(game.id) });
       if (lbm[2] && req.method === "DELETE") { leaderboards.reset(game.id, lbm[2]); return json(res, 200, { ok: true }); }
+    }
+    // Wunsch-Adresse (Pro): { address: "meinspiel" } setzen/ändern, { address: null } entfernen
+    const am = p.match(/^\/api\/games\/([a-z0-9]+)\/address$/);
+    if (am && req.method === "PUT") {
+      const game = games.owned(user, am[1]);
+      const b = await readJson(req);
+      if (b.address === undefined) return fail(res, 400, "Send { address: \"my-game\" } or { address: null }.");
+      return json(res, 200, gameView(games.update(user, game.id, { address: b.address }), req));
     }
     const m = p.match(/^\/api\/games\/([a-z0-9]+)$/);
     if (m) {
@@ -591,11 +646,11 @@ async function handle(req, res) {
   if (p === "/g/multiplayer.js") return serveStatic(req, res, "/multiplayer.js"); // falls ein Spiel das SDK relativ einbindet
   // ----- Bestenliste eines Spiels (vom Spiel aus, ohne Account): /g/<id>/_lb/<board> -----
   // Spiele laufen in der Sandbox (Origin "null"), deshalb CORS für alle; ohne Cookies, nur öffentliche Daten.
-  const lb = p.match(/^\/g\/([a-z0-9]+)\/_lb\/([A-Za-z0-9_-]{1,32})$/);
+  const lb = p.match(/^\/g\/([a-z0-9-]+)\/_lb\/([A-Za-z0-9_-]{1,32})$/);
   if (lb) {
     const cors = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type" };
     if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
-    const game = GAME_ID_RE.test(lb[1]) && store.gameById(lb[1]);
+    const found = findGame(lb[1]), game = found && found.game;
     if (!game || mod.settings().killSwitch || mod.offlineReason(game)) return json(res, 404, { error: "This game doesn't exist (anymore)." }, cors);
     try {
       if (req.method === "GET") {
@@ -610,14 +665,17 @@ async function handle(req, res) {
     } catch (e) { if (e.status) return json(res, e.status, { error: e.message }, cors); throw e; }
     return json(res, 405, { error: "Method not allowed." }, cors);
   }
-  const g = p.match(/^\/g\/([a-z0-9]+)(\/.*)?$/);
+  const g = p.match(/^\/g\/([a-z0-9-]+)(\/.*)?$/);
   if (g && (req.method === "GET" || req.method === "HEAD")) {
-    const game = GAME_ID_RE.test(g[1]) && store.gameById(g[1]);
+    const found = findGame(g[1]), game = found && found.game;
     if (mod.settings().killSwitch) return sendOffline(req, res, "kill");
     const notFound = (text = "This game doesn't exist (anymore).") => { res.writeHead(404, { "content-type": "text/plain; charset=utf-8", "access-control-allow-origin": "*" }); return res.end(text); };
     if (!game || !game.version) return notFound();
     // Alte Links ohne Schrägstrich am Ende: umleiten (Raum-Parameter bleiben erhalten)
-    if (!g[2]) { res.writeHead(301, { location: `/g/${game.id}/${url.search}` }); return res.end(); }
+    // Frühere Wunsch-Adresse (umbenannt oder zurückgesetzt): auf die aktuelle Adresse weiterleiten, Raum bleibt erhalten.
+    // Im Subdomain-Modus auch /g/<adresse>/ auf dem Spiele-Host zur Subdomain.
+    if (found.moved || (SUBDOMAINS && sub !== g[1])) { res.writeHead(301, { location: gameUrl(game, req, (g[2] || "/") + url.search) }); return res.end(); }
+    if (!g[2]) { res.writeHead(301, { location: `/g/${g[1]}/${url.search}` }); return res.end(); }
     let rel;
     try { rel = decodeURIComponent(g[2].slice(1)); } catch { return notFound("File not found."); }
     if (rel === "" || rel.endsWith("/")) rel += "index.html";
