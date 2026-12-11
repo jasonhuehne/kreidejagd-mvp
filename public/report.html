@@ -75,7 +75,7 @@ $("#f").addEventListener("submit", async (e) => {
   $("#send").disabled = true;
   try {
     const r = await fetch("/api/report/" + encodeURIComponent(id), {
-      method: "POST", headers: { "content-type": "application/json", "x-requested-with": "spielhafen" },
+      method: "POST", headers: { "content-type": "application/json", "x-requested-with": "app" },
       body: JSON.stringify({ reason, text: $("#text").value, email: $("#email").value }),
     });
     const d = await r.json().catch(() => ({}));

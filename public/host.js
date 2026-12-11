@@ -51,14 +51,14 @@
   }
 
   // ---------- Leiste: Hosted with … · Melden · Mitspieler einladen ----------
-  const cfg = global.SPIELHAFEN || {};
-  const site = cfg.name || "Spielhafen";
+  const cfg = global.HOST_INFO || {};
+  const site = cfg.name || "Lobbly";
   let root = null;
   function showBar() {
     if (!document.body) { document.addEventListener("DOMContentLoaded", showBar, { once: true }); return; }
-    if (document.getElementById("__spielhafen")) return;
+    if (document.getElementById("__hostbar")) return;
     const host = document.createElement("div");
-    host.id = "__spielhafen";
+    host.id = "__hostbar";
     host.style.cssText = "position:fixed;right:12px;bottom:12px;z-index:2147483647";
     root = host.attachShadow({ mode: "open" });
     root.innerHTML = `

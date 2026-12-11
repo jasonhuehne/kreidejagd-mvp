@@ -58,9 +58,9 @@
 
   // Nach diesen Schließ-Codes nicht neu verbinden (siehe lib/relay.js): falsche ID, Raum voll,
   // fremde Seite, Spiel weg/gesperrt, von neuer Verbindung ersetzt, Wartung (Notschalter)
-  const FINAL_CODES = new Set([4000, 4001, 4002, 4003, 4004, 4008, 4009, 4010, 4011, 4503]);
+  const FINAL_CODES = new Set([4000, 4001, 4002, 4003, 4004, 4008, 4009, 4010, 4011, 4012, 4503]);
   const CODE_NAMES = { 4000: "bad_room", 4001: "full", 4002: "locked", 4003: "origin", 4004: "gone", 4008: "idle", 4010: "kicked",
-    4011: "game_full", 4013: "server_full", 4029: "too_many", 4503: "maintenance" };
+    4011: "game_full", 4012: "rooms_full", 4013: "server_full", 4029: "too_many", 4503: "maintenance" };
   const RETRY_FOR_MS = 2 * 60 * 1000; // so lange wird nach einem Abbruch versucht, wieder reinzukommen
   const QUEUE_MAX = 100;              // Nachrichten, die während eines Abbruchs gesendet werden, warten hier
 
@@ -236,6 +236,7 @@
               if (!m.resumed) me = { id: m.id, name: m.name }; // neuer Platz (z. B. zu lange weg): neue ID
               else me.name = m.name;
               myKey = m.key;
+              if (m.room) roomId = m.room; // der Server kann einen anderen Raum zuweisen (z. B. ein Raum pro Spiel)
               attempt = 0; offlineSince = 0;
               peers.clear();
               for (const p of m.peers) peers.set(p.peer, { peer: p.peer, name: p.name, presence: p.presence });
@@ -319,7 +320,7 @@
             closed = true; setStatus("closed");
             const code = CODE_NAMES[ev.code] || "connect_failed";
             const text = { full: "Room is full", locked: "Game already started", gone: "Game not found", kicked: "Removed from this room",
-              game_full: "Too many players in this game right now", server_full: "Server is busy, try again in a minute" }[code];
+              game_full: "This game is full right now", rooms_full: "No free room in this game right now", server_full: "Server is busy, try again in a minute" }[code];
             reject(Object.assign(new Error(text || ev.reason || "Verbindung zum Server fehlgeschlagen"), { code }));
             return;
           }
@@ -443,7 +444,7 @@
         el("form", { className: "row", on: { submit: (e) => { e.preventDefault(); room.chat.send(input.value); input.value = ""; } } },
           input, el("button", { type: "submit", className: "primary" }, "Send"))));
     root.append(box);
-    const report = (global.SPIELHAFEN || {}).report;
+    const report = (global.HOST_INFO || {}).report;
     function line(m) {
       if (m.system) return el("div", { className: "line" }, el("span", { className: "sys" }, m.text));
       const mine = room.me && m.from === room.me.id;

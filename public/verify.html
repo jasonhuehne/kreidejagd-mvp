@@ -39,7 +39,7 @@
   if (!token) location.replace("/login?expired=1");
   btn.addEventListener("click", async () => {
     btn.disabled = true;
-    const r = await fetch("/auth/verify", { method: "POST", headers: { "content-type": "application/json", "x-requested-with": "spielhafen" },
+    const r = await fetch("/auth/verify", { method: "POST", headers: { "content-type": "application/json", "x-requested-with": "app" },
       body: JSON.stringify({ token, next: qs.get("next") }) }).catch(() => null);
     const d = r ? await r.json().catch(() => ({})) : {};
     if (r && r.ok) return location.replace(d.next || "/dashboard");
