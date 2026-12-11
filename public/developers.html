@@ -69,7 +69,8 @@ curl -X POST "<span class="origin"></span>/api/games" \
           <dl>
             <dt>Sandbox</dt><dd>Games run under a CSP sandbox on a separate domain, with no access to cookies or the platform.</dd>
             <dt>Checks</dt><dd>Every upload is scanned for phishing, miners and redirects. Players can report a game from the in-game badge.</dd>
-            <dt>Limits</dt><dd>One HTML file, a ZIP or a folder with an index.html: on the Free plan up to 20 MB per multiplayer game (50 MB for singleplayer games), 5 MB per file, 300 files and 10 games per account. Players never need an account. <a href="/#pricing">Compare plans</a>.</dd>
+            <dt>Network</dt><dd>Games may only talk to their own host (files, multiplayer, leaderboard). Connections to other servers are blocked, so multiplayer always runs through {{SITE_NAME}}'s rooms, filters and limits. Images, fonts and scripts from CDNs still load.</dd>
+            <dt>Limits</dt><dd>One HTML file, a ZIP or a folder with an index.html: on the Free plan up to 20 MB per multiplayer game (50 MB for singleplayer games), 5 MB per file, 300 files and 10 games per account. Players never need an account. Every limit, per plan and game type: <a href="/limits">limits page</a> · <a href="/#pricing">Compare plans</a>.</dd>
           </dl>
         </div>
       </details>
