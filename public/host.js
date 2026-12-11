@@ -39,7 +39,8 @@
         get me() { return room.me; },
         get state() { return room.state; }, setState: room.setState, onState: room.onState,
         get host() { return room.host; }, get isHost() { return room.isHost; }, onHost: room.onHost, setHost: room.setHost,
-        get lobby() { return room.lobby; }, onLobby: room.onLobby, setLobby: room.setLobby, kick: room.kick,
+        get lobby() { return room.lobby; }, onLobby: room.onLobby, setLobby: room.setLobby, kick: room.kick, mute: room.mute,
+        get code() { return room.code; }, get singleRoom() { return room.singleRoom; }, chat: room.chat, setName: room.setName,
         get status() { return room.status; }, onStatus: room.onStatus,
       })).catch(() => null); // ohne Verbindung: Spiel läuft allein weiter
     }

@@ -89,7 +89,7 @@
       const statusListeners = new Set();  // fn(status)
       const stateListeners = new Set(), hostListeners = new Set(), lobbyListeners = new Set();
       let state = {}, host = null, lobby = { maxPlayers: 16, locked: false, started: false };
-      let chatLog = [], muted = new Set();
+      let chatLog = [], muted = new Set(), singleRoom = false;
       const chatListeners = new Set();
       let ws = null;
       let me = null, myKey = null;
@@ -144,6 +144,7 @@
       const room = {
         get id() { return roomId; },
         get code() { return roomId; },
+        get singleRoom() { return singleRoom; }, // Spiel hat nur einen Raum: kein Code nötig, der Link reicht
         get me() { return me; },
         // "connected", "reconnecting" (Verbindung kurz weg, wird automatisch wiederhergestellt) oder "closed"
         get status() { return status; },
@@ -236,6 +237,7 @@
               if (!m.resumed) me = { id: m.id, name: m.name }; // neuer Platz (z. B. zu lange weg): neue ID
               else me.name = m.name;
               myKey = m.key;
+              singleRoom = !!m.singleRoom;
               if (m.room) roomId = m.room; // der Server kann einen anderen Raum zuweisen (z. B. ein Raum pro Spiel)
               attempt = 0; offlineSince = 0;
               peers.clear();
@@ -364,40 +366,65 @@
   //   Multiplayer.chatBox(room)           // Chat-Fenster ohne Lobby
   // ======================================================================================
   const UI_CSS = `
-    :host { all: initial; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1c2420; }
+    :host { all: initial; font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1c2420; }
     * { box-sizing: border-box; }
-    .ov { position: fixed; inset: 0; background: rgba(28,36,32,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
-    .card { background: #fbfaf6; border-radius: 16px; width: min(440px, 100%); max-height: 100%; overflow: auto; padding: 20px;
-            box-shadow: 0 10px 40px rgba(0,0,0,.25); border: 1px solid rgba(28,36,32,.12); }
-    h2 { margin: 0 0 4px; font-size: 20px; }
-    .muted { color: #5f6a63; font-size: 13px; }
-    .code { font: 700 34px/1 ui-monospace, monospace; letter-spacing: .12em; margin: 12px 0 6px; }
-    .row { display: flex; gap: 8px; align-items: center; }
-    .row > input { flex: 1; min-width: 0; }
-    input { font: inherit; padding: 8px 10px; border: 1px solid #cfcdc2; border-radius: 8px; background: #fff; color: inherit; }
-    button { font: 600 13px/1.2 inherit; font-family: inherit; border: 1px solid #1c2420; border-radius: 8px; padding: 8px 12px; background: #fff; color: #1c2420; cursor: pointer; }
+    .ov { position: fixed; inset: 0; background: rgba(20,26,23,.62); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+          display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .card { background: #f6f5f0; border-radius: 14px; width: min(400px, 100%); max-height: 100%; overflow: auto;
+            border: 2px solid #1c2420; box-shadow: 6px 6px 0 #1c2420; }
+    .top { background: #1c2420; color: #f6f5f0; padding: 14px 18px 16px; }
+    .eyebrow { font: 700 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .14em; text-transform: uppercase; color: #a9dc76; }
+    h2 { margin: 6px 0 0; font-size: 22px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; }
+    .body { padding: 16px 18px 18px; }
+    .label { font: 700 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .1em; text-transform: uppercase; color: #5f6a63; margin: 0 0 8px; }
+    .invite { display: flex; gap: 10px; align-items: stretch; }
+    .tiles { display: flex; gap: 4px; }
+    .tile { width: 34px; height: 42px; display: grid; place-items: center; background: #fff; border: 2px solid #1c2420; border-radius: 6px;
+            font: 800 22px/1 ui-monospace, SFMono-Regular, Menlo, monospace; box-shadow: 0 2px 0 #1c2420; }
+    button { font: 700 13px/1 inherit; font-family: inherit; border: 2px solid #1c2420; border-radius: 8px; padding: 9px 12px; background: #fff; color: #1c2420;
+             cursor: pointer; box-shadow: 0 2px 0 #1c2420; transition: transform .06s, box-shadow .06s; }
+    button:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
     button.primary { background: #a9dc76; }
-    button.small { padding: 3px 7px; font-size: 12px; border-color: #cfcdc2; }
-    button:disabled { opacity: .5; cursor: default; }
-    ul { list-style: none; margin: 8px 0; padding: 0; }
-    li { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid rgba(28,36,32,.08); }
-    li .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .tag { font-size: 11px; padding: 1px 6px; border-radius: 99px; background: #eceade; color: #3b463f; }
-    .tag.host { background: #a9dc76; color: #1c2420; }
-    .sec { margin-top: 16px; }
-    .msg { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: #fff3d6; }
-    .chat { position: fixed; left: 12px; bottom: 12px; width: min(300px, calc(100vw - 24px)); background: rgba(251,250,246,.96);
-            border-radius: 12px; border: 1px solid rgba(28,36,32,.15); box-shadow: 0 4px 18px rgba(0,0,0,.15); }
-    .chat .head { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; cursor: pointer; font-weight: 600; font-size: 13px; }
-    .chat .body { display: none; padding: 0 10px 10px; }
+    button.wide { width: 100%; padding: 13px; font-size: 15px; }
+    button.ghost { border: 0; box-shadow: none; background: none; padding: 4px 6px; color: #5f6a63; }
+    button.ghost:hover { color: #1c2420; }
+    button.chip { padding: 5px 8px; font-size: 12px; box-shadow: none; border-width: 1.5px; border-color: #cfcdc2; }
+    button:disabled { opacity: .55; cursor: default; box-shadow: none; }
+    .grow { flex: 1; }
+    input { font: inherit; padding: 9px 10px; border: 2px solid #cfcdc2; border-radius: 8px; background: #fff; color: inherit; min-width: 0; }
+    input:focus { outline: none; border-color: #1c2420; }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .row > input { flex: 1; }
+    .sec { margin-top: 18px; }
+    ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+    li { background: #fff; border: 1.5px solid #e2e1d8; border-radius: 10px; padding: 7px 8px; }
+    li.me { border-color: #a9dc76; background: #f4faec; }
+    .p { display: flex; align-items: center; gap: 9px; }
+    .av { width: 26px; height: 26px; border-radius: 6px; flex: none; display: grid; place-items: center;
+          font: 800 13px/1 ui-monospace, monospace; color: #1c2420; border: 1.5px solid #1c2420; }
+    .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+    .n input { width: 100%; padding: 4px 6px; border-width: 1.5px; font-weight: 600; }
+    .tag { font: 700 10px/1 ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; padding: 4px 6px; border-radius: 5px; background: #efeee7; color: #3b463f; }
+    .tag.host { background: #1c2420; color: #a9dc76; }
+    .acts { display: flex; gap: 6px; margin: 8px 0 1px 35px; flex-wrap: wrap; }
+    .empty { border-style: dashed; background: transparent; color: #8a938c; text-align: center; font-size: 13px; padding: 9px; }
+    .wait { text-align: center; color: #5f6a63; padding: 10px; border: 2px dashed #cfcdc2; border-radius: 10px; font-weight: 600; }
+    .dots::after { content: "…"; }
+    .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 12px; color: #5f6a63; }
+    .msg { margin: 0; padding: 10px 12px; border-radius: 10px; background: #fbf3e2; border: 1.5px solid #e9d6a8; font-weight: 600; }
+    .chat { position: fixed; left: 12px; bottom: 12px; width: min(300px, calc(100vw - 24px)); background: #f6f5f0;
+            border-radius: 12px; border: 2px solid #1c2420; box-shadow: 3px 3px 0 #1c2420; overflow: hidden; }
+    .chat .head { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; cursor: pointer; font-weight: 700; font-size: 13px; background: #1c2420; color: #f6f5f0; }
+    .chat .body { display: none; padding: 8px 10px 10px; }
     .chat.open .body { display: block; }
-    .lines { height: 180px; overflow-y: auto; font-size: 13px; margin-bottom: 6px; }
-    .line { padding: 2px 0; word-wrap: break-word; }
+    .lines { height: 180px; overflow-y: auto; font-size: 13px; margin-bottom: 8px; }
+    .line { padding: 3px 0; word-wrap: break-word; }
     .line b { margin-right: 4px; }
-    .line .sys { color: #8a5a00; }
-    .line a { color: #8b938e; font-size: 11px; margin-left: 4px; text-decoration: none; }
-    .badge { background: #a9dc76; border-radius: 99px; padding: 0 6px; font-size: 11px; }
+    .line .sys { color: #9a6a12; }
+    .line a { color: #8a938c; font-size: 11px; margin-left: 4px; text-decoration: none; }
+    .badge { background: #a9dc76; color: #1c2420; border-radius: 99px; padding: 1px 7px; font-size: 11px; }
   `;
+
   function el(tag, props = {}, ...kids) {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(props)) {
@@ -468,22 +495,36 @@
   }
 
   // ---------- Lobby ----------
+  // Farbe pro Spieler aus der ID: gleiche Person = gleiche Farbe auf allen Geräten
+  const AV_COLORS = ["#a9dc76", "#f3d36b", "#8fc7e8", "#f2a6a0", "#c9b2ee", "#f6b878", "#9fdcc8", "#e8e3a0"];
+  function avatar(p) {
+    let h = 0; for (const ch of String(p.peer)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const a = el("span", { className: "av", textContent: (p.name || "?").trim().charAt(0).toUpperCase() || "?" });
+    a.style.background = AV_COLORS[h % AV_COLORS.length];
+    return a;
+  }
+
   async function lobby(opts = {}) {
     await whenBody();
     const { host: overlay, root } = mount("__mp_lobby", 2147483601);
-    const card = el("div", { className: "card", role: "dialog", "aria-modal": "true" });
+    const card = el("div", { className: "card", role: "dialog", "aria-modal": "true", "aria-label": "Lobby" });
     root.append(el("div", { className: "ov" }, card));
     const title = opts.title || document.title || "Game lobby";
+    const head = () => el("div", { className: "top" }, el("div", { className: "eyebrow" }, "Lobby"), el("h2", {}, title));
 
-    let room = opts.room;
+    // opts.room: ein schon verbundener Raum (Objekt) oder ein Raumcode (Text) für join
+    let room = opts.room && typeof opts.room === "object" ? opts.room : null;
     if (!room) {
-      card.replaceChildren(el("h2", {}, title), el("p", { className: "muted" }, "Connecting…"));
+      card.replaceChildren(head(), el("div", { className: "body" }, el("div", { className: "wait dots" }, "Connecting")));
       try { room = await join(opts); }
       catch (err) {
-        if (err.code === "full" || err.code === "locked" || err.code === "kicked") {
-          const text = { full: "This room is full.", locked: "This game has already started.", kicked: "You were removed from this room." }[err.code];
-          card.replaceChildren(el("h2", {}, title), el("p", { className: "msg" }, text),
-            el("div", { className: "row sec" }, el("button", { className: "primary", on: { click: () => { location.href = newRoomUrl(); } } }, "Start a new room")));
+        const texts = { full: "This room is full.", locked: "This game has already started.", kicked: "You were removed from this room.",
+          game_full: "This game is full right now. Try again in a few minutes.", rooms_full: "There is no free room right now. Try again in a few minutes." };
+        if (texts[err.code]) {
+          const again = err.code === "game_full" || err.code === "rooms_full";
+          card.replaceChildren(head(), el("div", { className: "body" }, el("p", { className: "msg" }, texts[err.code]),
+            el("div", { className: "sec" }, el("button", { className: "primary wide", on: { click: () => { location.href = again ? location.href : newRoomUrl(); } } },
+              again ? "Try again" : "Start a new room"))));
           return new Promise(() => {}); // bleibt hier; der Knopf lädt die Seite neu
         }
         overlay.remove();
@@ -494,56 +535,63 @@
     if (room.isHost && opts.maxPlayers) room.setLobby({ maxPlayers: opts.maxPlayers });
     const chat = opts.chat === false ? null : chatBox(room, { open: false });
 
-    let resolveStart, firstStart = true;
+    let resolveStart, firstStart = true, openActs = null, editing = false;
     const started = new Promise(r => { resolveStart = r; });
+
+    function playerRow(p) {
+      const isHost = room.host === p.peer;
+      let nameEl;
+      if (p.me && editing) {
+        const inp = el("input", { value: room.me.name || "", maxLength: 24, "aria-label": "Your name" });
+        nameEl = el("form", { className: "n", on: { submit: (e) => { e.preventDefault(); editing = false; room.setName(inp.value); render(); } } }, inp);
+        setTimeout(() => { inp.focus(); inp.select(); }, 0);
+        inp.addEventListener("blur", () => { if (editing) { editing = false; room.setName(inp.value); render(); } });
+      } else nameEl = el("span", { className: "n", title: p.name || "" }, p.name || "Player");
+      const row = el("div", { className: "p" }, avatar(p), nameEl,
+        p.muted ? el("span", { className: "tag" }, "muted") : null,
+        isHost ? el("span", { className: "tag host" }, "Host") : null,
+        p.me && !editing ? el("button", { type: "button", className: "ghost", title: "Change your name", on: { click: () => { editing = true; render(); } } }, "Edit") : null,
+        room.isHost && !p.me ? el("button", { type: "button", className: "ghost", "aria-label": "Player options", on: { click: () => { openActs = openActs === p.peer ? null : p.peer; render(); } } }, "•••") : null);
+      const li = el("li", { className: p.me ? "me" : "" }, row);
+      if (room.isHost && !p.me && openActs === p.peer) {
+        li.append(el("div", { className: "acts" },
+          el("button", { type: "button", className: "chip", on: { click: () => { openActs = null; room.setHost(p.peer); } } }, "Make host"),
+          el("button", { type: "button", className: "chip", on: { click: () => room.mute(p.peer, !p.muted) } }, p.muted ? "Unmute in chat" : "Mute in chat"),
+          el("button", { type: "button", className: "chip", on: { click: () => { openActs = null; room.kick(p.peer); } } }, "Remove")));
+      }
+      return li;
+    }
 
     function render() {
       if (room.lobby.started) { overlay.style.display = "none"; return; }
       overlay.style.display = "";
       const players = [{ peer: room.me.id, name: room.me.name, me: true }, ...room.peers()];
       const n = players.length, max = room.lobby.maxPlayers;
-      const nameIn = el("input", { value: room.me.name || "", maxLength: 24, "aria-label": "Your name" });
-      const linkBtn = el("button", { type: "button", on: { click: () => copy(room.inviteLink(), linkBtn, "Copy invite link") } }, "Copy invite link");
-      const codeIn = el("input", { placeholder: "Code", maxLength: 12, "aria-label": "Room code", style: "text-transform:uppercase" });
-      const list = el("ul", {}, ...players.map(p => {
-        const isHost = room.host === p.peer;
-        const li = el("li", {}, el("span", { className: "n" }, p.name || "Player"),
-          isHost ? el("span", { className: "tag host" }, "host") : null,
-          p.me ? el("span", { className: "tag" }, "you") : null,
-          p.muted ? el("span", { className: "tag" }, "muted") : null);
-        if (room.isHost && !p.me) {
-          li.append(
-            el("button", { type: "button", className: "small", title: "Make host", on: { click: () => room.setHost(p.peer) } }, "Make host"),
-            el("button", { type: "button", className: "small", on: { click: () => room.mute(p.peer, !p.muted) } }, p.muted ? "Unmute" : "Mute"),
-            el("button", { type: "button", className: "small", title: "Remove from room", on: { click: () => room.kick(p.peer) } }, "Remove"));
-        }
-        return li;
-      }));
-      const startBtn = room.isHost
-        ? el("button", { type: "button", className: "primary", disabled: n < minPlayers, on: { click: () => room.setLobby({ started: true, locked: opts.lockOnStart !== false }) } },
-            n < minPlayers ? `Waiting for ${minPlayers - n} more…` : "Start game")
-        : el("p", { className: "muted" }, "Waiting for the host to start…");
-      card.replaceChildren(
-        el("h2", {}, title),
-        el("p", { className: "muted" }, "Room code"),
-        el("div", { className: "code" }, room.code),
-        el("div", { className: "row" }, linkBtn),
-        el("div", { className: "sec" }, el("p", { className: "muted" }, "Your name"),
-          el("form", { className: "row", on: { submit: (e) => { e.preventDefault(); room.setName(nameIn.value); } } },
-            nameIn, el("button", { type: "submit" }, "Save"))),
-        el("div", { className: "sec" }, el("p", { className: "muted" }, `Players ${n}${max < 16 ? " / " + max : ""}`), list),
-        el("div", { className: "sec row" }, startBtn,
-          room.isHost ? el("button", { type: "button", title: "No new players can join", on: { click: () => room.setLobby({ locked: !room.lobby.locked }) } },
-            room.lobby.locked ? "Unlock room" : "Lock room") : (room.lobby.locked ? el("span", { className: "tag" }, "locked") : null)),
-        el("div", { className: "sec" }, el("p", { className: "muted" }, "Join another room"),
-          el("form", { className: "row", on: { submit: (e) => { e.preventDefault(); if (codeIn.value.trim()) location.href = newRoomUrl(codeIn.value); } } },
-            codeIn, el("button", { type: "submit" }, "Join"))));
+      const linkBtn = el("button", { type: "button", className: "grow", on: { click: () => copy(room.inviteLink(), linkBtn, "Copy invite link") } }, "Copy invite link");
+      const invite = room.singleRoom
+        ? el("div", { className: "invite" }, linkBtn)
+        : el("div", { className: "invite" }, el("div", { className: "tiles", "aria-label": "Room code " + room.code }, ...[...room.code].map(ch => el("span", { className: "tile" }, ch))), linkBtn);
+      const list = el("ul", {}, ...players.map(playerRow));
+      if (n < minPlayers) list.append(el("li", { className: "empty" }, `Waiting for ${minPlayers - n} more player${minPlayers - n > 1 ? "s" : ""}`));
+      const action = room.isHost
+        ? el("button", { type: "button", className: "primary wide", disabled: n < minPlayers, on: { click: () => room.setLobby({ started: true, locked: opts.lockOnStart !== false }) } }, "Start game")
+        : el("div", { className: "wait" }, el("span", { className: "dots" }, "Waiting for the host to start"));
+      const foot = el("div", { className: "foot" },
+        room.isHost
+          ? el("button", { type: "button", className: "ghost", title: "When locked, nobody new can join", on: { click: () => room.setLobby({ locked: !room.lobby.locked }) } },
+              room.lobby.locked ? "🔒 Room locked · unlock" : "Lock room")
+          : el("span", {}, room.lobby.locked ? "🔒 Room locked" : ""),
+        room.singleRoom ? el("span", {}) : el("button", { type: "button", className: "ghost", on: { click: () => {
+          const code = window.prompt ? window.prompt("Room code") : ""; if (code && code.trim()) location.href = newRoomUrl(code);
+        } } }, "Join with a code"));
+      card.replaceChildren(head(), el("div", { className: "body" },
+        el("p", { className: "label" }, room.singleRoom ? "Invite friends" : "Room code"), invite,
+        el("div", { className: "sec" }, el("p", { className: "label" }, `Players · ${n}${max < 99 ? " / " + max : ""}`), list),
+        el("div", { className: "sec" }, action), foot));
     }
     let wasStarted = room.lobby.started;
     function update() {
-      // Fokus im Namensfeld nicht durch Neuzeichnen stören
-      const focused = root.activeElement && root.activeElement.tagName === "INPUT";
-      if (!focused || room.lobby.started) render();
+      if (!editing || room.lobby.started) render();
       if (room.lobby.started && !wasStarted || (room.lobby.started && firstStart)) {
         const first = firstStart; firstStart = false;
         if (first) resolveStart(room);
@@ -554,7 +602,6 @@
     room.onPeers(update, () => { overlay.remove(); chat && chat.remove(); });
     room.onHost(update); room.onLobby(update);
     room.onStatus && room.onStatus(() => update());
-    root.addEventListener("focusout", () => setTimeout(() => { if (!root.activeElement) render(); }, 0));
     update();
     return started;
   }

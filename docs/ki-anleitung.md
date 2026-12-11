@@ -86,6 +86,7 @@ The lobby shows the room code, an invite link, the players with names, a name fi
 | `room.on(type, (data, fromPeer) => …)` | Receive those events. |
 | `room.me` | `{ id, name }` of this player. `room.setName("Lea")` renames (filtered, max 24 characters). |
 | `room.code` | Short room code to read out loud or type on a phone. |
+| `room.singleRoom` | `true` when the game has only one room (free plan): everyone who opens the link lands in the same room, there is no code to share. |
 | `room.host` / `room.isHost` / `room.onHost(id => …)` | The server picks exactly one host (the first player). When the host leaves for good, the next player becomes host automatically. `room.setHost(peer)` hands it over (host only). |
 | `room.state` | Shared object, the same for everyone, read only. New and returning players get it immediately. |
 | `room.setState({ key: value })` | Change single top-level keys (`null` deletes a key). Everyone, including you, gets the change in the same order. Max {{STATE_KB}} KB in total; bigger changes are refused. |
