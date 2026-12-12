@@ -70,6 +70,7 @@ $("#copyPrompt").addEventListener("click", (e) => UI.copy(prompt.value, e.curren
 
 const generic = "Build me a multiplayer party game for 2 to 8 friends that we can play in the browser, on phones too. Keep the rules simple and make it look great. When it works, put it online with {{SITE_NAME}} and give me the link.";
 setPrompt(generic);
+try { if (/^[a-z0-9-]{3,40}$/.test(id)) sessionStorage.setItem("ref", id); } catch {}
 if (id) fetch("/api/make/" + encodeURIComponent(id)).then(r => r.ok ? r.json() : null).then((g) => {
   if (!g) return;
   $("#from").hidden = false; $("#fromTitle").textContent = g.title; $("#fromImg").src = UI.thumb(g.id);

@@ -15,6 +15,7 @@ const { detectBlocks, classifyGame, uiForBlocks, views: viewsOf } = require("./l
 const { createModeration, REPORT_REASONS } = require("./lib/moderation");
 const { createGames, GameError } = require("./lib/games");
 const { createMcpHandler } = require("./lib/mcp");
+const { createMetrics } = require("./lib/metrics");
 const { createOAuth, OAuthError } = require("./lib/oauth");
 const { createMailer, createSender } = require("./lib/mail");
 const { createAccount } = require("./lib/account");
@@ -91,6 +92,7 @@ const removePidFile = writePidFile(CONFIG.dataDir);
 const store = createStore(CONFIG.dataDir, { onError: (err) => log.error("Datenbank: Schreiben fehlgeschlagen, versuche erneut", { err }) });
 const mailer = createMailer({ devMailer: createDevMailer(), siteName: CONFIG.siteName, devMode: CONFIG.devMode, log: (s) => log.warn(s) });
 const oauth = createOAuth({ store, siteName: CONFIG.siteName });
+const metrics = createMetrics({ store }); // Kennzahlen für Beta/Investoren (Admin > Overview)
 const auth = createAuth({ store, mailer, secureCookies: !CONFIG.devMode, firstUserAdmin: CONFIG.devMode });
 const client = createClientInfo(CONFIG.trustProxy);
 const mod = createModeration({ store, log, killSwitchEnv: CONFIG.killSwitch || CONFIG.maintenance, onNotify: (...a) => onModNotify(...a) }); // onModNotify weiter unten (braucht comms)
@@ -620,6 +622,7 @@ async function handleAdmin(req, res, p, admin, url) {
   const actor = admin.email;
   const s = mod.settings();
 
+  if (p === "/api/admin/metrics" && req.method === "GET") return json(res, 200, metrics.summary());
   if (p === "/api/admin/overview" && req.method === "GET") {
     const games = store.allGames();
     return json(res, 200, {
@@ -1109,12 +1112,13 @@ async function handle(req, res) {
     // Nur JSON (wie unsere Login-Seite es schickt): ein Formular einer fremden Seite kann das nicht und löst keine Mails aus
     if (!/^application\/json\b/i.test(String(req.headers["content-type"] || ""))) return fail(res, 415, "Send JSON.");
     if (!allow("login:" + ip, SERVER_LIMITS.loginsPer10Min, 10 * 60 * 1000)) return fail(res, 429, "Too many attempts. Please try again in a few minutes.");
-    const { email, next } = await readJson(req);
+    const { email, next, ref } = await readJson(req);
     const e = auth.normalizeEmail(email);
     if (!e) return fail(res, 400, "Please enter a valid email address.");
     if (e.endsWith("@test.invalid")) return fail(res, 400, "Test accounts can't sign in by email. Open them from the admin panel.");
     let link;
-    try { link = await auth.requestLogin(e, appUrl(req), safeNext(next)); }
+    const refGame = typeof ref === "string" && /^[a-z0-9-]{3,40}$/.test(ref) && findGame(ref) ? findGame(ref).game.id : null; // über welches Spiel jemand kam
+    try { link = await auth.requestLogin(e, appUrl(req), safeNext(next), refGame); }
     catch (err) { log.error("Mailversand fehlgeschlagen", { err: { message: err.message } }); return fail(res, 502, "We couldn't send the email right now. Please try again in a minute."); }
     return json(res, 200, { ok: true, ...(CONFIG.devMode ? { devLink: link } : {}) });
   }
@@ -1242,6 +1246,7 @@ async function handle(req, res) {
     const found = findGame(mk[1]), game = found && found.game;
     if (!game || mod.offlineReason(game)) return fail(res, 404, "This game doesn't exist (anymore).");
     const pub = game.visibility === "public";
+    metrics.madeOwnView();
     return json(res, 200, { id: game.id, title: game.title, type: kindOf(game).type, uses: blocksOf(game).map(b => BLOCK_LABELS[b] || b),
       description: pub ? game.description || "" : "", tags: pub ? game.tags || [] : [], url: pub ? gameUrl(game, req) : null, page: pub ? pageUrl(game, req) : null });
   }
@@ -1273,6 +1278,7 @@ async function handle(req, res) {
     if (who.via === "cookie" && req.method !== "GET" && req.headers["x-requested-with"] !== "app") return fail(res, 403, "Request rejected.");
     const user = who.user;
     if (user.blocked) return fail(res, 403, "Your account is blocked.");
+    metrics.seen(user);
 
     if (p.startsWith("/api/admin/")) {
       if (!isAdmin(user) || who.via !== "cookie") return fail(res, 403, "Admins only.");
@@ -1417,7 +1423,7 @@ async function handle(req, res) {
     }
     if (p === "/api/games" && req.method === "POST") {
       const input = await readGameInput(req, user);
-      const game = games.publish(user, input, { title: url.searchParams.get("title") || input.title, visibility: url.searchParams.get("visibility") || input.visibility, address: url.searchParams.get("address") || input.address || undefined });
+      const game = games.publish(user, input, { title: url.searchParams.get("title") || input.title, visibility: url.searchParams.get("visibility") || input.visibility, address: url.searchParams.get("address") || input.address || undefined, via: who.via === "cookie" ? "dashboard" : "api" });
       return json(res, 201, gameView(game, req));
     }
     // Bestenlisten eines eigenen Spiels ansehen und zurücksetzen
@@ -1625,11 +1631,12 @@ const mcp = createMcpHandler({
   listGames: (user) => store.gamesByOwner(user.id),
   guide: (req) => guideText(appUrl(req)),
   baseUrl: appUrl,
+  metrics,
 });
 
 const relay = attachRelay(server, {
   onRoomClosed: (gameId, room) => leaderboards.dropRoom(gameId, room),
-  onJoin: (gameId, players) => { if (store.gameById(gameId)) perks.recordJoin(gameId, players); }, // Statistik (lib/perks.js)
+  onJoin: (gameId, players) => { if (store.gameById(gameId)) { perks.recordJoin(gameId, players); metrics.joined(gameId, players); } }, // Statistik (lib/perks.js), Kennzahlen (lib/metrics.js)
   onLeave: (gameId, ms) => { if (store.gameById(gameId)) perks.recordLeave(gameId, ms); },
   // Chat und Raumzustand nur für Spiele, die sie nutzen (null = keine Prüfung, z. B. lokaler Test-Raum)
   featuresOf: (gameId) => { const g = store.gameById(gameId); return g ? blocksOf(g) : null; },

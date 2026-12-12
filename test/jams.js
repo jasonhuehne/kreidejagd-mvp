@@ -37,7 +37,14 @@ const call = (cookie, p, body, method = "POST") => fetch(APP + p, { method: body
   assert.equal(phase({ startsAt: now + 1000, endsAt: now + 2000 }, now), "upcoming");
   assert.equal(phase({ startsAt: now - 1000, endsAt: now + 2000 }, now), "open");
   assert.equal(phase({ startsAt: now - 2000, endsAt: now - 1000 }, now), "ended");
-  ok("Modul: Tag-Regeln wie bei Spiel-Tags, Phasen upcoming/open/ended");
+  // Neues Spiel mit Tags (Veröffentlichen per KI): games.publish ruft tagsChanged({ tags: [] }, …)
+  const { createJams } = require("../lib/jams");
+  const fake = [{ id: "j_1", status: "published", tag: "springjam", title: "Spring", startsAt: now + DAY, endsAt: now + 2 * DAY }, { id: "j_2", status: "published", tag: "openjam", title: "Open", startsAt: now - DAY, endsAt: now + DAY }];
+  const mj = createJams({ store: { allJams: () => fake, allGames: () => [] }, slugify: (x) => x });
+  assert.throws(() => mj.tagsChanged({ tags: [] }, ["springjam"], "public"), /once the jam opens/);
+  assert.deepEqual(Object.keys(mj.tagsChanged({ tags: [] }, ["party", "openjam"], "public").jamEntries), ["j_2"]);
+  assert.throws(() => mj.tagsChanged({ tags: [] }, ["openjam"], "unlisted"), /Only public/);
+  ok("Modul: Tag-Regeln wie bei Spiel-Tags, Phasen upcoming/open/ended, Jam-Tag beim Veröffentlichen");
 
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "jams-test-"));
   const env = { ...process.env, PORT, DATA_DIR: dataDir, QUIET: "1" };

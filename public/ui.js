@@ -158,6 +158,9 @@
   addEventListener("offline", () => toast(offlineText, "err"));
   addEventListener("online", () => toast("You're back online."));
 
+  // Came here from a game ("Hosted with" or "Make your own")? Remember it for this tab, counted once at sign-up (lib/metrics.js)
+  try { const ref = new URLSearchParams(location.search).get("ref"); if (ref && /^[a-z0-9-]{3,40}$/.test(ref)) sessionStorage.setItem("ref", ref); } catch {}
+
   // Dialogs in our own look instead of the browser's confirm()/prompt()
   function dialog({ text, ok = "OK", cancel = "Cancel", danger = false, input = null, countdown = 0 }) {
     return new Promise((resolve) => {

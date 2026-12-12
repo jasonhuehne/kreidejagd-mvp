@@ -61,6 +61,11 @@
   dialog.ui-dlg .dlg-head { display: flex; align-items: center; gap: 10px; } dialog.ui-dlg .dlg-head h2 { margin: 0; }
   #histBody h3 { margin: 18px 0 6px; font-size: 16px; }
   #histBody table { font-size: 14px; }
+  .metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px 18px; }
+  .metric { display: grid; gap: 2px; }
+  .metric b { font-size: 22px; }
+  .metric span { font-weight: 600; font-size: 14px; }
+  .metric small { font-size: 12.5px; line-height: 1.35; }
 </style>
 </head>
 <body>
@@ -86,6 +91,11 @@
 
     <section data-panel="overview">
       <div class="stats" id="stats"></div>
+      <div class="card" id="metricsCard" style="margin-bottom:16px">
+        <h2>Beta metrics</h2>
+        <p class="muted small" style="margin-top:0">For the beta and investors. Own data only, no tracking. Test accounts don't count.</p>
+        <div class="metrics" id="metrics"></div>
+      </div>
       <div class="cols">
         <div style="display:grid;gap:16px;align-content:start">
           <div class="card kill" id="kill">
@@ -371,7 +381,28 @@ const post = (path, body, method = "POST") => api(path, { method, body: JSON.str
 async function act(fn, msg) { try { await fn(); if (msg) UI.toast(msg); } catch (e) { UI.fail(null, e.message); } await refresh(); }
 
 // ---------- Übersicht ----------
+// Kennzahlen (lib/metrics.js): je Kachel Zahl, Bezeichnung und eine Zeile Erklärung
+function renderMetrics(m) {
+  const pc = (v) => v == null ? "–" : v + " %";
+  const dur = (ms) => ms == null ? "–" : ms < 3600000 ? Math.round(ms / 60000) + " min" : (ms / 3600000).toFixed(1) + " h";
+  const tiles = [
+    [m.accounts.total, "accounts", `+${m.accounts.last7} in 7 days · +${m.accounts.last30} in 30 days`],
+    [m.accounts.creators, "creators", "accounts with at least one game"],
+    [m.accounts.active7, "active in 7 days", `${m.accounts.active30} active in 30 days`],
+    [m.games.total, "games", `${m.games.multiplayer} multiplayer · ${m.games.plays} plays · ${m.games.joins} room joins`],
+    [`${m.games.via.mcp} / ${m.games.via.dashboard} / ${m.games.via.api}`, "via AI connector / dashboard / API", m.games.via.unknown ? `${m.games.via.unknown} older games without source` : "how games came online"],
+    [pc(m.multiplayer.pctRunning), "multiplayer games played together", `${m.multiplayer.running} games had 2+ players in a room`],
+    [pc(m.multiplayer.pctFirstTry), "worked on the first version", `${m.multiplayer.firstTry} of ${m.multiplayer.running} needed no fix`],
+    [dur(m.promptToLink.medianMs), "prompt to link (median)", `from reading the guide to the link, ${m.promptToLink.samples} games via connector`],
+    [m.referral.accounts, "accounts that came from a game", `${pc(m.referral.pct)} of accounts · ${m.referral.makeViews} “Make your own” views`],
+    [pc(m.retention.d7.pct), "came back after 7 days", `${m.retention.d7.back} of ${m.retention.d7.of} accounts · 30 days: ${pc(m.retention.d30.pct)}`],
+    [m.pro.accounts, "Pro accounts", `${pc(m.pro.pctOfCreators)} of creators`],
+  ];
+  $("#metrics").replaceChildren(...tiles.map(([n, l, x]) => h("div", { class: "metric" }, h("b", {}, String(n)), h("span", {}, l), h("small", { class: "faint" }, x))));
+}
+
 async function loadOverview() {
+  api("/api/admin/metrics").then(renderMetrics).catch(() => {});
   overview = await api("/api/admin/overview");
   reasons = overview.reasons;
   const c = overview.counts, s = overview.settings;
