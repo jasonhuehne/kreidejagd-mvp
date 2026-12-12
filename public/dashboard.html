@@ -213,6 +213,7 @@
         <summary class="btn small" aria-label="More actions" title="More actions">⋯</summary>
         <div class="pop" role="menu">
           <span class="boostslot"></span>
+          <button class="btn small qr" type="button" role="menuitem">QR code</button>
           <a class="btn small edit" role="menuitem">Edit</a>
           <button class="btn small danger del" type="button" role="menuitem">Delete</button>
         </div>
@@ -222,7 +223,7 @@
   </div>
 </template>
 
-<script src="/ui.js"></script>
+<script src="/qr.js"></script><script src="/ui.js"></script>
 <script src="/upload.js"></script>
 <script src="/plans.js"></script>
 <script src="/game-tools.js"></script>
@@ -411,6 +412,7 @@ function renderGame(g) {
   $(".th", el).classList.toggle("shot", !!g.cover);
   $(".copy", el).addEventListener("click", (e) => UI.copy(g.url, e.currentTarget, "Link"));
   $(".edit", el).href = editUrl;
+  $(".qr", el).addEventListener("click", () => { $("details.menu", el).open = false; UI.qrDialog({ url: g.url, title: g.title }); });
   $(".tags", el).append(...UI.typeTag(g), ...(g.tags || []).map(x => UI.el("span", { class: "gtag", textContent: x })));
   // Kontextmenü ⋯: Boost, Edit, Delete; schließt bei Klick daneben
   const b = GameTools.boost(g, ctx, { menu: true }); if (b) $(".boostslot", el).replaceChildren(b); else $(".boostslot", el).remove();
