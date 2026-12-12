@@ -331,3 +331,12 @@ header.site a.who .avatar { width: 26px; height: 26px; border-radius: 6px; }
 .hastip > .tip { display: none; position: absolute; left: 0; top: calc(100% + 8px); z-index: 30; width: 260px; padding: 10px 12px; background: var(--surface); border: 1.5px solid var(--ink); border-radius: 10px; box-shadow: 0 4px 0 var(--ink); font: 400 13px/1.5 var(--font); color: var(--ink); text-align: left; white-space: normal; letter-spacing: 0; text-transform: none; }
 .hastip:hover > .tip, .hastip:focus > .tip, .hastip:focus-within > .tip { display: block; }
 .hastip > .tip .pro-badge { margin-right: 4px; }
+
+/* Seitenleiste mit Sprungmarken (Kontoseite, Edit-Seite). Kräftigere Kontraste (Jason 2026-12-12, Barrierefreiheit):
+   Text fast schwarz, aktiver Punkt mit grünem Grund, Balken links und fetter Schrift, nicht nur über Farbe. */
+.side-nav { display: grid; gap: 2px; }
+.side-nav a { text-decoration: none; color: #333d37; font-weight: 500; padding: 8px 12px; border-radius: 8px; border-left: 3px solid transparent; }
+.side-nav a:hover { color: var(--ink); background: #e4e3da; }
+.side-nav a.on { color: var(--ink); font-weight: 600; background: var(--signal-soft); border-left-color: var(--signal-deep); }
+.side-nav a:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+@media (max-width: 760px) { .side-nav a { border-left: 0; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0; white-space: nowrap; } .side-nav a.on { border-bottom-color: var(--signal-deep); } }

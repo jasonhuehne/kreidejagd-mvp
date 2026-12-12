@@ -24,9 +24,7 @@
 
   /* Optionen als Liste, wie die Kontoseite */
   .opts-list { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 32px; align-items: start; margin-top: 44px; }
-  .opts-list nav { position: sticky; top: 90px; display: grid; gap: 2px; }
-  .opts-list nav a { text-decoration: none; color: var(--muted); font-weight: 500; padding: 8px 12px; border-radius: 8px; }
-  .opts-list nav a:hover, .opts-list nav a.on { color: var(--ink); background: var(--sunk); }
+  .opts-list nav { position: sticky; top: 90px; }
   @media (max-width: 760px) { .opts-list { grid-template-columns: 1fr; } .opts-list nav { position: static; display: flex; overflow-x: auto; } }
   .opts-list section { margin-bottom: 36px; scroll-margin-top: 90px; overflow-anchor: none; }
   .opts-list section:last-child { min-height: 50vh; }
@@ -116,7 +114,7 @@
   </section>
 
   <div class="opts-list" id="opts" hidden>
-    <nav aria-label="Game settings" id="optnav"></nav>
+    <nav class="side-nav" aria-label="Game settings" id="optnav"></nav>
     <div id="sections"></div>
   </div>
 </div>
@@ -188,17 +186,18 @@ function renderSections() {
   sec("customize", "Customize", "How the ready-made lobby, chat and leaderboard in your game behave. They take on your game's font and colors by themselves.",
 czBox);
   Customize.mount(czBox, G, { api });
-  // "Make your own": für alle an, ausblenden nur mit Pro (Free sieht den Schalter ausgegraut mit Pro-Schloss)
-  const canHide = !!(limits.perks || {}).hideMakeYourOwn;
-  const mkBox = UI.el("input", { type: "checkbox", id: "makeOwn", checked: !G.hideMakeYourOwn || !canHide, disabled: !canHide });
-  mkBox.addEventListener("change", async () => {
-    try { G = await api(`/api/games/${G.id}`, { method: "PATCH", body: JSON.stringify({ hideMakeYourOwn: !mkBox.checked }) }); UI.toast(mkBox.checked ? "“Make your own” is shown" : "“Make your own” is hidden"); }
-    catch (e) { mkBox.checked = !mkBox.checked; UI.fail(null, e.message); }
+  // Hostjam-Banner (Jason 2026-12-12): für alle an, ausblenden nur mit Pro (Free sieht den Schalter ausgegraut mit Pro-Schloss).
+  // Aus = kein "Hosted with", kein "Make your own", kein "Like" im Spiel und kein "Make your own" auf der Spielseite; "Report" bleibt.
+  const canHide = !!(limits.perks || {}).hideBanner;
+  const bnBox = UI.el("input", { type: "checkbox", id: "bannerOn", checked: !G.hideBanner || !canHide, disabled: !canHide });
+  bnBox.addEventListener("change", async () => {
+    try { G = await api(`/api/games/${G.id}`, { method: "PATCH", body: JSON.stringify({ hideBanner: !bnBox.checked }) }); UI.toast(bnBox.checked ? "The Hostjam banner is shown" : "The Hostjam banner is removed"); }
+    catch (e) { bnBox.checked = !bnBox.checked; UI.fail(null, e.message); }
   });
-  sec("makeown", "Make your own", "A small “Make your own” button in your game and on its page helps players build their own game with their AI.",
+  sec("banner", "Hostjam banner", "The bar in the corner of your game: “Hosted with Hostjam”, “Make your own” and “Like”. A small “Report” link always stays.",
     UI.el("div", { class: "card linkrow" + (canHide ? "" : " is-locked") },
-      UI.el("label", { class: "linkrow", style: "flex:1;cursor:" + (canHide ? "pointer" : "default") + (canHide ? "" : ";opacity:.6") }, mkBox, UI.el("span", { textContent: "Show “Make your own” in this game and on its page" })),
-      canHide ? null : UI.proLock("Hide it", "Turn off the “Make your own” button in your games.")));
+      UI.el("label", { class: "linkrow", style: "flex:1;cursor:" + (canHide ? "pointer" : "default") + (canHide ? "" : ";opacity:.6") }, bnBox, UI.el("span", { textContent: "Show the Hostjam banner in this game" })),
+      canHide ? null : UI.proLock("Remove Hostjam banner", "Remove the Hostjam banner from your games.")));
   // Dateien & Versionen
   const replace = UI.el("label", { class: "btn small primary", title: "Choose an HTML file or a ZIP, or drop a folder here" }, "Upload new version", UI.el("input", { type: "file", id: "replace", accept: ".html,.htm,.zip,text/html,application/zip", hidden: true }));
   replace.querySelector("input").addEventListener("change", (e) => { newVersion([...e.target.files].map(f => ({ path: f.name, file: f }))); e.target.value = ""; });
@@ -221,8 +220,8 @@ czBox);
   $("#optnav").replaceChildren(...S.map(([id, title]) => UI.el("a", { href: "#" + id, textContent: title })));
   $("#sections").replaceChildren(...S.map(x => x[2]));
   $("#opts").hidden = false;
-  if (location.hash && !render.jumped) { render.jumped = true; const t = document.querySelector(location.hash); if (t) setTimeout(() => t.scrollIntoView(), 50); }
-  markNav();
+  if (location.hash && !render.jumped) { render.jumped = true; const t = document.querySelector(location.hash); if (t) setTimeout(() => { t.scrollIntoView(); sideNav.select(location.hash); }, 50); }
+  sideNav.refresh();
 }
 
 async function newVersion(picked) {
@@ -246,29 +245,8 @@ $("#cvup").addEventListener("change", async (e) => {
 $("#cvshot").addEventListener("click", (e) => UI.run(e.currentTarget, () => api(`/api/games/${G.id}/cover/capture`, { method: "POST" }), { done: "Done" }).then(after("Screenshot taken")).catch(() => {}));
 $("#cvreset").addEventListener("click", (e) => UI.run(e.currentTarget, () => api(`/api/games/${G.id}/cover`, { method: "DELETE" }), { done: "Done" }).then(after("Back to the pattern picture")).catch(() => {}));
 
-// Sprungleiste: aktuellen Abschnitt markieren. Ruhig beim Scrollen (Jason 2026-12-12): einmal pro Frame,
-// Abschnitt zählt ab der Bildschirmmitte, ganz unten immer der letzte; nach einem Klick bleibt die Wahl stehen,
-// bis das sanfte Scrollen fertig ist.
-let navLock = 0, navFrame = 0;
-function markNav() {
-  const links = [...document.querySelectorAll("#optnav a")]; if (!links.length) return;
-  if (Date.now() < navLock) return;
-  let cur = links[0];
-  const line = Math.min(innerHeight * 0.4, 260);
-  for (const a of links) { const s = document.querySelector(a.hash); if (s && s.getBoundingClientRect().top <= line) cur = a; }
-  if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) cur = links[links.length - 1];
-  setNav(cur);
-}
-function setNav(cur) { for (const a of document.querySelectorAll("#optnav a")) { const on = a === cur; if (a.classList.contains("on") !== on) a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); } }
-addEventListener("scroll", () => { if (!navFrame) navFrame = requestAnimationFrame(() => { navFrame = 0; markNav(); }); }, { passive: true });
-$("#optnav").addEventListener("click", (e) => {
-  const a = e.target.closest("a"); if (!a) return;
-  const t = document.querySelector(a.hash); if (!t) return;
-  e.preventDefault();
-  setNav(a); navLock = Date.now() + 900;
-  t.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
-  history.replaceState(null, "", a.hash);
-});
+// Sprungleiste: gemeinsame Logik in UI.sectionNav (markiert beim Scrollen, Klick bleibt stehen)
+const sideNav = UI.sectionNav($("#optnav"));
 
 load().catch((e) => {
   $("#gp").removeAttribute("aria-busy");
