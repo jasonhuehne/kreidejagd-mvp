@@ -18,7 +18,7 @@
   details.way > summary { list-style: none; cursor: pointer; display: flex; gap: 14px; align-items: flex-start; padding: 20px 22px; }
   details.way > summary::-webkit-details-marker { display: none; }
   details.way > summary img { width: 40px; height: 40px; image-rendering: pixelated; flex: none; }
-  details.way > summary h3 { margin: 0 0 4px; font-size: 17px; }
+  details.way > summary h2 { margin: 0 0 4px; font-size: 17px; }
   details.way > summary p { margin: 0; font-size: 14px; }
   details.way > summary .open { margin-left: auto; align-self: center; }
   details.way[open] > summary .open { display: none; }
@@ -50,7 +50,7 @@
   </div>
     <div class="ways">
       <details class="way" id="connect">
-        <summary><img src="/img/icon-chat.svg" alt=""><div><h3>From your AI chat <span class="rec">Easiest</span></h3>
+        <summary><img src="/img/icon-chat.svg" alt=""><div><h2>From your AI chat <span class="rec">Easiest</span></h2>
           <p class="muted">Connect Claude, ChatGPT or Gemini once. Then just say “put it online”. <span id="appsShort"></span></p></div>
           <span class="btn small primary open">Connect your AI</span></summary>
         <div class="body">
@@ -75,7 +75,7 @@
         </div>
       </details>
       <details class="way" id="manual">
-        <summary><img src="/img/icon-paste.svg" alt=""><div><h3>Upload it yourself</h3>
+        <summary><img src="/img/icon-paste.svg" alt=""><div><h2>Upload it yourself</h2>
           <p class="muted">An HTML file, a ZIP or a whole folder with an index.html.</p></div>
           <span class="btn small open">Upload</span></summary>
         <div class="body">
@@ -201,7 +201,7 @@ $("#newKey").addEventListener("click", async (e) => {
   renderCurl(apiKey);
 });
 
-loadMe().catch(() => {});
+loadMe().catch((e) => UI.toast(UI.errorText(e), "err"));
 </script>
 </body>
 </html>

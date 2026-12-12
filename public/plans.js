@@ -34,7 +34,7 @@
     const cur = limits.plan === "pro" ? 2 : 1;
     const all = rows(p);
     return el("table", { class: "plantable" },
-      el("tr", {}, ...["", "Free", "Pro"].map((t, i) => el("th", { textContent: t, class: i === cur ? "cur" : "" }))),
+      el("tr", {}, ...["", "Free", "Pro"].map((t, i) => t ? el("th", { textContent: t, class: i === cur ? "cur" : "" }) : el("th", {}, el("span", { class: "sr-only", textContent: "Feature" })))),
       ...all.map((r, ri) => el("tr", {}, ...r.map((t, i) => el("td", { textContent: String(t), class: [i === cur ? "cur" : "", ri === 0 && i ? "price" : ""].join(" ").trim() })))));
   }
 

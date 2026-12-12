@@ -96,7 +96,7 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     // 5. Entdecken-Seite, dann auf „Nur mit Link“ stellen
     await page.goto(BASE + "/discover");
     await page.waitForSelector(".g");
-    assert.equal(await page.textContent(".g h3"), "Example Game");
+    assert.equal(await page.textContent(".g h2"), "Example Game");
     await shot(page, "hosting-4-entdecken.png");
     ok("Spiel erscheint auf Entdecken");
     await page.goto(BASE + "/dashboard");

@@ -64,7 +64,8 @@
       return location.replace("/login?next=" + encodeURIComponent("/connect?req=" + id));
     }
     const d = r ? await r.json().catch(() => ({})) : {};
-    if (!r || !r.ok) { $("title").textContent = "Link expired"; return show(d.error || "That didn't work. Please try again from your AI app.", true); }
+    if (!r || r.status >= 500) { $("title").textContent = "Couldn't load this"; return show(UI.errorText(r ? { status: r.status } : null) + " Reload the page to try again.", true); }
+    if (!r.ok) { $("title").textContent = "Link expired"; return show(d.error || "That didn't work. Please try again from your AI app.", true); }
     $("app").textContent = d.app;
     $("email").textContent = d.email;
     $("host").textContent = d.redirectHost;

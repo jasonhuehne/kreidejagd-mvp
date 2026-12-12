@@ -11,7 +11,7 @@ const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
 const ALL = ["store", "backup", "betrieb", "konto", "limits", "hosting", "moderation", "chat-upload", "multi-file", "security", "oauth", "bausteine", "leaderboard",
-  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel"];
+  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten"];
 const SLOW = ["ui", "spielseiten", "onboarding", "hosting", "demo-spiel"]; // langsamste zuletzt in der Liste = zuerst gestartet
 const SDK = ["bausteine", "leaderboard", "configurator", "hosting", "demo-spiel", "vorlage", "wortfilter", "security", "multi-file"];
 const DASHBOARD = ["ui", "hosting", "multi-file", "pro-vorteile", "address", "leaderboard", "onboarding"];
@@ -29,22 +29,22 @@ const RULES = [
   [/^docs\/ki-anleitung\.md$/, ["vorlage", "chat-upload"]],
   [/^docs\/.*\.md$/, []],
   // Reines Design: Stylesheet, Schriften, Bilder
-  [/^public\/(style\.css|fonts\/|img\/)/, ["ui"]],
-  [/^views\//, ["ui", "onboarding"]],
+  [/^public\/(style\.css|fonts\/|img\/)/, ["ui", "fehlerseiten"]],
+  [/^views\//, ["ui", "onboarding", "fehlerseiten"]],
   [/^public\/(multiplayer|host)\.js$/, SDK],
   [/^public\/(dashboard\.html|upload\.js|plans\.js)$/, DASHBOARD],
   [/^public\/account\.html$/, ["ui", "onboarding", "admin-panel", "konto"]],
   [/^public\/(admin\.html|admin-more\.js)$/, ["admin-panel", "moderation", "ui", "backup", "konto"]],
   [/^public\/connect\.html$/, ["oauth", "onboarding"]],
   [/^public\/customize\.html$/, ["configurator"]],
-  [/^public\/(discover|game-page|profile)\.html$/, ["spielseiten", "pro-vorteile"]],
+  [/^public\/(discover|game-page|profile)\.html$/, ["spielseiten", "pro-vorteile", "fehlerseiten"]],
   [/^public\/example-game\.html$/, ["hosting"]],
-  [/^public\/(index|developers)\.html$/, ["ui", "onboarding"]],
+  [/^public\/(index|developers)\.html$/, ["ui", "onboarding", "fehlerseiten"]],
   [/^public\/(login|verify)\.html$/, ["security", "ui"]],
   [/^public\/(new|publish)\.html$/, ["onboarding", "ui", "multi-file"]],
   [/^public\/report\.html$/, ["moderation"]],
   [/^public\/welcome\.html$/, ["onboarding"]],
-  [/^public\/ui\.js$/, ["ui", "onboarding", "spielseiten", "admin-panel"]],
+  [/^public\/ui\.js$/, ["ui", "onboarding", "spielseiten", "admin-panel", "fehlerseiten"]],
 ];
 
 function suitesFor(files) {

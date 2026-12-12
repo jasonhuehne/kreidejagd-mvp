@@ -71,10 +71,10 @@
   .dev .btn:not(.primary):hover { border-color: #fff; }
 
   @media (max-width: 900px) {
-    .hero { grid-template-columns: 1fr; gap: 28px; padding-top: 24px; }
-    .scene { min-height: 0; }
+    .hero { grid-template-columns: minmax(0, 1fr); gap: 28px; padding-top: 24px; }
+    .scene { min-height: 0; grid-template-columns: minmax(0, 1fr); }
     .scene .buddy-big { display: none; }
-    .ways { grid-template-columns: 1fr; }
+    .ways { grid-template-columns: minmax(0, 1fr); }
     .dev { grid-template-columns: 1fr; padding: 28px; }
     .shead { flex-direction: column; align-items: start; }
   }
@@ -137,7 +137,7 @@
     <div class="shead"><div><span class="eyebrow">Compare</span><h2>Start free, or do it all yourself</h2><p>What you get with {{SITE_NAME}}, and what you'd have to build and run if you host a multiplayer game on your own.</p></div></div>
     <div class="compare">
       <table>
-        <thead><tr><th></th><th class="us">Free<small>$0, to get started</small></th><th class="pro">Pro<small>$9/month or $79/year</small></th><th>Host it yourself<small>your server, your time</small></th></tr></thead>
+        <thead><tr><th><span class="sr-only">Feature</span></th><th class="us">Free<small>$0, to get started</small></th><th class="pro">Pro<small>$9/month or $79/year</small></th><th>Host it yourself<small>your server, your time</small></th></tr></thead>
         <tbody id="cmp"></tbody>
         <tfoot><tr><td></td><td class="us"><a class="btn primary small" href="/dashboard">Start free</a></td><td class="pro"><span class="pill">Coming soon</span></td><td></td></tr></tfoot>
       </table>
@@ -208,7 +208,14 @@ room.send("star", { id: 3 });</pre>
       row("Without “Hosted with” badge", "–", "✓", "Yes"),
     );
   }
-  fetch("/api/plans").then((r) => r.json()).then((d) => renderCompare(d.plans)).catch(() => {});
+  // Vergleich: Ladezustand in einer Tabellenzeile, bei Fehler mit "Try again"
+  const cmpCell = UI.el("td", { colSpan: 4 });
+  document.getElementById("cmp").replaceChildren(UI.el("tr", {}, cmpCell));
+  UI.load(cmpCell, async () => {
+    const r = await fetch("/api/plans");
+    if (!r.ok) throw Object.assign(new Error("Couldn't load the plans."), { status: r.status });
+    renderCompare((await r.json()).plans);
+  }, { title: "Couldn't load the plans", loadingText: "Loading plans…" });
 
   fetch("/api/discover").then((r) => r.json()).then(({ games }) => {
     if (!games || !games.length) return;

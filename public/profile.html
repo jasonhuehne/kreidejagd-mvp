@@ -31,14 +31,15 @@ const handle = decodeURIComponent(location.pathname.split("/")[2] || "");
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { "x-requested-with": "app", ...(opts.body ? { "content-type": "application/json" } : {}) } });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || "That didn't work. Please try again.");
+  if (!r.ok) throw Object.assign(new Error(d.error || "That didn't work. Please try again."), { status: r.status });
   return d;
 }
 async function load() {
   const root = document.getElementById("root");
   let P;
   try { P = await api("/api/page/user/" + encodeURIComponent(handle)); }
-  catch {
+  catch (e) {
+    if (e.status !== 404) { UI.loadError(root, { title: "Couldn't load this profile", error: e, retry: () => location.reload() }); return; }
     root.replaceChildren(UI.el("div", { class: "card empty-state", style: "margin-top:24px" }, UI.el("img", { src: "/img/mascot-sad.svg", alt: "" }),
       UI.el("h2", { textContent: "Profile not found" }), UI.el("p", { textContent: "There's nobody with this username." }), UI.el("a", { class: "btn primary", href: "/discover", textContent: "Discover games" })));
     return;
