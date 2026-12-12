@@ -207,6 +207,7 @@
     const out = document.getElementById("logout");
     if (out) out.addEventListener("click", async () => {
       busy(out, true);
+      document.documentElement.dataset.signingOut = "1"; // laufende Abrufe sollen nicht zur Anmeldung umleiten
       await fetch("/auth/logout", { method: "POST", headers: { "x-requested-with": "app" } }).catch(() => {});
       sessionStorage.setItem("ui-toast", "You're signed out. See you soon!");
       location.href = "/";

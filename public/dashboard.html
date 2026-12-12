@@ -241,7 +241,7 @@ const num = (n) => Number(n || 0).toLocaleString("en-US");
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { ...H, ...(opts.headers || {}) } });
-  if (r.status === 401) { location.href = "/login"; throw new Error("not signed in"); }
+  if (r.status === 401) { if (!document.documentElement.dataset.signingOut) location.href = "/login"; throw new Error("not signed in"); }
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(d.error || "That didn't work. Please try again."), { status: r.status });
   return d;
@@ -443,7 +443,7 @@ function renderGame(g) {
   // Löschen mit 5-Sekunden-Countdown
   $(".del", el).addEventListener("click", async () => {
     if (!await GameTools.deleteGame(g, ctx)) return;
-    el.style.transition = "opacity .25s, transform .25s"; el.style.opacity = "0"; el.style.transform = "scale(.98)"; setTimeout(() => { shape = ""; loadGames(); }, 250);
+    el.style.transition = "opacity .25s, transform .25s"; el.style.opacity = "0"; el.style.transform = "scale(.98)"; setTimeout(() => { shape = ""; loadGames().catch(() => {}); }, 250);
   });
   return el;
 }
