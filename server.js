@@ -3,6 +3,7 @@
 // Start: npm install && node server.js   (Port über PORT, Standard 8080)
 "use strict";
 const http = require("http");
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { createStore } = require("./lib/store");
@@ -78,7 +79,9 @@ const CONFIG = {
 const PUBLIC_DIR = path.join(__dirname, "public");
 // Adresse eines Spiels im Link: zufällige ID (8 Zeichen) oder Wunsch-Adresse (Pro, lib/address.js)
 const GAME_ADDR_RE = /^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$/;
-const findGame = (a) => (GAME_ADDR_RE.test(a) && store.gameByAddress(a)) || null;
+// Nur der aktuelle Link gilt: ID-Link und aktuelle Wunsch-Adresse. Frühere Wunsch-Adressen führen ins Leere
+// (Jason 2026-12-12), bleiben aber für andere gesperrt (store.addressTaken), damit niemand einen alten Link kapert.
+const findGame = (a) => { const f = GAME_ADDR_RE.test(a) && store.gameByAddress(a); return f && !f.moved ? f : null; };
 
 // Eine mit scripts/restore.js vorbereitete Wiederherstellung wird hier übernommen, bevor die Datenbank öffnet
 applyStagedRestore(CONFIG.dataDir, (s) => log.always(s));
@@ -140,7 +143,17 @@ const hostOf = (o) => { try { return o ? new URL(o).host : null; } catch { retur
 const GAMES_HOST = hostOf(CONFIG.gamesOrigin);
 const SUBDOMAINS = !!(GAMES_HOST && CONFIG.gameSubdomains);
 // Öffentlicher Link eines Spiels (Wunsch-Adresse, sonst ID); rest = Pfad im Spiel samt Query
-function gameUrl(g, req, rest = "/") {
+// Private Spiele: der geheime Schlüssel steht im Pfad (/g/<adresse>/~<schlüssel>/), so tragen auch relative Pfade
+// zu Bildern und Skripten ihn mit, ganz ohne Cookies (die Sandbox-Spiele ohnehin nicht bekommen).
+const keyPath = (g) => (g.visibility === "private" && g.accessKey ? `/~${g.accessKey}` : "");
+function keyOk(g, key) {
+  if (!g.accessKey || typeof key !== "string" || key.length !== g.accessKey.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(key), Buffer.from(g.accessKey));
+}
+// Darf diese Anfrage (Spieldatei, Relay, Bestenliste) auf das Spiel zugreifen? Öffentlich/Link: ja; privat: nur mit Schlüssel.
+const accessOk = (g, key) => g.visibility !== "private" || keyOk(g, key);
+function gameUrl(g, req, rest) {
+  if (rest === undefined) rest = keyPath(g) + "/";
   const a = g.address || g.id;
   if (SUBDOMAINS) { const u = new URL(CONFIG.gamesOrigin); return `${u.protocol}//${a}.${u.host}${rest}`; }
   return `${gamesUrl(req)}/g/${a}${rest}`;
@@ -207,7 +220,7 @@ const community = createCommunity({
 });
 // Pro-Vorteile: Boost auf Discover, Statistik, PRO-Abzeichen (lib/perks.js)
 const perks = createPerks({ store, limitsFor });
-const covers = createCovers({ store, dataDir: CONFIG.dataDir, log, localUrl: (g) => `http://127.0.0.1:${CONFIG.port}/g/${g.id}/` });
+const covers = createCovers({ store, dataDir: CONFIG.dataDir, log, localUrl: (g) => `http://127.0.0.1:${CONFIG.port}/g/${g.id}${keyPath(g)}/` });
 const coverUrl = (g) => g.cover && g.cover.file ? `/covers/${g.id}/${g.cover.file}` : null;
 // Info-Seite eines Spiels auf der Plattform (nicht das Spiel selbst)
 const pageUrl = (g, req) => `${appUrl(req)}/games/${g.address || g.id}`;
@@ -234,6 +247,7 @@ const viewer = (req) => { const w = auth.identify(req); return w && w.via === "c
     if ([o.html, o.files, o.zip, o.removeFiles].some(x => x !== undefined)) mod.audit(user.email, "game-update", g.id, `${g.title} · new version · ${Math.round((g.bytes || 0) / 1024)} KB`, refs);
     if (before && before.title !== g.title) mod.audit(user.email, "game-title", g.id, `${before.title} → ${g.title}`, refs);
     if (before && before.visibility !== g.visibility) mod.audit(user.email, "game-visibility", g.id, `${g.title} · ${g.visibility}`, refs);
+    if (before && before.visibility !== "private" && g.visibility === "private") relay.closeGame(g.id); // ab jetzt nur noch mit geheimem Link
     if (before && (before.address || null) !== (g.address || null)) mod.audit(user.email, "game-address", g.id, `${g.title} · ${before.address || "random"} → ${g.address || "random"}`, refs);
     return g;
   };
@@ -269,7 +283,7 @@ function gameView(g, req) {
   const blocks = blocksOf(g);
   return {
     id: g.id, title: g.title, description: g.description, visibility: g.visibility,
-    url: gameUrl(g, req), address: g.address || null, oldAddresses: g.oldAddresses || [], idUrl: gameUrl({ id: g.id }, req), views: g.views, bytes: g.bytes, fileCount: (g.files || []).length,
+    url: gameUrl(g, req), address: g.address || null, oldAddresses: g.oldAddresses || [], idUrl: gameUrl({ id: g.id, visibility: g.visibility, accessKey: g.accessKey }, req), views: g.views, bytes: g.bytes, fileCount: (g.files || []).length,
     createdAt: g.createdAt, updatedAt: g.updatedAt,
     live: relay.gameStats(g.id),
     leaderboards: store.leaderboardNames(g.id).length,
@@ -294,7 +308,7 @@ function gamePage(g, req, me) {
     by: owner && owner.handle && !owner.blocked ? owner.handle : null, pro: v.pro,
     ...community.likeInfo(g.id, me), comments: v.comments, commentsOff: v.commentsOff,
     viewer: me ? { signedIn: true, handle: me.handle || null, mine, admin: isAdmin(me), canComment: !v.commentsOff || mine || isAdmin(me) } : { signedIn: false },
-    ...(mine || (me && isAdmin(me)) ? { notice: g.visibility !== "public" ? "unlisted" : (mod.offlineReason(g) || null) } : {}),
+    ...(mine || (me && isAdmin(me)) ? { notice: g.visibility === "private" ? "private" : g.visibility !== "public" ? "unlisted" : (mod.offlineReason(g) || null) } : {}),
     limits: { commentMaxChars: COMMUNITY.commentMaxChars },
   };
 }
@@ -309,7 +323,7 @@ function userLimits(user) {
     maxAccountBytes: h.maxAccountBytes, usedBytes, maxPlayersPerRoom: l.relay.maxPlayersPerRoom, leaderboards: l.leaderboard.maxBoards,
     maxRoomsPerGame: l.relay.maxRoomsPerGame, maxPlayersPerGame: l.relay.maxPlayersPerGame, leaderboardEntries: l.leaderboard.maxEntries,
     perks: l.perks, boostNextAt: user.lastBoostAt && user.lastBoostAt + BOOST.cooldownMs > Date.now() ? user.lastBoostAt + BOOST.cooldownMs : null, boostHours: BOOST.durationMs / 3600000,
-    customAddress: h.customAddress || isAdmin(user), addressPattern: { min: ADDRESS_MIN, max: ADDRESS_MAX }, addressBase: addressBase(),
+    customAddress: h.customAddress || isAdmin(user), privateGames: !!h.privateGames || isAdmin(user), addressPattern: { min: ADDRESS_MIN, max: ADDRESS_MAX }, addressBase: addressBase(),
     plans: planOverview(), billing: { enabled: billing.enabled } };
 }
 
@@ -335,7 +349,7 @@ function planOverview() {
     out[name] = { maxGames: l.hosting.maxGamesPerUser, maxAccountBytes: l.hosting.maxAccountBytes, maxGameBytes: l.hosting.maxGameBytes,
       maxFileBytes: l.hosting.maxFileBytes, maxFiles: l.hosting.maxFiles, spMaxGameBytes: l.hosting.singleplayer.maxGameBytes, maxRoomsPerGame: l.relay.maxRoomsPerGame,
       maxPlayersPerRoom: l.relay.maxPlayersPerRoom, msgsPerSecond: l.relay.msgsPerSecond, stateBytes: l.state.maxBytes,
-      leaderboards: l.leaderboard.maxBoards, leaderboardEntries: l.leaderboard.maxEntries, customAddress: !!l.hosting.customAddress, ...l.perks };
+      leaderboards: l.leaderboard.maxBoards, leaderboardEntries: l.leaderboard.maxEntries, customAddress: !!l.hosting.customAddress, privateGames: !!l.hosting.privateGames, ...l.perks };
   }
   return out;
 }
@@ -361,7 +375,8 @@ function injectRuntime(html, gameId, req) {
   const g = store.gameById(gameId);
   // ui: Aussehen der fertigen SDK-Ansichten aus dem Baustein-Konfigurator (gilt sofort, ohne neuen Upload)
   const site = { name: CONFIG.siteName, app: appUrl(req), report: `${appUrl(req)}/report?game=${gameId}`, ...(g && g.visibility === "public" ? { page: pageUrl(g, req) } : {}), ...(g && uiForBlocks(sanitizeUi(g.ui), blocksOf(g)) ? { ui: uiForBlocks(sanitizeUi(g.ui), blocksOf(g)) } : {}) };
-  const tags = `<script>window.MULTIPLAYER_GAME=${JSON.stringify(gameId)};window.HOST_INFO=${JSON.stringify(site).replace(/</g, "\\u003c")};</script>` +
+  const key = g && g.visibility === "private" && g.accessKey ? `window.MULTIPLAYER_KEY=${JSON.stringify(g.accessKey)};` : "";
+  const tags = `<script>window.MULTIPLAYER_GAME=${JSON.stringify(gameId)};${key}window.HOST_INFO=${JSON.stringify(site).replace(/</g, "\\u003c")};</script>` +
     `<script src="/multiplayer.js"></script><script src="/host.js"></script>`;
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + tags);
   if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => m + "<head>" + tags + "</head>");
@@ -386,6 +401,7 @@ const OFFLINE_TEXT = {
   review: [503, "Being reviewed", "This game is offline for now while we take a look at it."],
   blocked: [410, "Not available", "This game was removed because it broke our rules."],
   "owner-blocked": [410, "Not available", "This game is no longer available."],
+  private: [404, "This game is private", "Only people with the creator's secret link can play it. Ask them to send you the link."],
   missing: [404, "Game not found", "This game doesn't exist (anymore). Maybe the link has a typo?"],
 };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1218,6 +1234,14 @@ async function handle(req, res) {
         return json(res, 200, r);
       }
     }
+    // Privates Spiel: neuen geheimen Link erzeugen. Der alte gilt sofort nicht mehr, laufende Lobbys werden getrennt.
+    const km = p.match(/^\/api\/games\/([a-z0-9]+)\/access-key$/);
+    if (km && req.method === "POST") {
+      const saved = games.resetAccessKey(user, km[1]);
+      relay.closeGame(saved.id);
+      mod.audit(user.email, "game-visibility", saved.id, `${saved.title} · new private link`, { userId: user.id, gameId: saved.id });
+      return json(res, 200, gameView(saved, req));
+    }
     // Wunsch-Adresse (Pro): { address: "meinspiel" } setzen/ändern, { address: null } entfernen
     const am = p.match(/^\/api\/games\/([a-z0-9]+)\/address$/);
     if (am && req.method === "PUT") {
@@ -1264,23 +1288,23 @@ async function handle(req, res) {
   if (p === "/g/multiplayer.js") return serveStatic(req, res, "/multiplayer.js"); // falls ein Spiel das SDK relativ einbindet
   // ----- Bestenliste eines Spiels (vom Spiel aus, ohne Account): /g/<id>/_lb/<board> -----
   // Spiele laufen in der Sandbox (Origin "null"), deshalb CORS für alle; ohne Cookies, nur öffentliche Daten.
-  const lb = p.match(/^\/g\/([a-z0-9-]+)\/_lb\/([A-Za-z0-9_-]{1,32})$/);
+  const lb = p.match(/^\/g\/([a-z0-9-]+)(?:\/~([a-z0-9]{1,64}))?\/_lb\/([A-Za-z0-9_-]{1,32})$/);
   if (lb) {
     const cors = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type" };
     if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
     const found = findGame(lb[1]), game = found && found.game;
-    if (!game || mod.settings().killSwitch || mod.offlineReason(game)) return json(res, 404, { error: "This game doesn't exist (anymore)." }, cors);
+    if (!game || mod.settings().killSwitch || mod.offlineReason(game) || !accessOk(game, lb[2])) return json(res, 404, { error: "This game doesn't exist (anymore)." }, cors);
     // Bestenlisten nur für Spiele, die den Baustein nutzen (erkannt beim Upload)
     if (!blocksOf(game).includes("leaderboard")) return json(res, 403, { error: "This game doesn't use a leaderboard. Upload a version that calls Multiplayer.leaderboard()." }, cors);
     try {
       if (req.method === "GET") {
         if (!allow(`lbget:${ip}`, 120, 60 * 1000)) return json(res, 429, { error: "Too many requests." }, cors);
-        return json(res, 200, leaderboards.top(game.id, lb[2], Number(url.searchParams.get("limit")) || 10, url.searchParams.get("room")), cors);
+        return json(res, 200, leaderboards.top(game.id, lb[3], Number(url.searchParams.get("limit")) || 10, url.searchParams.get("room")), cors);
       }
       if (req.method === "POST") {
         if (!allow(`lb:${ip}:${game.id}`, leaderboards.limits(game.id).submitsPerMin, 60 * 1000)) return json(res, 429, { error: "Too many scores. Try again in a minute." }, cors);
         const b = await readJson(req);
-        return json(res, 200, leaderboards.submit(game.id, lb[2], { name: b.name, score: b.score, order: b.order, room: url.searchParams.get("room") }), cors);
+        return json(res, 200, leaderboards.submit(game.id, lb[3], { name: b.name, score: b.score, order: b.order, room: url.searchParams.get("room") }), cors);
       }
     } catch (e) { if (e.status) return json(res, e.status, { error: e.message }, cors); throw e; }
     return json(res, 405, { error: "Method not allowed." }, cors);
@@ -1294,10 +1318,17 @@ async function handle(req, res) {
     // Alte Links ohne Schrägstrich am Ende: umleiten (Raum-Parameter bleiben erhalten)
     // Frühere Wunsch-Adresse (umbenannt oder zurückgesetzt): auf die aktuelle Adresse weiterleiten, Raum bleibt erhalten.
     // Im Subdomain-Modus auch /g/<adresse>/ auf dem Spiele-Host zur Subdomain.
-    if (found.moved || (SUBDOMAINS && sub !== g[1])) { res.writeHead(301, { location: gameUrl(game, req, (g[2] || "/") + url.search) }); return res.end(); }
+    if (SUBDOMAINS && sub !== g[1]) { res.writeHead(301, { location: gameUrl(game, req, (g[2] || "/") + url.search) }); return res.end(); }
     if (!g[2]) { res.writeHead(301, { location: `/g/${g[1]}/${url.search}` }); return res.end(); }
+    let inner = g[2];
+    if (game.visibility === "private") {
+      const k = inner.match(/^\/~([a-z0-9]{1,64})(\/.*)?$/);
+      if (!k || !keyOk(game, k[1])) return wantsHtml(req) || /\/$|\.html?$/i.test(inner) ? sendOffline(req, res, "private") : notFound();
+      if (!k[2]) { res.writeHead(301, { location: `/g/${g[1]}${inner}/${url.search}` }); return res.end(); }
+      inner = k[2];
+    }
     let rel;
-    try { rel = decodeURIComponent(g[2].slice(1)); } catch { return notFound("File not found."); }
+    try { rel = decodeURIComponent(inner.slice(1)); } catch { return notFound("File not found."); }
     if (rel === "" || rel.endsWith("/")) rel += "index.html";
     try { rel = bundle.cleanPath(rel); } catch { return notFound("File not found."); }
     const off = mod.offlineReason(game);
@@ -1374,11 +1405,11 @@ const relay = attachRelay(server, {
   featuresOf: (gameId) => { const g = store.gameById(gameId); return g ? blocksOf(g) : null; },
   typeOf: (gameId) => { const g = store.gameById(gameId); return g ? typeOf(g) : "multiplayer"; }, // Singleplayer-Spiele bekommen keinen Raum
   blockedWords: () => mod.settings().blockedWords || [], // gleiche Wortliste wie bei der Upload-Prüfung, auch für Chat und Namen
-  gameExists: (id) => {
+  gameExists: (id, key) => {
     if (mod.settings().killSwitch) return false;
     if (id === "_lokal") return CONFIG.devMode; // offener Test-Raum ohne Spiel (alte Demo /example-game.html) nur lokal
     const game = store.gameById(id);
-    return !!game && !mod.offlineReason(game);
+    return !!game && !mod.offlineReason(game) && accessOk(game, key);
   },
   ipOf: (req) => client.ip(req),
   // Woher darf eine Spiel-Verbindung kommen? Spiele laufen in der Sandbox ohne eigenen Origin (Browser schickt "null"),

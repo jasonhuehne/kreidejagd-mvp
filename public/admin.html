@@ -412,12 +412,12 @@ function gameButtons(g) {
     const note = await UI.ask(`Block “${g.title}”. Reason (for the audit log):`, { ok: "Block game", placeholder: "e.g. phishing" }); if (note === null) return;
     act(() => post(`/api/admin/games/${g.id}`, { action: "block", note }), `“${g.title}” blocked`);
   } }, "Block"));
-  if (g.address) out.push(h("button", { class: "btn small", title: "Back to the random link. The name stays reserved for this game and old links redirect.", onclick: async () => {
+  if (g.address) out.push(h("button", { class: "btn small", title: "Back to the random link. The name stays reserved for this game; links with it stop working.", onclick: async () => {
     const note = await UI.ask(`Reset the address “${g.address}” of “${g.title}”. Reason (for the audit log):`, { ok: "Reset address" }); if (note === null) return;
     act(() => post(`/api/admin/games/${g.id}`, { action: "reset-address", note }), "Address reset");
   } }, "Reset address"));
-  if (g.oldAddresses && g.oldAddresses.length && !g.address) out.push(h("button", { class: "btn small", title: "Free the old names for others. Old links stop working.", onclick: async () => {
-    if (!await UI.confirm(`Release ${g.oldAddresses.join(", ")}? Others can then take these names and old links stop working.`, { ok: "Release names", danger: true })) return;
+  if (g.oldAddresses && g.oldAddresses.length && !g.address) out.push(h("button", { class: "btn small", title: "Free the old names for others.", onclick: async () => {
+    if (!await UI.confirm(`Release ${g.oldAddresses.join(", ")}? Others can then take these names.`, { ok: "Release names", danger: true })) return;
     act(() => post(`/api/admin/games/${g.id}`, { action: "release-address" }), "Old names released");
   } }, "Release old names"));
   if (g.status !== "active") out.push(h("button", { class: "btn small act-approve", onclick: () => act(() => post(`/api/admin/games/${g.id}`, { action: "approve" }), `“${g.title}” approved and online`) }, "Approve"));

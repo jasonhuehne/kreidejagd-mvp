@@ -114,7 +114,8 @@
     const server = opts.server || global.MULTIPLAYER_SERVER || defaultServer();
     const game = opts.game || global.MULTIPLAYER_GAME; // vom Hosting gesetzt: Räume gehören zu diesem Spiel
     let myName = opts.name || loadName();
-    const baseUrl = `${server}?room=${encodeURIComponent(roomId)}${game ? `&game=${encodeURIComponent(game)}` : ""}`;
+    const accessKey = opts.key || global.MULTIPLAYER_KEY; // private Spiele: geheimer Schlüssel aus dem Link (vom Hosting gesetzt)
+    const baseUrl = `${server}?room=${encodeURIComponent(roomId)}${game ? `&game=${encodeURIComponent(game)}` : ""}${accessKey ? `&key=${encodeURIComponent(accessKey)}` : ""}`;
 
     return new Promise((resolve, reject) => {
       const peers = new Map();            // peerId -> { peer, presence }
@@ -772,7 +773,8 @@
     const game = opts.game || global.MULTIPLAYER_GAME;
     const cfg = uiFor("leaderboard", null, opts);
     const scope = ["game", "lobby", "both"].includes(cfg.scope) ? cfg.scope : "game";
-    const base = `${location.protocol}//${location.host}/g/${encodeURIComponent(game || "")}/_lb/${encodeURIComponent(board)}`;
+    const accessKey = opts.key || global.MULTIPLAYER_KEY;
+    const base = `${location.protocol}//${location.host}/g/${encodeURIComponent(game || "")}${accessKey ? "/~" + encodeURIComponent(accessKey) : ""}/_lb/${encodeURIComponent(board)}`;
     const roomCode = () => opts.room || (lastRoom && lastRoom.code) || null;
     async function call(method, body, query = "") {
       if (!game) throw Object.assign(new Error("Leaderboards work only on the hosted game"), { code: "unavailable" });

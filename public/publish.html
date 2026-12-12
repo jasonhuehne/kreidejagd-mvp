@@ -84,6 +84,7 @@
             <select id="vis" aria-label="Who can find it">
               <option value="public">Everyone (on Discover)</option>
               <option value="unlisted">Only people with the link</option>
+              <option value="private" disabled>🔒 Private (secret link) · Pro</option>
             </select>
             <input type="file" id="file" accept=".html,.htm,.zip,text/html,application/zip" hidden>
             <input type="file" id="folder" webkitdirectory multiple hidden>
@@ -121,6 +122,7 @@ function notice(el, text, err) {
 async function loadMe() {
   const me = await api("/api/me");
   limits = me.limits;
+  if (limits.privateGames) { const o = $("#vis option[value=private]"); o.disabled = false; o.textContent = "Private (secret link)"; }
   $("#maxMb").textContent = `${Math.round(limits.maxBytes / MB)} MB multiplayer, ${Math.round((limits.spMaxBytes || limits.maxBytes) / MB)} MB singleplayer`;
   $("#keyHint").textContent = me.apiKeyHint || "none";
   renderCurl(me.apiKeyHint ? "YOUR_KEY" : null);

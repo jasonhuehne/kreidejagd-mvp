@@ -204,7 +204,7 @@ room.send("star", { id: 3 });</pre>
       row("Lobby, chat, leaderboard", "✓", "✓", "Build it yourself"),
       row("Reports and moderation", "✓", "✓", "Build it yourself"),
       row("Own game address", f.customAddress ? "✓" : "–", x.customAddress ? "✓" : "–", "Buy and set up a domain"),
-      row("Private games", "–", "✓", "Yes"),
+      row("Private games", f.privateGames ? "✓" : "–", x.privateGames ? "✓" : "–", "Yes"),
       row("Without “Hosted with” badge", "–", "✓", "Yes"),
     );
   }

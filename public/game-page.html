@@ -137,7 +137,8 @@ async function load() {
     $("#editLink").hidden = !G.viewer.mine;
     $("#ownerToggle").hidden = !G.viewer.mine;
     $("#commentsOff").checked = !!G.commentsOff;
-    const n = { unlisted: "Only you can see this page: the game is link-only, so it isn't on Discover. Make it public in your dashboard to get likes and comments.",
+    const n = { private: "Only you can see this page: the game is private, so only people with its secret link can play it.",
+      unlisted: "Only you can see this page: the game is link-only, so it isn't on Discover. Make it public in your dashboard to get likes and comments.",
       review: "This game is waiting for a review. Only you can see this page for now.", blocked: "This game was removed. Only you can see this page.",
       "owner-blocked": "This account is blocked.", kill: "Games are offline for maintenance." }[G.notice];
     if (n) $("#notice").replaceChildren(UI.el("div", { class: "notice warn", textContent: n }));

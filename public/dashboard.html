@@ -54,6 +54,7 @@
   .game select.vis { font-size: 12.5px; font-weight: 500; padding: 2px 6px 2px 18px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface) no-repeat 7px 50% / 7px 7px; cursor: pointer; }
   .game select.vis.public { background-image: radial-gradient(circle, var(--signal-deep) 60%, transparent 62%); }
   .game select.vis.unlisted { background-image: radial-gradient(circle, var(--faint) 60%, transparent 62%); }
+  .game select.vis.private { background-image: radial-gradient(circle, var(--ink) 60%, transparent 62%); }
   .tag2 { font-size: 12px; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); background: var(--bg); }
   .nums { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 8px; }
   .nums .of { white-space: nowrap; }
@@ -328,7 +329,7 @@ function renderUsage() {
 }
 
 // ---------- Eigene Spiele ----------
-const FILTERS = [["all", "All", () => true], ["public", "Public", g => g.visibility === "public"], ["unlisted", "Link only", g => g.visibility !== "public"],
+const FILTERS = [["all", "All", () => true], ["public", "Public", g => g.visibility === "public"], ["unlisted", "Link only", g => g.visibility === "unlisted"], ["private", "Private", g => g.visibility === "private"],
   ["review", "In review", g => g.status === "review"], ["blocked", "Blocked", g => g.status === "blocked"], ["live", "Playing now", g => g.live.players > 0]];
 function renderFilters() {
   const box = $("#filters");
@@ -413,14 +414,21 @@ function renderGame(g, detailsOpen) {
   $(".copy", el).addEventListener("click", (e) => UI.copy(g.url, e.currentTarget, "Link"));
   // Sichtbarkeit (Punkt zeigt den Zustand) und genutzte Bausteine
   const vis = $(".vis", el); vis.value = g.visibility; vis.classList.add(g.visibility);
-  // Privat ist ein Pro-Feature (noch nicht gebaut): Hinweis genau dort, wo man die Sichtbarkeit einstellt
-  if (limits.plan === "pro") $("option[value=private]", vis).textContent = "Private · coming soon";
-  const VIS = { public: "Everyone: listed on Discover.", unlisted: "Only people who have the link." };
+  // Privat ist ein Pro-Feature: Hinweis genau dort, wo man die Sichtbarkeit einstellt. Ein schon privates Spiel bleibt wählbar.
+  const priv = $("option[value=private]", vis);
+  if (limits.privateGames || g.visibility === "private") { priv.disabled = false; priv.textContent = "Private"; }
+  const VIS = { public: "Everyone: listed on Discover.", unlisted: "Only people who have the link.", private: "Only people with the secret link. Make a new one to lock everyone else out." };
   vis.title = VIS[g.visibility] || "";
 
   vis.addEventListener("change", () => api(`/api/games/${g.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ visibility: vis.value }) })
-    .then(() => { UI.toast(vis.value === "public" ? `“${g.title}” is now listed on Discover` : `“${g.title}” is now only for people with the link`); return loadGames(); })
+    .then(() => { UI.toast(vis.value === "public" ? `“${g.title}” is now listed on Discover` : vis.value === "private" ? `“${g.title}” is now private. Copy the new secret link to invite players.` : `“${g.title}” is now only for people with the link`); return loadGames(); })
     .catch(e => { vis.value = g.visibility; UI.fail(null, e.message); }));
+  // Privat: neuer geheimer Link, der alte gilt danach nicht mehr (laufende Lobbys werden getrennt)
+  if (g.visibility === "private") $(".pop", el).prepend(UI.el("button", { class: "btn small ghost", type: "button", title: "The current link stops working right away", textContent: "New secret link",
+    onclick: async () => {
+      if (!(await UI.confirm(`Make a new secret link for “${g.title}”? The current link stops working right away and players in it are disconnected.`, { ok: "New link" }))) return;
+      try { await api(`/api/games/${g.id}/access-key`, { method: "POST" }); UI.toast("New secret link ready. Copy it to invite players."); loadGames(); } catch (e) { UI.fail(null, e.message); }
+    } }));
   const blocks = g.blocks || [];
   $(".tags", el).append(UI.el("span", { class: "tag2", title: (g.typeReason ? g.typeReason + " " : "") + (g.type === "singleplayer" ? `Singleplayer games may be up to ${size((g.limits && g.limits.maxGameBytes) || limits.spMaxBytes)} but get no multiplayer room.` : `Multiplayer games may be up to ${size((g.limits && g.limits.maxGameBytes) || limits.maxBytes)} so lobbies start fast.`), textContent: g.type === "singleplayer" ? "Singleplayer" : "Multiplayer" }));
   $(".tags", el).append(...blocks.map(b => UI.el("span", { class: "tag2", title: "Building block found in the game's code", textContent: NAMES[b] || b })));
@@ -627,7 +635,7 @@ function renderAddress(g, box) {
     try {
       const r = await (button ? UI.run(button, put, { done: "Saved" }) : put());
       const url = (r && r.url) || "";
-      UI.toast(address ? `Address saved. Your game is now at ${url.replace(/^https?:\/\//, "") || address}` : "Back to a random link. Old links keep working.",
+      UI.toast(address ? `Address saved. Your game is now at ${url.replace(/^https?:\/\//, "") || address}` : "Back to the random link. Links with the old address no longer work.",
         "ok", url ? { label: "Copy", onClick: () => UI.copy(url, null, "Link") } : null);
       // Back from the edit form to the saved address (the list doesn't redraw while an address input is open)
       setTimeout(() => { if (r) { g.address = r.address; g.oldAddresses = r.oldAddresses; g.url = r.url; } show(); UI.flash(box); shape = ""; loadGames(); }, button ? 700 : 0);
@@ -639,9 +647,9 @@ function renderAddress(g, box) {
   };
   const show = () => {
     const kids = [UI.el("span", { class: "pre", style: "flex-basis:100%", textContent: g.address ? g.address : "Random: " + g.id })];
-    if (g.oldAddresses && g.oldAddresses.length) kids.push(UI.el("span", { style: "flex-basis:100%", textContent: `Old links still work: ${g.oldAddresses.join(", ")}` }));
+    if (g.oldAddresses && g.oldAddresses.length) kids.push(UI.el("span", { style: "flex-basis:100%", textContent: `Old links no longer work: ${g.oldAddresses.join(", ")} (kept reserved for you)` }));
     if (limits.customAddress) kids.push(btn(g.address ? "Change address" : "Choose your own address", "", edit));
-    if (g.address) kids.push(btn("Use random link", "ghost", async () => { if (await UI.confirm(`Remove the address “${g.address}”? Old links keep redirecting to the game.`, { ok: "Use random link" })) save(null); }));
+    if (g.address) kids.push(btn("Use random link", "ghost", async () => { if (await UI.confirm(`Remove the address “${g.address}”? Links with this address stop working; the random link works again.`, { ok: "Use random link" })) save(null); }));
     box.replaceChildren(...kids);
   };
   const edit = () => {
@@ -651,7 +659,7 @@ function renderAddress(g, box) {
     const saveBtn = btn("Save", "primary", () => save(input.value, saveBtn));
     box.replaceChildren(UI.el("span", { class: "pre", style: "flex-basis:100%", textContent: before }), input, UI.el("span", { class: "pre", textContent: b.after }),
       saveBtn, btn("Cancel", "ghost", show),
-      UI.el("span", { class: "muted small", style: "flex-basis:100%", textContent: "3 to 30 characters: a-z, 0-9 and hyphens. Old links keep working." }));
+      UI.el("span", { class: "muted small", style: "flex-basis:100%", textContent: "3 to 30 characters: a-z, 0-9 and hyphens. Links with the old address stop working; the random link always works." }));
     input.focus();
   };
   show();

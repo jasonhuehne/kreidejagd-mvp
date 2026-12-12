@@ -1,4 +1,4 @@
-// Wunsch-Adresse (Pro): Namensregeln, Plan-Grenze, Eindeutigkeit, Umbenennen mit Weiterleitung,
+// Wunsch-Adresse (Pro): Namensregeln, Plan-Grenze, Eindeutigkeit, Umbenennen (alte Namen reserviert, aber ohne Weiterleitung),
 // Admin-Zurücksetzen, Auslieferung unter /g/<adresse>/ und im Subdomain-Modus <adresse>.<spiele-domain>.
 // Start: node test/address.js
 "use strict";
@@ -92,7 +92,7 @@ const get = (url, headers = {}) => fetch(url, { redirect: "manual", headers });
     let r = await get(`${B}/g/big-hunt/`);
     assert.equal(r.status, 200); assert.match(await r.text(), new RegExp(`MULTIPLAYER_GAME="${game.id}"`), "Relay/Bestenliste laufen weiter über die ID");
     r = await get(`${B}/g/hunt/?room=ABCDE`);
-    assert.equal(r.status, 301); assert.equal(r.headers.get("location"), `${B}/g/big-hunt/?room=ABCDE`, "alter Name leitet samt Raum weiter");
+    assert.equal(r.status, 404, "alter Name führt nicht mehr zum Spiel (nur der aktuelle Link gilt)");
     r = await get(`${B}/g/${game.id}/`);
     assert.equal(r.status, 200, "ID-Link funktioniert weiter");
     r = await get(`${B}/g/big-hunt`);
@@ -123,12 +123,13 @@ const get = (url, headers = {}) => fetch(url, { redirect: "manual", headers });
     r = await fetch(`${B}/api/admin/games/${game.id}`, { method: "POST", headers: { ...ah, "content-type": "application/json" }, body: JSON.stringify({ action: "reset-address", note: "test" }) });
     assert.equal(r.status, 200);
     assert.equal((await r.json()).url, `${B}/g/${game.id}/`);
-    r = await get(`${B}/g/hunt-party/`); assert.equal(r.status, 301); assert.equal(r.headers.get("location"), `${B}/g/${game.id}/`);
+    r = await get(`${B}/g/hunt-party/`); assert.equal(r.status, 404, "alte Adresse nach Reset tot");
+    r = await get(`${B}/g/${game.id}/`); assert.equal(r.status, 200, "ID-Link geht immer");
     // Admin macht einen Account zu Pro
     r = await fetch(`${B}/api/admin/users/u_f`, { method: "POST", headers: { ...ah, "content-type": "application/json" }, body: JSON.stringify({ action: "plan", plan: "pro" }) });
     assert.equal(r.status, 200);
     assert.equal((await (await fetch(B + "/api/me", { headers: fh })).json()).limits.customAddress, true);
-    ok("Server: /g/<adresse>/, alte Namen 301 mit ?room, ID bleibt gültig, API mit Plan-Grenze, Admin-Reset und Plan setzen");
+    ok("Server: /g/<adresse>/, alte Namen 404 (bleiben reserviert), ID bleibt gültig, API mit Plan-Grenze, Admin-Reset und Plan setzen");
     await new Promise(r => { srv.on("exit", r); srv.kill(); }); // erst speichern lassen, dann neu starten
 
     // ---------- Subdomain-Modus ----------
@@ -142,7 +143,7 @@ const get = (url, headers = {}) => fetch(url, { redirect: "manual", headers });
     r = await raw("/", game.id + ".games.test");
     assert.equal(r.status, 200, "Spiel über <id>.games.test");
     r = await raw("/", "hunt-party.games.test");
-    assert.equal(r.status, 301); assert.equal(r.headers.get("location"), `http://${game.id}.games.test/`);
+    assert.equal(r.status, 404, "alte Subdomain führt nicht mehr zum Spiel");
     r = await raw(`/g/${game.id}/x?room=AAAAA`, "games.test");
     assert.equal(r.status, 301); assert.equal(r.headers.get("location"), `http://${game.id}.games.test/x?room=AAAAA`, "Pfad-Link auf dem Spiele-Host wechselt zur Subdomain");
     r = await raw("/multiplayer.js", game.id + ".games.test");
