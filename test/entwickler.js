@@ -78,6 +78,33 @@ const ROOT = path.join(__dirname, "..");
     assert.deepEqual(errors, []);
     ok("Doku: Inhaltsverzeichnis, Code-Beispiel für jeden Baustein, Zahlen aus lib/limits.js, alte Anker gehen");
 
+    // Seitenleiste: passt in kleine Fenster (eigenes Scrollen), Gruppe des aktuellen Abschnitts offen, aktiver Punkt sichtbar
+    await page.setViewportSize({ width: 1280, height: 560 });
+    await page.goto(B + "/developers");
+    const navBox = await page.evaluate(() => { const n = document.querySelector("nav.toc"); return { h: n.getBoundingClientRect().height, max: innerHeight, oy: getComputedStyle(n).overflowY }; });
+    assert.ok(navBox.h <= navBox.max - 30 && navBox.oy === "auto", JSON.stringify(navBox));
+    const navState = () => page.evaluate(() => {
+      const n = document.querySelector("nav.toc"), a = n.querySelector("a.on"), r = a && a.getBoundingClientRect(), nr = n.getBoundingClientRect();
+      return { on: a && a.getAttribute("href"), visible: !!r && r.top >= nr.top - 1 && r.bottom <= nr.bottom + 1 && r.height > 0,
+        open: [...n.querySelectorAll("details")].filter((d) => d.open).map((d) => d.querySelector("summary").textContent) };
+    });
+    for (const id of ["#teams", "#rest", "#lobby"]) {
+      await page.evaluate((i) => document.querySelector(i).scrollIntoView(), id);
+      await page.waitForFunction((i) => document.querySelector("nav.toc a.on")?.getAttribute("href") === i, id, { timeout: 3000 });
+      const st = await navState();
+      assert.ok(st.visible, `${id}: aktiver Punkt nicht sichtbar`);
+      assert.equal(st.open.length, 1, `${id}: nur die aktuelle Gruppe offen (${st.open})`);
+    }
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForFunction(() => document.querySelector("nav.toc a.on")?.getAttribute("href") === "#limits", null, { timeout: 3000 });
+    // Eine Gruppe von Hand aufgeklappt bleibt offen
+    await page.click("nav.toc details:nth-of-type(3) summary");
+    await page.evaluate(() => document.querySelector("#start").scrollIntoView());
+    await page.waitForFunction(() => document.querySelector("nav.toc a.on")?.getAttribute("href") === "#start");
+    assert.ok(await page.evaluate(() => document.querySelector("nav.toc details:nth-of-type(3)").open));
+    assert.deepEqual(errors, []);
+    ok("Doku-Seitenleiste: eigenes Scrollen, Gruppen folgen dem Lesen, aktiver Punkt sichtbar, letzter Abschnitt erreichbar");
+
     // Handy: kein Querscrollen
     const m = await browser.newPage({ viewport: { width: 375, height: 800 } });
     await m.goto(B + "/developers");
