@@ -98,6 +98,7 @@ async function startServer(dataDir) {
     assert.equal(await page.locator(`${card} .tags .gtag.auto`).count(), 1);
     assert.equal(await page.locator(`${card} .tag2, ${card} input, ${card} > div select, ${card} .addtags`).count(), 0, "keine Eingabefelder, keine Sichtbarkeit, keine Baustein-Tags auf der Karte");
     assert.match(await page.textContent("#planTerm"), /Given by the team|Renews|Ends/, "Pro: Laufzeit");
+    assert.equal(await page.locator("#comparePlans, a[href=\"/account#plan\"].btn").count(), 0, "Pro: kein Planvergleich im Dashboard");
     assert.match(await page.textContent("#usageTip"), /Games.*Storage.*Boosts/s, "Nutzung beim Überfahren");
     // + Detailed info: Angaben, dazu Name/Sichtbarkeit/Beschreibung/Tags mit Save
     await page.click(`${card} details.more > summary`);
