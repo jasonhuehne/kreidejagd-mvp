@@ -195,7 +195,7 @@
     if (!$("#annText").closest(".form").contains(document.activeElement)) {
       $("#annOn").checked = !!a.on; $("#annText").value = a.text || ""; $("#annLink").value = a.link || ""; $("#annLinkText").value = a.linkText || "";
     }
-    $("#annNow").textContent = d.banner ? `Showing now: “${d.banner.text}”` : "Nothing is shown right now.";
+    $("#annNow").textContent = (d.banner ? `Bar shows: “${d.banner.text}”.` : "The bar is off.") + (d.current ? ` Menu highlights the jam “${d.current.title}”.` : " No jam in the menu right now.");
     $("#jamRows").replaceChildren(...(d.jams.length ? d.jams.map(j => h("tr", { "data-jam": j.slug },
       h("td", {}, h("strong", {}, j.title), h("div", { class: "muted small mono" }, "/jams/" + j.slug)),
       h("td", { class: "mono" }, j.tag),

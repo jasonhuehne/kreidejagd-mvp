@@ -248,6 +248,16 @@ h4.pro-on { display: inline-flex; align-items: center; gap: 6px; padding: 3px 6p
 .announce .spacer { flex: 1; }
 .announce-link { font-weight: 600; color: var(--ink); }
 .gtag.jam { background: var(--signal); color: var(--ink); }
+/* Laufender Game Jam im Menü: eigener Name, bunt, nur solange er offen ist */
+nav.top .links a.jam-now { display: inline-flex; align-items: center; gap: 7px; margin: 0 4px; padding: 5px 12px; border-radius: 999px; font-weight: 700; color: #1c2420; white-space: nowrap;
+  background: linear-gradient(90deg, #a9dc76, #ffd166, #ff8fab, #8ecdf7, #a9dc76); background-size: 300% 100%; animation: jamflow 6s linear infinite; box-shadow: 0 2px 0 #1c2420; border: 1.5px solid #1c2420; }
+nav.top .links a.jam-now[hidden] { display: none; }
+nav.top .links a.jam-now:hover { filter: saturate(1.25); transform: translateY(-1px); }
+nav.top .links a.jam-now.on::after { display: none; }
+.jam-dot { width: 8px; height: 8px; border-radius: 50%; background: #e63946; box-shadow: 0 0 0 0 rgba(230, 57, 70, .6); animation: jampulse 1.6s ease-out infinite; }
+@keyframes jamflow { to { background-position: 300% 0; } }
+@keyframes jampulse { 0% { box-shadow: 0 0 0 0 rgba(230, 57, 70, .6); } 80%, 100% { box-shadow: 0 0 0 7px rgba(230, 57, 70, 0); } }
+@media (prefers-reduced-motion: reduce) { nav.top .links a.jam-now, .jam-dot { animation: none; } }
 @media (max-width: 720px) { .viewas { position: static; } }
 
 /* ---------- Plan comparison (plans.js) and usage meters ---------- */

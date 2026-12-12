@@ -254,7 +254,7 @@
     <section data-panel="jams" hidden>
       <div class="card" style="margin-bottom:18px">
         <h2>Announcement bar</h2>
-        <p class="muted small">Shows under the header on every page (not in games). Visitors can close it. Without your own text, an open jam with “Show in the bar” is announced automatically (and an upcoming one 7 days before it starts).</p>
+        <p class="muted small">Shows under the header on every page (not in games). Visitors can close it. An open jam shows up by itself as a colorful menu item with its name, so you don't need the bar for that.</p>
         <div class="form">
           <label class="qe-check"><input type="checkbox" id="annOn"> Show my own announcement</label>
           <label>Text <span class="muted small">(max. 200 characters)</span><input type="text" id="annText" maxlength="200"></label>
@@ -281,7 +281,7 @@
           </div>
           <label>Short summary <span class="muted small">(theme, one or two sentences)</span><input type="text" id="jamSummary" maxlength="300"></label>
           <label>Rules and details <span class="muted small">(Markdown)</span><textarea id="jamBody" rows="10"></textarea></label>
-          <label class="qe-check"><input type="checkbox" id="jamBanner" checked> Show in the announcement bar while open</label>
+          <label class="qe-check"><input type="checkbox" id="jamBanner" checked> Highlight in the menu while open (with its name, colorful)</label>
           <div class="row-btns">
             <button class="btn" id="jamSave" type="button">Save</button>
             <button class="btn primary" id="jamPublish" type="button">Publish</button>
