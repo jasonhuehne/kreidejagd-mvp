@@ -39,6 +39,28 @@
   .data-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 4px 0; }
   .data-row > div { flex: 1; min-width: 240px; }
   .data-row + .data-row { border-top: 1px solid var(--line, #e3e6e1); padding-top: 14px; margin-top: 10px; }
+  .sub-h { font-size: 15px; margin: 18px 0 8px; }
+  .accents { display: flex; gap: 8px; flex-wrap: wrap; }
+  .accents button { width: 34px; height: 34px; border-radius: 9px; border: 2px solid transparent; cursor: pointer; box-shadow: inset 0 0 0 3px var(--surface); }
+  .accents button[aria-pressed="true"] { border-color: var(--ink); }
+  .pgames { list-style: none; margin: 0; padding: 0; }
+  .pgames li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line, #e3e6e1); flex-wrap: wrap; }
+  .pgames li:last-child { border-bottom: 0; }
+  .pgames img { width: 40px; height: 30px; border-radius: 6px; object-fit: cover; image-rendering: pixelated; }
+  .pgames .t { flex: 1; min-width: 140px; font-weight: 500; }
+  .pgames label { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; cursor: pointer; }
+  .kv { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 10px 16px; align-items: center; margin: 0; }
+  .kv dt { color: var(--muted); font-size: 14px; }
+  .kv dd { margin: 0; overflow-wrap: anywhere; }
+  .usage { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px 28px; }
+  .usage .top { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; margin-bottom: 6px; }
+  .usage .hint { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .seg { display: grid; grid-template-columns: repeat(25, 1fr); gap: 2px; }
+  .seg i { height: 10px; background: var(--sunk); border-radius: 1px; }
+  .seg i.f { background: var(--signal-deep); }
+  .seg.warn i.f { background: var(--warn); }
+  .seg.full i.f { background: var(--danger); }
+  @media (max-width: 760px) { .kv { grid-template-columns: 1fr; gap: 2px 0; } .kv dd { margin-bottom: 10px; } }
   @media (max-width: 760px) { .acc { grid-template-columns: 1fr; } .acc nav { position: static; display: flex; overflow-x: auto; } }
 </style>
 </head>
@@ -55,15 +77,34 @@
   </div>
 
   <div class="acc">
-    <nav aria-label="Account sections"><a href="#profile">Profile</a><a href="#plan">Plan</a><a href="#email">Email</a><a href="#devices">Devices</a><a href="#data">Your data</a></nav>
+    <nav aria-label="Account sections"><a href="#profile">Profile</a><a href="#account">Account</a><a href="#plan">Plan &amp; billing</a><a href="#usage">Usage</a><a href="#email">Emails</a><a href="#devices">Devices</a><a href="#data">Your data</a></nav>
     <div>
       <section id="profile">
         <div class="sh"><h2>Public profile</h2></div>
         <div class="card profile-card" id="profCard"><p class="muted">Loading…</p></div>
+        <div class="card" style="padding:18px 22px;margin-top:12px" id="profLook" hidden>
+          <h3 class="sub-h" style="margin-top:0">Profile color</h3>
+          <div class="accents" id="accents" role="group" aria-label="Profile color"></div>
+          <h3 class="sub-h">Games on your profile</h3>
+          <p class="small muted" style="margin:0 0 6px">Only public games can show up. Hide the ones you don't want there, and pin one to the top.</p>
+          <ul class="pgames" id="pgames"></ul>
+        </div>
+      </section>
+
+      <section id="account">
+        <div class="sh"><h2>Account</h2></div>
+        <div class="card" style="padding:18px 22px">
+          <dl class="kv">
+            <dt>Email</dt><dd id="accEmailRow"><strong id="emailAddr"></strong> <span class="muted small">Only you see this address.</span></dd>
+            <dt>Member since</dt><dd id="since">–</dd>
+            <dt>Account ID</dt><dd><span class="mono small" id="accId"></span> <span class="muted small">Give this to support if you need help.</span></dd>
+          </dl>
+          <div id="emailChange" style="margin-top:14px"></div>
+        </div>
       </section>
 
       <section id="plan">
-        <div class="sh"><h2>Plan</h2></div>
+        <div class="sh"><h2>Plan &amp; billing</h2></div>
         <div class="card plan-card">
           <div class="plan-now">
             <div><span class="eyebrow">Your plan</span><div class="name" id="planName">Free</div></div>
@@ -78,10 +119,14 @@
         </div>
       </section>
 
+      <section id="usage">
+        <div class="sh"><h2>Usage</h2><span class="spacer"></span><a class="small" href="/dashboard">Your games</a></div>
+        <div class="card" style="padding:18px 22px"><div class="usage" id="usageBox"><p class="muted">Loading…</p></div></div>
+      </section>
+
       <section id="email">
-        <div class="sh"><h2>Email</h2></div>
+        <div class="sh"><h2>Emails</h2></div>
         <div class="card" style="padding:18px 22px">
-          <p class="small muted" style="margin:0 0 12px">Signed in as <strong id="emailAddr"></strong>. Only you see this address.</p>
           <label class="row" style="display:flex;gap:12px;align-items:flex-start;cursor:pointer">
             <input type="checkbox" id="newsletter">
             <span><strong>Send me news and updates</strong><br><span class="muted small">New features, tips and games we love. A few emails a month at most, unsubscribe any time. Important messages about your account always arrive.</span></span>
@@ -140,7 +185,7 @@ function renderProfile(me) {
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     try { const r = await UI.run(save, () => api("/api/profile", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ handle: name.value.trim(), bio: bio.value }) }), { toast: "Profile saved" });
-      me.handle = r.handle; me.bio = r.bio; renderProfile(me); UI.flash(card); } catch {}
+      me.handle = r.handle; me.bio = r.bio; renderProfile(me); renderLook(me); UI.flash(card); } catch {}
   });
   const link = $("#profLink");
   link.hidden = !me.handle; if (me.handle) link.href = "/u/" + me.handle;
@@ -152,10 +197,98 @@ function renderProfile(me) {
 }
 
 
-async function load() {
-  const me = await api("/api/me");
-  $("#accEmail").textContent = me.handle ? "Your profile, plan and email settings" : "Pick a username so others can see who made your games.";
+// Profil-Darstellung: Farbe und welche öffentlichen Spiele das Profil zeigt (Reihenfolge: angeheftetes zuerst)
+const ACCENTS = { green: "#3bb36b", blue: "#3d7be0", violet: "#8a5cd6", orange: "#e08a2e", pink: "#d65c9a", slate: "#5f6a63" };
+async function saveLook(me, patch, msg) {
+  try { const r = await api("/api/profile", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(patch) });
+    Object.assign(me, { accent: r.accent, hiddenGames: r.hiddenGames, pinnedGame: r.pinnedGame }); UI.toast(msg); }
+  catch (e) { UI.fail(null, e.message); }
+  renderLook(me);
+}
+function renderLook(me) {
+  const box = $("#profLook");
+  box.hidden = !me.handle; // erst mit Benutzername gibt es ein öffentliches Profil
+  if (!me.handle) return;
+  $("#accents").replaceChildren(...Object.entries(ACCENTS).map(([name, hex]) => UI.el("button", { type: "button", title: name[0].toUpperCase() + name.slice(1),
+    "aria-label": name, "aria-pressed": String((me.accent || "green") === name), style: `background:${hex}`,
+    onclick: () => saveLook(me, { accent: name }, "Profile color saved") })));
+  const list = (me.games || []).filter(g => g.visibility === "public");
+  const hidden = new Set(me.hiddenGames || []);
+  $("#pgames").replaceChildren(...(list.length ? list.map(g => {
+    const show = UI.el("input", { type: "checkbox", checked: !hidden.has(g.id) });
+    show.addEventListener("change", () => saveLook(me, { hiddenGames: show.checked ? [...hidden].filter(id => id !== g.id) : [...hidden, g.id] }, show.checked ? "Shown on your profile" : "Hidden from your profile"));
+    const pin = UI.el("input", { type: "radio", name: "pin", checked: me.pinnedGame === g.id, disabled: hidden.has(g.id) });
+    pin.addEventListener("change", () => saveLook(me, { pinnedGame: g.id }, "Pinned to the top of your profile"));
+    const kids = [UI.el("img", { src: g.cover || UI.thumb(g.id), alt: "" }), UI.el("span", { class: "t", textContent: g.title }),
+      UI.el("label", {}, show, "Show"), UI.el("label", {}, pin, "Pin to top")];
+    if (me.pinnedGame === g.id) kids.push(UI.el("button", { class: "btn small ghost", type: "button", textContent: "Unpin", onclick: () => saveLook(me, { pinnedGame: null }, "Unpinned") }));
+    return UI.el("li", {}, ...kids);
+  }) : [UI.el("li", { class: "muted small", textContent: "No public games yet. Make a game public in your dashboard to show it here." })]));
+}
+
+// Account: E-Mail ändern (Bestätigung per Link an die neue Adresse), Mitglied seit, Account-ID
+function renderAccount(me) {
   $("#emailAddr").textContent = me.email;
+  $("#since").textContent = me.createdAt ? longDay(me.createdAt) : "–";
+  $("#accId").textContent = me.id || "";
+  const box = $("#emailChange");
+  if (me.test || me.adminEmail) { box.replaceChildren(UI.el("p", { class: "muted small", style: "margin:0", textContent: me.test ? "Test accounts have no real email address." : "This is a platform admin account. Its email is set by the operator." })); return; }
+  const start = UI.el("button", { class: "btn small", type: "button", textContent: "Change email" });
+  start.addEventListener("click", () => {
+    const input = UI.el("input", { type: "email", placeholder: "new@example.com", autocomplete: "email", "aria-label": "New email address", style: "flex:1;min-width:220px" });
+    const send = UI.el("button", { class: "btn small primary", type: "submit", textContent: "Send confirmation link" });
+    const form = UI.el("form", { style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center" }, input, send,
+      UI.el("button", { class: "btn small ghost", type: "button", textContent: "Cancel", onclick: () => renderAccount(me) }));
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const r = await UI.run(send, () => api("/api/me/email-change", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: input.value.trim() }) }), { done: "Sent" });
+        box.replaceChildren(UI.el("p", { class: "small", style: "margin:0", textContent: `We sent a link to ${r.sentTo}. Click it within 15 minutes to switch. Until then you keep using ${me.email}.` }));
+      } catch {}
+    });
+    box.replaceChildren(UI.el("p", { class: "muted small", style: "margin:0 0 8px", textContent: "We send a link to the new address. Your email only changes when you click it. You then sign in with the new address." }), form);
+    input.focus();
+  });
+  box.replaceChildren(start);
+}
+
+// Nutzung gegen die Grenzen des Plans (früher im Dashboard; nur hier, nicht doppelt)
+const MB = 1048576;
+const size = (b) => b >= MB ? (b / MB).toFixed(b >= 100 * MB ? 0 : 1).replace(/\.0$/, "") + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
+const big = (b) => b >= 1024 * MB ? (b / 1024 / MB).toFixed(0) + " GB" : size(b);
+const num = (n) => Number(n || 0).toLocaleString("en-US");
+function seg(v, max) {
+  const r = max ? v / max : 0, n = v > 0 ? Math.max(1, Math.round(Math.min(1, r) * 25)) : 0;
+  const w = UI.el("div", { class: "seg" + (r >= 1 ? " full" : r >= 0.8 ? " warn" : "") });
+  for (let i = 0; i < 25; i++) w.append(UI.el("i", { class: i < n ? "f" : "" }));
+  return w;
+}
+const meter = (label, v, max, txt, hint) => UI.el("div", { class: "m" },
+  UI.el("div", { class: "top" }, UI.el("strong", { textContent: label }), UI.el("span", { textContent: txt })), max ? seg(v, max) : null,
+  hint ? UI.el("div", { class: "hint", textContent: hint }) : null);
+function renderUsage(me) {
+  const l = me.limits, g = me.games || [];
+  const used = g.reduce((n, x) => n + (x.bytes || 0), 0), left = l.maxGames - g.length;
+  const biggest = g.reduce((a, x) => (x.bytes || 0) / ((x.limits && x.limits.maxGameBytes) || l.maxBytes) > ((a && a.bytes || 0) / ((a && a.limits && a.limits.maxGameBytes) || l.maxBytes)) ? x : a, null);
+  const playing = g.reduce((n, x) => n + ((x.live && x.live.players) || 0), 0);
+  const kids = [
+    meter("Games", g.length, l.maxGames, `${g.length} of ${num(l.maxGames)}`, left > 0 ? `${left} more ${left === 1 ? "slot" : "slots"} left` : "All slots used"),
+    meter("Storage", used, l.maxAccountBytes, `${size(used || 0)} of ${big(l.maxAccountBytes)}`, "All your games together"),
+  ];
+  if (biggest) { const cap = (biggest.limits && biggest.limits.maxGameBytes) || l.maxBytes; kids.push(meter("Fullest game", biggest.bytes || 0, cap, `${size(biggest.bytes || 0)} of ${size(cap)}`, biggest.title)); }
+  kids.push(meter("Lobbies", 0, 0, `${num(l.maxRoomsPerGame)} per game`, `At once, ${num(l.maxPlayersPerRoom)} players each`));
+  if (l.privateGames) kids.push(meter("Private games", 0, 0, String(g.filter(x => x.visibility === "private").length), "Only playable with their secret link"));
+  kids.push(meter("Playing now", 0, 0, String(playing), playing ? "People in your games right now" : "Nobody is playing right now"));
+  $("#usageBox").replaceChildren(...kids);
+}
+
+async function load() {
+  const [me, mine] = await Promise.all([api("/api/me"), api("/api/games")]);
+  me.games = mine.games || [];
+  $("#accEmail").textContent = me.handle ? "Your profile, plan and settings in one place" : "Pick a username so others can see who made your games.";
+  renderAccount(me);
+  renderUsage(me);
+  renderLook(me);
   renderProfile(me);
   renderPlan(me);
   $("#planTable").replaceChildren(Plans.table(me.limits));
@@ -196,6 +329,7 @@ function renderPlan(me) {
 
 // Zurück von der Bezahlseite: Stripe meldet die Zahlung per Webhook, das kann ein paar Sekunden dauern
 async function afterCheckout(me) {
+  if (new URLSearchParams(location.search).get("email") === "changed") { history.replaceState(null, "", location.pathname + location.hash); UI.toast(`Your email is now ${me.email}`); }
   const q = new URLSearchParams(location.search).get("checkout");
   if (!q) return;
   history.replaceState(null, "", location.pathname + location.hash);

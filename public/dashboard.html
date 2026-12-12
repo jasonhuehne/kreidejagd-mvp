@@ -29,7 +29,7 @@
   .setup li.done::before { background: var(--signal); }
 
   /* ---------- Plan und Nutzung: eine schmale Leiste ---------- */
-  .strip { display: grid; grid-template-columns: auto 1fr 1fr auto; gap: 28px; align-items: center; padding: 16px 22px; margin-bottom: 30px; }
+  .strip { display: grid; grid-template-columns: auto 1fr auto auto; gap: 28px; align-items: center; padding: 16px 22px; margin-bottom: 30px; }
   .strip .pl { display: grid; gap: 2px; }
   .strip .pl strong { font: 700 22px var(--display); }
   @media (max-width: 760px) { .strip { grid-template-columns: 1fr 1fr; gap: 16px; } .strip .m { grid-column: 1 / -1; } }
@@ -155,8 +155,8 @@
 
   <section id="plan" class="card strip">
     <div class="pl"><span class="eyebrow">Your plan</span><strong id="planName">Free</strong></div>
-    <div class="m" id="mGames"></div>
-    <div class="m" id="mStorage"></div>
+    <div class="m" id="usageNote"></div>
+    <a class="btn small ghost" href="/account#usage">Usage</a>
     <button class="btn small" type="button" id="comparePlans">See Pro</button>
   </section>
 
@@ -305,24 +305,16 @@ $("#comparePlans").addEventListener("click", () => Plans.open(limits));
 // Gesperrte Pro-Funktionen (UI.proLock) öffnen den Planvergleich
 document.addEventListener("ui:pro", (e) => { e.preventDefault(); Plans.open(limits); });
 
-// Pixel-Balken: 25 Kästchen, ab 80 % gelb, voll = rot
-function seg(v, max, calm) {
-  const r = max ? v / max : 0, n = v > 0 ? Math.max(1, Math.round(Math.min(1, r) * 25)) : 0;
-  const w = UI.el("div", { class: "seg" + (calm ? "" : r >= 1 ? " full" : r >= 0.8 ? " warn" : "") });
-  for (let i = 0; i < 25; i++) w.append(UI.el("i", { class: i < n ? "f" : "" }));
-  return w;
-}
-const meter = (label, v, max, txt, hint, calm) => UI.el("div", { class: "m" },
-  UI.el("div", { class: "top" }, UI.el("strong", { textContent: label }), UI.el("span", { textContent: txt })), seg(v, max, calm),
-  hint ? UI.el("div", { class: "hint", textContent: hint }) : null);
 // Nutzung gegen die Grenzen des Plans, gruppiert wie im Planvergleich
 function renderUsage() {
   const l = limits, g = myGames;
   const used = g.reduce((n, x) => n + (x.bytes || 0), 0);
   const playing = g.reduce((n, x) => n + x.live.players, 0);
   const left = l.maxGames - g.length;
-  $("#mGames").replaceChildren(...meter("Games", g.length, l.maxGames, `${g.length} of ${num(l.maxGames)}`, left > 0 ? `${left} more ${left === 1 ? "slot" : "slots"} left` : "All slots used").childNodes);
-  $("#mStorage").replaceChildren(...meter("Storage", used, l.maxAccountBytes, `${size(used)} of ${big(l.maxAccountBytes)}`, "Each game shows its own size below").childNodes);
+  // Nutzung im Detail steht im Konto (/account#usage). Hier nur ein Hinweis, wenn es knapp wird (ab 80 %).
+  const tight = [g.length / l.maxGames >= 0.8 ? (left > 0 ? `${left} game ${left === 1 ? "slot" : "slots"} left` : "All game slots used") : null,
+    used / l.maxAccountBytes >= 0.8 ? `Storage ${Math.round(used / l.maxAccountBytes * 100)}% full (${big(l.maxAccountBytes)})` : null].filter(Boolean);
+  $("#usageNote").replaceChildren(...(tight.length ? [UI.el("span", { class: "pill warn", textContent: tight.join(" · ") })] : []));
   $("#liveLine").textContent = !g.length ? "Let's put your first game online." :
     playing ? `${UI.plural(playing, "person is", "people are")} playing your games right now.` : "Nobody is playing right now. Share a link to get a round going.";
   $("#buddy").src = playing ? "/img/mascot-cheer.svg" : "/img/mascot-wave.svg";
