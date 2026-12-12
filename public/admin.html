@@ -125,6 +125,14 @@
             <p class="muted small" id="backupWhere"></p>
             <button class="btn small" id="backupNow">Back up now</button>
           </div>
+          <div class="card" id="cleanupCard">
+            <h2>Clean up</h2>
+            <p class="muted small" style="margin-top:0">Removes leftovers: expired sign-in links and sessions, old game versions, files and data of deleted games, unused secret links. Games, accounts and backups are not touched.</p>
+            <ul class="small" id="cleanupList" style="margin:8px 0;padding-left:18px"></ul>
+            <label class="small" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="cleanAddr"><span>Also release old game addresses <span class="muted" id="cleanAddrN"></span><br><span class="muted">Links with them already lead nowhere. Others can then take the names.</span></span></label>
+            <label class="small" style="display:flex;gap:8px;align-items:flex-start;margin-top:6px"><input type="checkbox" id="cleanRestore"><span>Also delete restore leftovers older than 7 days <span class="muted" id="cleanRestoreN"></span></span></label>
+            <button class="btn small" id="cleanupNow" style="margin-top:10px">Clean up now</button>
+          </div>
         </div>
         <div class="card">
           <div style="display:flex;align-items:baseline;gap:10px"><h2 style="margin:0">Notifications</h2><span class="spacer" style="flex:1"></span><button class="btn small" id="markRead">Mark all read</button></div>
@@ -346,11 +354,33 @@ async function loadOverview() {
     : `Locally, app and games share one host (${overview.origins.app}). In production set APP_ORIGIN and GAMES_ORIGIN.`;
 
   loadBackups().catch((e) => console.warn(e));
+  loadCleanup().catch((e) => console.warn(e));
   const { notifications } = await api("/api/admin/notifications");
   $("#notifs").replaceChildren(...(notifications.length ? notifications.slice(0, 30).map(n =>
     h("div", { class: "notif" + (n.read ? "" : " unread") }, h("span", { class: "muted small" }, when(n.at) + " · "), n.text)) : [h("p", { class: "muted" }, "Nothing yet.")]));
 }
 // Sicherungen: letzter Stand, Ziel, Fehler (Details und Wiederherstellen: scripts/restore.js)
+// Aufräumen: zeigt, was gefunden wurde; räumt erst nach Klick auf
+const CLEAN_LABELS = { expired: "Expired sign-in links, sessions and app tokens", oldVersions: "Old game versions on disk", orphanGames: "Folders of deleted games",
+  orphanCovers: "Unused cover pictures", orphanRows: "Leaderboards, likes, stats and comments of deleted games", staleKeys: "Secret links of games that aren't private anymore" };
+const cleanOpts = () => ({ releaseOldAddresses: $("#cleanAddr").checked, oldRestores: $("#cleanRestore").checked });
+function renderCleanup(found) {
+  const kb = (b) => b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.round(b / 1024) + " KB";
+  const rows = Object.entries(CLEAN_LABELS).filter(([k]) => found[k] && found[k].count).map(([k, label]) => h("li", {}, `${label}: ${found[k].count}${found[k].bytes ? " (" + kb(found[k].bytes) + ")" : ""}`));
+  $("#cleanupList").replaceChildren(...(rows.length ? rows : [h("li", { class: "muted" }, "Nothing to clean up.")]));
+  $("#cleanAddrN").textContent = found.oldAddresses.count ? `(${found.oldAddresses.count}: ${found.oldAddresses.names.join(", ")})` : "(none)";
+  $("#cleanRestoreN").textContent = found.oldRestores.count ? `(${found.oldRestores.count}, ${kb(found.oldRestores.bytes || 0)})` : "(none)";
+}
+async function loadCleanup() { const d = await api("/api/admin/cleanup"); renderCleanup(d.found); }
+$("#cleanupNow").addEventListener("click", () => act(async () => {
+  const o = cleanOpts();
+  if (o.releaseOldAddresses && !(await UI.confirm("Release all old game addresses? Others can then take these names.", { ok: "Release and clean up", danger: true }))) return;
+  const r = await post("/api/admin/cleanup", o);
+  renderCleanup(r.found);
+  const n = Object.values(r.done).reduce((a, b) => a + b, 0);
+  UI.toast(n ? `Cleaned up ${n} ${n === 1 ? "item" : "items"}${r.bytes ? ", " + Math.round(r.bytes / 1024) + " KB freed" : ""}` : "Nothing to clean up");
+}));
+
 async function loadBackups() {
   const b = await api("/api/admin/backups");
   const st = b.status || {};

@@ -196,17 +196,11 @@ function renderCompose() {
     UI.el("p", { style: "margin:0 0 10px", textContent: "Sign in to like games and write comments. You can play without an account." }),
     UI.el("a", { class: "btn small primary", href: "/login?next=" + encodeURIComponent(here + "#comments"), textContent: "Sign in to comment" })));
   if (!v.handle) {
-    const inp = UI.el("input", { type: "text", id: "handle", placeholder: "e.g. pixel_fox", maxLength: 20, autocomplete: "off", "aria-label": "Username" });
-    const btn = UI.el("button", { class: "btn primary", type: "submit", textContent: "Save username" });
-    const f = UI.el("form", { class: "handle-form" }, inp, btn);
-    f.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      try { const r = await UI.run(btn, () => api("/api/profile", { method: "PUT", body: JSON.stringify({ handle: inp.value.trim() }) }), { toast: "Username saved. You can comment now!" });
-        G.viewer.handle = r.handle; renderCompose(); } catch { inp.focus(); }
-    });
+    // Benutzername nur an einer Stelle einstellbar: im Konto (Jason 2026-12-12). Danach geht es hierher zurück.
     return area.replaceChildren(UI.el("div", { class: "card soft", style: "margin:14px 0 22px" },
       UI.el("strong", { textContent: "Pick a username first" }),
-      UI.el("p", { class: "small muted", style: "margin:4px 0 0", textContent: "Others see this name next to your comments and on your profile. Your email always stays private. Letters, numbers and _ only." }), f));
+      UI.el("p", { class: "small muted", style: "margin:4px 0 10px", textContent: "Others see this name next to your comments and on your profile. Your email always stays private." }),
+      UI.el("a", { class: "btn small primary", href: "/account?back=" + encodeURIComponent(location.pathname + "#comments") + "#profile", textContent: "Pick a username" })));
   }
   area.replaceChildren(composer(null), UI.el("p", { class: "rules", textContent: "Be kind. No links, no personal info (real name, address, phone). Mean comments get removed." }));
 }

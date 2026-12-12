@@ -30,6 +30,7 @@ const { createPerks } = require("./lib/perks");
 const { createCovers } = require("./lib/cover");
 const onboarding = require("./lib/onboarding");
 const { createBackups, backupConfig, applyStagedRestore, writePidFile } = require("./lib/backup");
+const { createCleanup } = require("./lib/cleanup");
 const { loggerFromEnv } = require("./lib/logger");
 const { checkEnv } = require("./lib/config");
 const { createLifecycle } = require("./lib/lifecycle");
@@ -106,6 +107,7 @@ const account = createAccount({ store, auth, oauth, mod, relay: { closeGame: (id
 // Pro-Abo über Stripe (lib/billing.js); ohne BILLING=1 und Schlüssel ist Kaufen aus
 const billing = createBilling({ store, audit: mod.audit, log });
 setInterval(() => store.sweep(), 10 * 60 * 1000).unref();
+const cleanup = createCleanup({ store, dataDir: CONFIG.dataDir });
 
 // ---------- kleine Helfer ----------
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8" };
@@ -537,6 +539,18 @@ async function handleAdmin(req, res, p, admin, url) {
   }
   // Sicherungen: Stand, Liste, jetzt sichern
   // ?remote=1 fragt zusätzlich den S3-Speicher ab (langsamer); sonst nur lokale Sicherungen
+  // Aufräumen (lib/cleanup.js): GET zählt nur, POST räumt auf. Optional: alte Adressen freigeben, alte pre-restore-Ordner löschen.
+  if (p === "/api/admin/cleanup") {
+    const opts = req.method === "POST" ? await readJson(req) : { releaseOldAddresses: url.searchParams.get("releaseOldAddresses") === "1", oldRestores: url.searchParams.get("oldRestores") === "1" };
+    const o = { releaseOldAddresses: !!opts.releaseOldAddresses, oldRestores: !!opts.oldRestores };
+    if (req.method === "GET") return json(res, 200, { found: cleanup.check(o) });
+    if (req.method === "POST") {
+      const r = cleanup.run(o);
+      const parts = Object.entries(r.done).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`);
+      mod.audit(actor, "cleanup", "data", `${parts.join(", ") || "nothing to clean"} · ${Math.round(r.bytes / 1024)} KB freed`);
+      return json(res, 200, { ...r, found: cleanup.check(o) });
+    }
+  }
   if (p === "/api/admin/backups" && req.method === "GET") return json(res, 200, { ...backups.info(), ...(await backups.list({ remote: url.searchParams.get("remote") === "1" })) });
   if (p === "/api/admin/backups" && req.method === "POST") {
     if (backups.info().running) return json(res, 409, { error: "A backup is already running" });
