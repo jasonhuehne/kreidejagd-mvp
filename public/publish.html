@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Put a game online – {{SITE_NAME}}</title>
+<link rel="icon" href="/img/mark.svg">
+<link rel="stylesheet" href="/style.css">
+<style>
+  .hello { display: flex; align-items: center; gap: 16px; margin: 22px 0 26px; flex-wrap: wrap; }
+  .hello img { width: 56px; height: 56px; image-rendering: pixelated; }
+  .hello h1 { margin: 0; font-size: 34px; }
+  .hello p { margin: 2px 0 0; }
+  .back { font-size: 14px; color: var(--muted); text-decoration: none; }
+  .ways { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+  details.way { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+  details.way[open] { grid-column: 1 / -1; border-color: var(--ink); }
+  details.way > summary { list-style: none; cursor: pointer; display: flex; gap: 14px; align-items: flex-start; padding: 20px 22px; }
+  details.way > summary::-webkit-details-marker { display: none; }
+  details.way > summary img { width: 40px; height: 40px; image-rendering: pixelated; flex: none; }
+  details.way > summary h3 { margin: 0 0 4px; font-size: 17px; }
+  details.way > summary p { margin: 0; font-size: 14px; }
+  details.way > summary .open { margin-left: auto; align-self: center; }
+  details.way[open] > summary .open { display: none; }
+  details.way > .body { padding: 0 22px 22px 76px; }
+  .rec { font: 400 10px var(--pixel); text-transform: uppercase; color: var(--signal-deep); background: var(--signal-soft); padding: 2px 6px; margin-left: 6px; vertical-align: 2px; }
+  #connect ol.steps { margin: 0 0 14px; padding-left: 20px; } #connect ol.steps li { margin: 6px 0; }
+  .small-h { font-size: 15px; margin: 18px 0 6px; }
+  #apps .app { justify-content: space-between; }
+  .keyrow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .drop { display: flex; align-items: center; gap: 16px; border: 1.5px dashed var(--line-strong); border-radius: var(--radius); padding: 16px 20px; cursor: pointer; transition: .15s; background: var(--bg); flex-wrap: wrap; }
+  .drop:hover { border-color: var(--ink); }
+  .drop.over { border-color: var(--signal-deep); background: var(--signal-soft); }
+  .drop .txt { flex: 1; min-width: 200px; }
+  .drop strong { display: block; }
+  .drop select { font-size: 14px; padding: 7px 10px; }
+  .drop .pick { background: none; border: 0; padding: 0; font: inherit; color: var(--signal-deep); text-decoration: underline; cursor: pointer; }
+  .notice ul { margin: 6px 0 0; padding-left: 18px; }
+  @media (max-width: 760px) { .ways { grid-template-columns: 1fr; } details.way > .body { padding-left: 22px; } }
+</style>
+</head>
+<body>
+{{HEADER}}
+<main class="page" id="main">
+<div class="wrap">
+  <a class="back" href="/dashboard">← Your games</a>
+  <div class="hello">
+    <img src="/img/mascot-wave.svg" alt="">
+    <div><h1>Put a game online</h1><p class="muted">Two ways. Pick the one that fits you, you can switch any time.</p></div>
+  </div>
+    <div class="ways">
+      <details class="way" id="connect">
+        <summary><img src="/img/icon-chat.svg" alt=""><div><h3>From your AI chat <span class="rec">Easiest</span></h3>
+          <p class="muted">Connect Claude, ChatGPT or Gemini once. Then just say “put it online”. <span id="appsShort"></span></p></div>
+          <span class="btn small primary open">Connect your AI</span></summary>
+        <div class="body">
+          <ol class="muted steps">
+            <li>In Claude: <strong>Settings → Connectors → Add custom connector</strong>. In ChatGPT (Pro and up) or Gemini it works the same way.</li>
+            <li>Paste this address: <span class="mono" id="mcpUrl"></span> <button class="btn small" id="copyMcp" type="button">Copy</button></li>
+            <li>Click <strong>Connect</strong> and allow access. That's it.</li>
+          </ol>
+          <h3 class="small-h">Connected apps</h3>
+          <div id="apps" class="muted">None yet.</div>
+          <details class="nerd" style="margin-top:18px"><summary>For developers <span class="tag">API key, Claude Code, curl</span></summary>
+            <div class="body">
+              <p class="muted" style="margin-top:0">Scripts and tools can use a personal key instead (<span class="mono">Authorization: Bearer …</span>). The build guide for AIs is at <a href="/guide.md" target="_blank">/guide.md</a>.</p>
+              <div class="keyrow">
+                <span>Your key: <span class="mono" id="keyHint">none</span></span>
+                <button class="btn small" id="newKey" type="button">Create new key</button>
+              </div>
+              <div id="keyOut"></div>
+              <pre id="curl"></pre>
+            </div>
+          </details>
+        </div>
+      </details>
+      <details class="way" id="manual">
+        <summary><img src="/img/icon-paste.svg" alt=""><div><h3>Upload it yourself</h3>
+          <p class="muted">An HTML file, a ZIP or a whole folder with an index.html.</p></div>
+          <span class="btn small open">Upload</span></summary>
+        <div class="body">
+          <div class="drop" id="drop">
+            <span class="txt"><strong>Drop your game here</strong><span class="muted small"><button type="button" class="pick" id="pickFile">choose file</button> or <button type="button" class="pick" id="pickFolder">choose folder</button> · max <span id="maxMb">20 MB</span></span></span>
+            <select id="vis" aria-label="Who can find it">
+              <option value="public">Everyone (on Discover)</option>
+              <option value="unlisted">Only people with the link</option>
+            </select>
+            <input type="file" id="file" accept=".html,.htm,.zip,text/html,application/zip" hidden>
+            <input type="file" id="folder" webkitdirectory multiple hidden>
+          </div>
+          <div id="manualMsg"></div>
+        </div>
+      </details>
+    </div>
+  </div>
+</main>
+{{FOOTER}}
+
+<script src="/ui.js"></script>
+<script src="/upload.js"></script>
+<script>
+const H = { "x-requested-with": "app" };
+const $ = (s, el = document) => el.querySelector(s);
+const MB = 1048576;
+const ago = UI.ago;
+let limits = { maxBytes: 2 * MB };
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { ...H, ...(opts.headers || {}) } });
+  if (r.status === 401) { location.href = "/login"; throw new Error("not signed in"); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "That didn't work. Please try again.");
+  return d;
+}
+function notice(el, text, err) {
+  el.replaceChildren();
+  if (!text) return;
+  const n = document.createElement("div"); n.className = "notice" + (err ? " err" : ""); n.textContent = text; el.append(n);
+}
+
+
+async function loadMe() {
+  const me = await api("/api/me");
+  limits = me.limits;
+  $("#maxMb").textContent = `${Math.round(limits.maxBytes / MB)} MB multiplayer, ${Math.round((limits.spMaxBytes || limits.maxBytes) / MB)} MB singleplayer`;
+  $("#keyHint").textContent = me.apiKeyHint || "none";
+  renderCurl(me.apiKeyHint ? "YOUR_KEY" : null);
+  const want = location.hash.slice(1);
+  if (want === "manual" || want === "upload") $("#manual").open = true;
+  else $("#connect").open = true; // der empfohlene Weg ist offen
+  loadApps();
+}
+async function loadApps() {
+  const { apps } = await api("/api/oauth/grants");
+  const box = $("#apps");
+  $("#appsShort").textContent = apps.length ? `· ${UI.plural(apps.length, "app", "apps")} connected` : "";
+  if (!apps.length) { box.textContent = "None yet."; return; }
+  box.replaceChildren(...apps.map(a => UI.el("div", { class: "keyrow app" },
+    UI.el("span", {}, UI.el("strong", { textContent: a.name }), ` · connected ${ago(a.createdAt)} · last used ${ago(a.lastUsedAt)}`),
+    UI.el("button", { class: "btn small", textContent: "Disconnect", onclick: async (e) => {
+      if (!await UI.confirm(`Disconnect ${a.name}? It can't publish games for you anymore until you connect it again.`, { ok: "Disconnect", danger: true })) return;
+      try { await UI.run(e.target, () => api("/api/oauth/grants/" + a.id, { method: "DELETE" }), { done: "Disconnected", toast: `${a.name} disconnected` }); loadApps(); } catch {}
+    } }))));
+}
+function renderCurl(key) {
+  $("#mcpUrl").textContent = location.origin + "/mcp";
+  $("#copyMcp").onclick = (e) => UI.copy(location.origin + "/mcp", e.currentTarget, "Connector address");
+  $("#curl").textContent = key
+    ? `# Claude Code (or leave out --header and sign in with /mcp):\nclaude mcp add --transport http {{SITE_NAME_LC}} ${location.origin}/mcp \\\n  --header "Authorization: Bearer ${key}"\n\n# Or straight via the API:\ncurl -X POST "${location.origin}/api/games?title=My%20Game" \\\n  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: text/html" \\\n  --data-binary @game.html`
+    : "Create a key first.";
+}
+
+// ---------- Hochladen: HTML-Datei, ZIP oder Ordner (Helfer in /upload.js) ----------
+const droppedFiles = Upload.droppedFiles, pickedFrom = Upload.pickedFrom;
+const send = (path, method, picked) => Upload.send(path, method, picked, limits, api);
+
+function done(el, text, warnings, link) {
+  el.replaceChildren();
+  const n = document.createElement("div"); n.className = "notice"; n.id = "uploaded";
+  n.append(text);
+  if (link) { const a = document.createElement("a"); a.href = link; a.target = "_blank"; a.textContent = link; n.append(a); }
+  if (warnings && warnings.length) {
+    n.classList.add("warn");
+    const ul = document.createElement("ul");
+    for (const w of warnings) { const li = document.createElement("li"); li.textContent = w; ul.append(li); }
+    n.append(ul);
+  }
+  el.append(n);
+}
+
+async function upload(picked) {
+  const msg = $("#manualMsg");
+  $("#manual").open = true;
+  if (!picked.length) return;
+  notice(msg, picked.length === 1 ? `Uploading “${picked[0].file.name}” …` : `Uploading ${picked.length} files …`);
+  try {
+    const g = await send(`/api/games?visibility=${$("#vis").value}`, "POST", picked);
+    const files = g.fileCount > 1 ? ` (${g.fileCount} files)` : "";
+    done(msg, g.status === "review" ? `Uploaded${files}, but our automatic check flagged something. It goes live once a person has approved it: ` : `It's online${files}! `, g.warnings, g.url);
+    msg.firstChild.append(UI.el("div", { style: "margin-top:6px" }, UI.el("a", { class: "btn small", href: "/dashboard", textContent: "Go to your games" })));
+    if (g.status === "review") UI.toast(`“${g.title}” is uploaded and waits for a quick check. We'll tell you here when it's live.`, "info");
+    else UI.toast(`“${g.title}” is online!`, "ok", { label: "Copy link", onClick: () => UI.copy(g.url, null, "Link") });
+  } catch (err) { notice(msg, err.message, true); UI.fail(null, err.message); }
+}
+
+const drop = $("#drop");
+$("#pickFile").addEventListener("click", () => $("#file").click());
+$("#pickFolder").addEventListener("click", () => $("#folder").click());
+$("#file").addEventListener("change", (e) => { upload(pickedFrom(e.target)); e.target.value = ""; });
+$("#folder").addEventListener("change", (e) => { upload(pickedFrom(e.target)); e.target.value = ""; });
+["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", async (e) => upload(await droppedFiles(e.dataTransfer)));
+
+$("#newKey").addEventListener("click", async (e) => {
+  const b = e.currentTarget;
+  if ($("#keyHint").textContent !== "none" && !await UI.confirm("Create a new key? Your old key stops working right away.", { ok: "Create new key", danger: true })) return;
+  let apiKey; try { ({ apiKey } = await UI.run(b, () => api("/api/key", { method: "POST" }), { done: "Created", toast: "New key created. Copy it now, it's shown only once." })); } catch { return; }
+  $("#keyHint").textContent = apiKey.slice(0, 7) + "…" + apiKey.slice(-4);
+  notice($("#keyOut"), `Your new key (shown only once): ${apiKey}`);
+  $("#keyOut").firstChild.classList.add("mono");
+  renderCurl(apiKey);
+});
+
+loadMe().catch(() => {});
+</script>
+</body>
+</html>

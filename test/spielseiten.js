@@ -266,10 +266,11 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     await p2.click("#like");
     await p2.waitForSelector(".toast:has-text('Sign in')");
     assert.ok(await p2.isVisible("#composeArea a[href^='/login?next=']"));
-    // Dashboard: Profil und Spielseiten-Bereich
-    await page.goto(B + "/dashboard");
+    // Konto-Seite: Profil (eigene Seite, im Kopf über den Namen erreichbar)
+    await page.goto(B + "/account");
     await page.waitForSelector("#profHandle");
     assert.equal(await page.inputValue("#profHandle"), "reader");
+    assert.equal(await page.getAttribute("#who", "href"), "/account");
     // Ersteller (Free): Details zeigen nur, was geht; Pro-Funktionen einheitlich gesperrt
     const cctx = await browser.newContext();
     await cctx.addCookies([{ name: creator.cookie.split("=")[0], value: creator.cookie.split("=").slice(1).join("="), url: B }]);

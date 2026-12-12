@@ -13,10 +13,6 @@
   .hello h1 { margin: 0; font-size: 34px; }
   .hello p { margin: 2px 0 0; }
   .hello .spacer { flex: 1; }
-  .subnav { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 26px; overflow-x: auto; position: sticky; top: 66px; background: var(--bg); z-index: 5; }
-  .subnav a { text-decoration: none; color: var(--muted); font-weight: 500; font-size: 15px; padding: 10px 14px; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
-  .subnav a:hover, .subnav a.on { color: var(--ink); border-bottom-color: var(--ink); }
-  .subnav .n { font-size: 12px; color: var(--faint); margin-left: 4px; }
   section { margin-bottom: 44px; scroll-margin-top: 128px; }
   .sh { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
   .sh h2 { margin: 0; font-size: 24px; }
@@ -32,52 +28,11 @@
   .setup li.done { color: var(--ink); text-decoration: line-through; text-decoration-color: var(--faint); }
   .setup li.done::before { background: var(--signal); }
 
-  /* ---------- Plan und Nutzung ---------- */
-  .plan { display: grid; grid-template-columns: 300px 1fr; padding: 0; overflow: hidden; }
-  .plan .mine { background: var(--ink); color: #e8efe9; padding: 24px; display: flex; flex-direction: column; gap: 10px; }
-  .plan .mine .eyebrow { color: var(--signal); }
-  .plan .mine h3 { font-size: 30px; margin: 0; color: #fff; }
-  .plan .mine p { margin: 0; color: #b9c4bc; font-size: 14px; }
-  .plan .mine ul { margin: 4px 0 8px; padding: 0; list-style: none; font-size: 14px; color: #d6ddd8; }
-  .plan .mine li { padding: 3px 0 3px 18px; position: relative; }
-  .plan .mine li::before { content: ""; position: absolute; left: 2px; top: 11px; width: 6px; height: 6px; background: var(--signal); }
-  .plan .mine li.no { color: #8d9a91; } .plan .mine li.no::before { background: #56625a; }
-  .plan .mine .btn { margin-top: auto; align-self: flex-start; }
-  .usage { padding: 22px 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 22px 32px; align-content: start; }
-  .usage .cat { grid-column: 1 / -1; font: 400 11px var(--pixel); text-transform: uppercase; color: var(--faint); margin-bottom: -12px; letter-spacing: .03em; }
-  .m .top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 14px; }
-  .m .top strong { font-weight: 600; }
-  .m .top span { color: var(--muted); font-variant-numeric: tabular-nums; }
-  .m .hint { font-size: 12.5px; color: var(--faint); margin-top: 4px; }
-  .seg { display: grid; grid-template-columns: repeat(25, 1fr); gap: 2px; margin-top: 7px; }
-  .seg i { height: 10px; background: var(--sunk); }
-  .seg i.f { background: var(--signal); box-shadow: inset 0 -2px 0 rgba(0,0,0,.12); }
-  .seg.warn i.f { background: #e7c66b; }
-  .seg.full i.f { background: #e59a8f; }
-  .flags { display: grid; gap: 8px; align-content: start; }
-  .flag { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
-  .flag .pill { margin-left: auto; }
-  @media (max-width: 860px) { .plan { grid-template-columns: 1fr; } }
-  @media (max-width: 560px) { .usage { grid-template-columns: 1fr; } }
-
-  /* Planvergleich */
-  dialog.plans { border: 1.5px solid var(--ink); border-radius: var(--radius); padding: 24px; max-width: 640px; width: calc(100% - 32px); background: var(--surface); color: var(--ink); }
-  dialog.plans::backdrop { background: rgba(28, 36, 32, .45); }
-  dialog.plans h2 { margin: 0 0 4px; }
-  dialog.plans td:nth-child(n+2), dialog.plans th:nth-child(n+2) { text-align: right; font-variant-numeric: tabular-nums; }
-  dialog.plans .cur { background: var(--signal-soft); }
-  dialog.plans .price { font: 700 15px var(--display); color: var(--ink); }
-  dialog.plans .foot { display: flex; gap: 10px; align-items: center; margin-top: 18px; flex-wrap: wrap; }
-
-  /* ---------- Speicher ---------- */
-  .stack { display: flex; height: 18px; border-radius: 4px; overflow: hidden; background: var(--sunk); margin: 4px 0 14px; }
-  .stack span { height: 100%; min-width: 2px; }
-  .stack span + span { box-shadow: inset 1px 0 0 var(--surface); }
-  .legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px 24px; font-size: 14px; }
-  .legend div { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .legend i { width: 10px; height: 10px; flex: none; }
-  .legend b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .legend span { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  /* ---------- Plan und Nutzung: eine schmale Leiste ---------- */
+  .strip { display: grid; grid-template-columns: auto 1fr 1fr auto; gap: 28px; align-items: center; padding: 16px 22px; margin-bottom: 30px; }
+  .strip .pl { display: grid; gap: 2px; }
+  .strip .pl strong { font: 700 22px var(--display); }
+  @media (max-width: 760px) { .strip { grid-template-columns: 1fr 1fr; gap: 16px; } .strip .m { grid-column: 1 / -1; } }
 
   /* ---------- Eigene Spiele ---------- */
   .filters { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -156,10 +111,6 @@
   .gpage .row .count { margin-left: auto; color: var(--faint); font-size: 12.5px; }
   .gpage h4 { margin: 0 0 6px; font: 400 11px var(--pixel); text-transform: uppercase; color: var(--faint); letter-spacing: .03em; }
   @media (max-width: 720px) { .gpage { grid-template-columns: 1fr; } }
-  .profile-card { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
-  .profile-card .avatar { width: 48px; height: 48px; }
-  .profile-card form { display: flex; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 240px; }
-  .profile-card input { flex: 1; min-width: 160px; }
   .det { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 22px; margin-top: 12px; font-size: 13.5px; }
   .det h4 { margin: 0 0 6px; font: 400 11px var(--pixel); text-transform: uppercase; color: var(--faint); letter-spacing: .03em; }
   .det h4 + * { margin-top: 0; }
@@ -177,34 +128,8 @@
   .lbpanel li span:last-child { float: right; }
   @media (max-width: 1080px) { .game { grid-template-columns: 112px minmax(0, 1fr) 240px; } .game .actions { grid-column: 2 / -1; justify-content: flex-start; } }
   @media (max-width: 760px) { .game { grid-template-columns: 88px minmax(0, 1fr); gap: 14px; } .game .th { width: 88px; } .game .nums, .game .actions, .game > details.more { grid-column: 1 / -1; }
-    .game .actions { flex-wrap: wrap; } .game .th .pill { display: none; } .det { grid-template-columns: 1fr; } #disc { grid-template-columns: repeat(2, 1fr); gap: 12px; } }
+    .game .actions { flex-wrap: wrap; } .game .th .pill { display: none; } .det { grid-template-columns: 1fr; } }
 
-  /* ---------- Online stellen ---------- */
-  .ways { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
-  details.way { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
-  details.way[open] { grid-column: 1 / -1; border-color: var(--ink); }
-  details.way > summary { list-style: none; cursor: pointer; display: flex; gap: 14px; align-items: flex-start; padding: 20px 22px; }
-  details.way > summary::-webkit-details-marker { display: none; }
-  details.way > summary img { width: 40px; height: 40px; image-rendering: pixelated; flex: none; }
-  details.way > summary h3 { margin: 0 0 4px; font-size: 17px; }
-  details.way > summary p { margin: 0; font-size: 14px; }
-  details.way > summary .open { margin-left: auto; align-self: center; }
-  details.way[open] > summary .open { display: none; }
-  details.way > .body { padding: 0 22px 22px 76px; }
-  .rec { font: 400 10px var(--pixel); text-transform: uppercase; color: var(--signal-deep); background: var(--signal-soft); padding: 2px 6px; margin-left: 6px; vertical-align: 2px; }
-  #connect ol.steps { margin: 0 0 14px; padding-left: 20px; } #connect ol.steps li { margin: 6px 0; }
-  .small-h { font-size: 15px; margin: 18px 0 6px; }
-  #apps .app { justify-content: space-between; }
-  .keyrow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
-  .drop { display: flex; align-items: center; gap: 16px; border: 1.5px dashed var(--line-strong); border-radius: var(--radius); padding: 16px 20px; cursor: pointer; transition: .15s; background: var(--bg); flex-wrap: wrap; }
-  .drop:hover { border-color: var(--ink); }
-  .drop.over { border-color: var(--signal-deep); background: var(--signal-soft); }
-  .drop .txt { flex: 1; min-width: 200px; }
-  .drop strong { display: block; }
-  .drop select { font-size: 14px; padding: 7px 10px; }
-  .drop .pick { background: none; border: 0; padding: 0; font: inherit; color: var(--signal-deep); text-decoration: underline; cursor: pointer; }
-  .notice ul { margin: 6px 0 0; padding-left: 18px; }
-  @media (max-width: 760px) { .ways { grid-template-columns: 1fr; } details.way > .body { padding-left: 22px; } }
 </style>
 </head>
 <body>
@@ -216,7 +141,7 @@
     <img src="/img/mascot-wave.svg" alt="" id="buddy">
     <div><h1>Welcome back</h1><p class="muted" id="liveLine">&nbsp;</p></div>
     <span class="spacer"></span>
-    <a class="btn primary" href="#put" id="putBtn">Put a game online</a>
+    <a class="btn primary" href="/publish" id="putBtn">Put a game online</a>
   </div>
 
   <div class="card setup" id="setup" hidden>
@@ -227,34 +152,11 @@
     <button class="btn ghost small" type="button" id="setupHide" title="Hide this. You find the welcome tour in the footer.">Hide</button>
   </div>
 
-  <nav class="subnav" aria-label="Sections">
-    <a href="#plan">Plan &amp; usage</a><a href="#yours">Your games<span class="n" id="count"></span></a><a href="#discover">Discover</a><a href="#put">Put a game online</a><a href="#profile">Profile</a>
-  </nav>
-
-  <section id="plan">
-    <div class="card plan">
-      <div class="mine">
-        <span class="eyebrow">Your plan</span>
-        <h3 id="planName">Free</h3>
-        <p id="planLine"></p>
-        <ul id="planList"></ul>
-        <button class="btn primary small" id="comparePlans" type="button">See Pro · $9/month</button>
-      </div>
-      <div class="usage" id="usage"></div>
-    </div>
-  </section>
-
-  <section id="storage">
-    <div class="sh"><h2>Storage</h2><span class="muted small" id="stTotal"></span><span class="spacer"></span><span class="faint small" id="stRules"></span></div>
-    <div class="card" style="padding:18px 22px">
-      <div class="stack" id="stack" role="img"></div>
-      <div class="legend" id="legend"></div>
-    </div>
-  </section>
-
-  <section id="profile">
-    <div class="sh"><h2>Your public profile</h2><span class="spacer"></span><a class="small" id="profLink" hidden>View profile</a></div>
-    <div class="card profile-card" id="profCard"><p class="muted">Loading…</p></div>
+  <section id="plan" class="card strip">
+    <div class="pl"><span class="eyebrow">Your plan</span><strong id="planName">Free</strong></div>
+    <div class="m" id="mGames"></div>
+    <div class="m" id="mStorage"></div>
+    <button class="btn small" type="button" id="comparePlans">See Pro</button>
   </section>
 
   <section id="yours">
@@ -263,83 +165,9 @@
     <div class="games" id="games" style="margin-top:14px"></div>
   </section>
 
-  <section id="discover">
-    <div class="sh"><h2>Discover</h2><span class="muted small">Popular games from other people</span><span class="spacer"></span><a class="small" href="/discover">See all</a></div>
-    <div class="ggrid" id="disc"></div>
-  </section>
-
-  <section id="put">
-    <div class="sh"><h2>Put a game online</h2></div>
-    <div class="ways">
-      <details class="way" id="connect">
-        <summary><img src="/img/icon-chat.svg" alt=""><div><h3>From your AI chat <span class="rec">Easiest</span></h3>
-          <p class="muted">Connect Claude, ChatGPT or Gemini once. Then just say “put it online”. <span id="appsShort"></span></p></div>
-          <span class="btn small primary open">Connect your AI</span></summary>
-        <div class="body">
-          <ol class="muted steps">
-            <li>In Claude: <strong>Settings → Connectors → Add custom connector</strong>. In ChatGPT (Pro and up) or Gemini it works the same way.</li>
-            <li>Paste this address: <span class="mono" id="mcpUrl"></span> <button class="btn small" id="copyMcp" type="button">Copy</button></li>
-            <li>Click <strong>Connect</strong> and allow access. That's it.</li>
-          </ol>
-          <h3 class="small-h">Connected apps</h3>
-          <div id="apps" class="muted">None yet.</div>
-          <details class="nerd" style="margin-top:18px"><summary>For developers <span class="tag">API key, Claude Code, curl</span></summary>
-            <div class="body">
-              <p class="muted" style="margin-top:0">Scripts and tools can use a personal key instead (<span class="mono">Authorization: Bearer …</span>). The build guide for AIs is at <a href="/guide.md" target="_blank">/guide.md</a>.</p>
-              <div class="keyrow">
-                <span>Your key: <span class="mono" id="keyHint">none</span></span>
-                <button class="btn small" id="newKey" type="button">Create new key</button>
-              </div>
-              <div id="keyOut"></div>
-              <pre id="curl"></pre>
-            </div>
-          </details>
-        </div>
-      </details>
-      <details class="way" id="manual">
-        <summary><img src="/img/icon-paste.svg" alt=""><div><h3>Upload it yourself</h3>
-          <p class="muted">An HTML file, a ZIP or a whole folder with an index.html.</p></div>
-          <span class="btn small open">Upload</span></summary>
-        <div class="body">
-          <div class="drop" id="drop">
-            <span class="txt"><strong>Drop your game here</strong><span class="muted small"><button type="button" class="pick" id="pickFile">choose file</button> or <button type="button" class="pick" id="pickFolder">choose folder</button> · max <span id="maxMb">20 MB</span></span></span>
-            <select id="vis" aria-label="Who can find it">
-              <option value="public">Everyone (on Discover)</option>
-              <option value="unlisted">Only people with the link</option>
-            </select>
-            <input type="file" id="file" accept=".html,.htm,.zip,text/html,application/zip" hidden>
-            <input type="file" id="folder" webkitdirectory multiple hidden>
-          </div>
-          <div id="manualMsg"></div>
-        </div>
-      </details>
-    </div>
-  </section>
-
-  <section id="email">
-    <div class="sh"><h2>Email</h2></div>
-    <div class="card" style="padding:18px 22px">
-      <label class="row" style="display:flex;gap:12px;align-items:center;cursor:pointer">
-        <input type="checkbox" id="newsletter">
-        <span><strong>Send me news and updates</strong><br><span class="muted small">New features, tips and games we love. A few emails a month at most, unsubscribe any time. Important messages about your account always arrive.</span></span>
-      </label>
-    </div>
-  </section>
 </div>
 </main>
 {{FOOTER}}
-
-<dialog class="plans" id="plansDlg">
-  <h2>Free and Pro</h2>
-  <p class="muted" style="margin-top:0">Players never pay and never need an account. Pro is for creators who want more.</p>
-  <table id="plansTable"></table>
-  <div class="foot">
-    <button class="btn primary" type="button" disabled>Get Pro · coming soon</button>
-    <span class="muted small">$9/month or $79/year</span>
-    <span class="spacer" style="flex:1"></span>
-    <button class="btn ghost" type="button" id="closePlans">Close</button>
-  </div>
-</dialog>
 
 <template id="tpl">
   <div class="card game">
@@ -413,6 +241,7 @@
 
 <script src="/ui.js"></script>
 <script src="/upload.js"></script>
+<script src="/plans.js"></script>
 <script>
 const H = { "x-requested-with": "app" };
 const $ = (s, el = document) => el.querySelector(s);
@@ -425,8 +254,6 @@ const ago = UI.ago;
 const size = (b) => b >= MB ? (b / MB).toFixed(b >= 100 * MB ? 0 : 1).replace(/\.0$/, "") + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
 const big = (b) => b >= 1024 * MB ? (b / 1024 / MB).toFixed(0) + " GB" : size(b);
 const num = (n) => Number(n || 0).toLocaleString("en-US");
-// Farben für die Speicher-Aufteilung: ruhig, aus der Palette der Plattform
-const COLORS = ["#3b7a2c", "#a9dc76", "#6f8f7a", "#e7c66b", "#c3a6f0", "#8fd3cf", "#f0a99b", "#2f4a3d", "#9fb4ff", "#b6a78a"];
 const NAMES = { lobby: "Lobby", chat: "Chat", leaderboard: "Leaderboard", state: "Shared state", host: "Host", moderation: "Moderation" };
 
 async function api(path, opts = {}) {
@@ -446,14 +273,8 @@ function notice(el, text, err) {
 async function loadMe() {
   const me = await api("/api/me");
   limits = me.limits;
-  $("#maxMb").textContent = `${Math.round(limits.maxBytes / MB)} MB multiplayer, ${Math.round((limits.spMaxBytes || limits.maxBytes) / MB)} MB singleplayer`;
-  $("#keyHint").textContent = me.apiKeyHint || "none";
-  renderCurl(me.apiKeyHint ? "YOUR_KEY" : null);
   renderPlan();
-  renderProfile(me);
   renderSetup(me.onboarding);
-  if (location.hash === "#connect") { $("#connect").open = true; $("#connect").scrollIntoView(); }
-  loadApps();
 }
 
 // Karte "Finish setting up", solange das Onboarding nicht fertig ist (lib/onboarding.js)
@@ -473,56 +294,15 @@ $("#setupHide").addEventListener("click", async (e) => {
   UI.toast("Hidden. The welcome tour is in the footer if you need it.", "info");
 });
 
+// Plan: nur Name und ein Weg zum Vergleich; Einstellungen dazu liegen unter /account
 function renderPlan() {
-  const l = limits, pro = l.plan === "pro";
+  const pro = limits.plan === "pro";
   $("#planName").textContent = pro ? "Pro" : "Free";
-  $("#planLine").textContent = pro ? "More games, bigger lobbies, your own addresses." : "Everything you need to get your first games online.";
-  const item = (text, no) => UI.el("li", { class: no ? "no" : "", textContent: text });
-  $("#planList").replaceChildren(
-    item(`${num(l.maxGames)} games, ${big(l.maxAccountBytes)} storage`),
-    item(`${l.maxRoomsPerGame} lobbies per game, ${l.maxPlayersPerRoom} players each`),
-    item(l.leaderboards === 1 ? "1 leaderboard per game" : `${l.leaderboards} leaderboards per game`),
-    item("Own game address", !l.customAddress),
-    item("Boost on Discover, stats per game", !(l.perks && l.perks.boost)));
-  const btn = $("#comparePlans");
-  btn.textContent = pro ? "Compare plans" : "See Pro · $9/month";
-  btn.classList.toggle("primary", !pro);
-  $("#stRules").textContent = `max. ${size(l.maxBytes)} per multiplayer game · ${size(l.spMaxBytes || l.maxBytes)} per singleplayer game`;
-  renderPlansTable();
+  $("#comparePlans").textContent = pro ? "Compare plans" : "See Pro";
 }
-
-function renderPlansTable() {
-  const p = limits.plans; if (!p) return;
-  const rows = [
-    ["Price", "Free", "$9/month"],
-    ["Games", num(p.free.maxGames), num(p.pro.maxGames)],
-    ["Storage", big(p.free.maxAccountBytes), big(p.pro.maxAccountBytes)],
-    ["Size per multiplayer game", size(p.free.maxGameBytes), size(p.pro.maxGameBytes)],
-    ["Size per singleplayer game", size(p.free.spMaxGameBytes), size(p.pro.spMaxGameBytes)],
-    ["Lobbies per game at once", p.free.maxRoomsPerGame, p.pro.maxRoomsPerGame],
-    ["Players per lobby", p.free.maxPlayersPerRoom, p.pro.maxPlayersPerRoom],
-    ["Leaderboards per game", p.free.leaderboards, p.pro.leaderboards],
-    ["Scores per leaderboard", num(p.free.leaderboardEntries), num(p.pro.leaderboardEntries)],
-    ["Own address (my-game.…)", p.free.customAddress ? "✓" : "–", p.pro.customAddress ? "✓" : "–"],
-    ["Private games", "–", "✓"],
-    ["Without “Hosted with” footer", "–", "✓"],
-    ["Boost a game on Discover (1 per week)", p.free.boost ? "✓" : "–", p.pro.boost ? "✓" : "–"],
-    ["Stats per game (30 days)", p.free.stats ? "✓" : "–", p.pro.stats ? "✓" : "–"],
-    ["PRO badge on your profile and games", p.free.badge ? "✓" : "–", p.pro.badge ? "✓" : "–"],
-  ];
-  const cur = limits.plan === "pro" ? 2 : 1;
-  const th = (t, i) => UI.el("th", { textContent: t, class: i === cur ? "cur" : "" });
-  const td = (t, i) => UI.el("td", { textContent: String(t), class: (i === cur ? "cur" : "") + (i && rows[0] === t ? "" : "") });
-  $("#plansTable").replaceChildren(
-    UI.el("tr", {}, th("", 0), th("Free", 1), th("Pro", 2)),
-    ...rows.map(r => UI.el("tr", {}, ...r.map((t, i) => { const c = td(t, i); if (r === rows[0] && i) c.classList.add("price"); return c; }))));
-}
-const openPlans = (e) => { e.preventDefault(); $("#plansDlg").showModal(); };
-$("#comparePlans").addEventListener("click", openPlans);
-// Gesperrte Pro-Funktionen (UI.proLock) öffnen hier den Planvergleich
-document.addEventListener("ui:pro", (e) => { e.preventDefault(); $("#plansDlg").showModal(); });
-$("#closePlans").addEventListener("click", () => $("#plansDlg").close());
-$("#plansDlg").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+$("#comparePlans").addEventListener("click", () => Plans.open(limits));
+// Gesperrte Pro-Funktionen (UI.proLock) öffnen den Planvergleich
+document.addEventListener("ui:pro", (e) => { e.preventDefault(); Plans.open(limits); });
 
 // Pixel-Balken: 25 Kästchen, ab 80 % gelb, voll = rot
 function seg(v, max, calm) {
@@ -534,67 +314,18 @@ function seg(v, max, calm) {
 const meter = (label, v, max, txt, hint, calm) => UI.el("div", { class: "m" },
   UI.el("div", { class: "top" }, UI.el("strong", { textContent: label }), UI.el("span", { textContent: txt })), seg(v, max, calm),
   hint ? UI.el("div", { class: "hint", textContent: hint }) : null);
-const flag = (label, on) => UI.el("div", { class: "flag" }, UI.el("span", { textContent: label }),
-  UI.el("span", { class: "pill" + (on ? " live" : ""), textContent: on ? "Included" : "Pro" }));
-
 // Nutzung gegen die Grenzen des Plans, gruppiert wie im Planvergleich
 function renderUsage() {
   const l = limits, g = myGames;
   const used = g.reduce((n, x) => n + (x.bytes || 0), 0);
   const playing = g.reduce((n, x) => n + x.live.players, 0);
-  const busiest = g.reduce((a, x) => (!a || x.live.players > a.live.players ? x : a), null);
-  const lbMax = g.reduce((n, x) => Math.max(n, x.leaderboards || 0), 0);
-  const lbGames = g.filter(x => x.leaderboards).length;
-  const biggest = g.reduce((a, x) => (!a || x.bytes > a.bytes ? x : a), null);
   const left = l.maxGames - g.length;
-  $("#usage").replaceChildren(
-    UI.el("div", { class: "cat", textContent: "Hosting" }),
-    meter("Games", g.length, l.maxGames, `${g.length} of ${num(l.maxGames)}`, left > 0 ? `${left} more ${left === 1 ? "slot" : "slots"} left` : "All slots used"),
-    meter("Storage", used, l.maxAccountBytes, `${size(used)} of ${big(l.maxAccountBytes)}`, biggest ? `Biggest: ${biggest.title}, ${size(biggest.bytes)}` : "Nothing uploaded yet"),
-    UI.el("div", { class: "cat", textContent: "Multiplayer" }),
-    meter("Playing right now", playing, Math.max(1, g.length) * l.maxPlayersPerGame, UI.plural(playing, "player", "players"), `Up to ${l.maxRoomsPerGame} lobbies × ${l.maxPlayersPerRoom} players per game`),
-    meter("Busiest game", busiest ? busiest.live.players : 0, l.maxPlayersPerGame, `${busiest ? busiest.live.players : 0} of ${num(l.maxPlayersPerGame)}`,
-      busiest && busiest.live.players ? `${busiest.title} · ${UI.plural(busiest.live.rooms, "lobby", "lobbies")} open` : "Nobody online right now"),
-    UI.el("div", { class: "cat", textContent: "Extras" }),
-    meter("Leaderboards", lbMax, l.leaderboards, lbGames ? `${UI.plural(lbGames, "game uses", "games use")} them` : "not used yet",
-      `${l.leaderboards} per game, top ${num(l.leaderboardEntries)} each`, true),
-    UI.el("div", { class: "flags" }, flag("Own address", l.customAddress), flag("Private games", l.plan === "pro"), flag("No “Hosted with” footer", l.plan === "pro")),
-  );
-  // Kopfzeile
+  $("#mGames").replaceChildren(...meter("Games", g.length, l.maxGames, `${g.length} of ${num(l.maxGames)}`, left > 0 ? `${left} more ${left === 1 ? "slot" : "slots"} left` : "All slots used").childNodes);
+  $("#mStorage").replaceChildren(...meter("Storage", used, l.maxAccountBytes, `${size(used)} of ${big(l.maxAccountBytes)}`, "Each game shows its own size below").childNodes);
   $("#liveLine").textContent = !g.length ? "Let's put your first game online." :
     playing ? `${UI.plural(playing, "person is", "people are")} playing your games right now.` : "Nobody is playing right now. Share a link to get a round going.";
   $("#buddy").src = playing ? "/img/mascot-cheer.svg" : "/img/mascot-wave.svg";
-  // Speicher pro Spiel
-  $("#stTotal").textContent = `${size(used)} of ${big(l.maxAccountBytes)} used`;
-  const sorted = [...g].sort((a, b) => b.bytes - a.bytes);
-  $("#stack").setAttribute("aria-label", `Storage: ${size(used)} of ${big(l.maxAccountBytes)}`);
-  $("#stack").replaceChildren(...sorted.map((x, i) => UI.el("span", { title: `${x.title}: ${size(x.bytes)}`, style: `width:${Math.min(100, x.bytes / l.maxAccountBytes * 100)}%;background:${COLORS[i % COLORS.length]}` })));
-  $("#legend").replaceChildren(...sorted.map((x, i) => UI.el("div", {}, UI.el("i", { style: "background:" + COLORS[i % COLORS.length] }),
-    UI.el("b", { textContent: x.title }), UI.el("span", { textContent: `${size(x.bytes)} · ${UI.plural(x.fileCount || 1, "file", "files")}` }))),
-    UI.el("div", {}, UI.el("i", { style: "background:var(--sunk);outline:1px solid var(--line)" }), UI.el("b", { textContent: "Free space" }),
-      UI.el("span", { textContent: big(Math.max(0, l.maxAccountBytes - used)) })));
 }
-
-async function loadApps() {
-  const { apps } = await api("/api/oauth/grants");
-  const box = $("#apps");
-  $("#appsShort").textContent = apps.length ? `· ${UI.plural(apps.length, "app", "apps")} connected` : "";
-  if (!apps.length) { box.textContent = "None yet."; return; }
-  box.replaceChildren(...apps.map(a => UI.el("div", { class: "keyrow app" },
-    UI.el("span", {}, UI.el("strong", { textContent: a.name }), ` · connected ${ago(a.createdAt)} · last used ${ago(a.lastUsedAt)}`),
-    UI.el("button", { class: "btn small", textContent: "Disconnect", onclick: async (e) => {
-      if (!await UI.confirm(`Disconnect ${a.name}? It can't publish games for you anymore until you connect it again.`, { ok: "Disconnect", danger: true })) return;
-      try { await UI.run(e.target, () => api("/api/oauth/grants/" + a.id, { method: "DELETE" }), { done: "Disconnected", toast: `${a.name} disconnected` }); loadApps(); } catch {}
-    } }))));
-}
-function renderCurl(key) {
-  $("#mcpUrl").textContent = location.origin + "/mcp";
-  $("#copyMcp").onclick = (e) => UI.copy(location.origin + "/mcp", e.currentTarget, "Connector address");
-  $("#curl").textContent = key
-    ? `# Claude Code (or leave out --header and sign in with /mcp):\nclaude mcp add --transport http {{SITE_NAME_LC}} ${location.origin}/mcp \\\n  --header "Authorization: Bearer ${key}"\n\n# Or straight via the API:\ncurl -X POST "${location.origin}/api/games?title=My%20Game" \\\n  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: text/html" \\\n  --data-binary @game.html`
-    : "Create a key first.";
-}
-$("#putBtn").addEventListener("click", () => { if (!$("#manual").open) $("#connect").open = true; });
 
 // ---------- Eigene Spiele ----------
 const FILTERS = [["all", "All", () => true], ["public", "Public", g => g.visibility === "public"], ["unlisted", "Link only", g => g.visibility !== "public"],
@@ -635,15 +366,14 @@ async function loadGames() {
   const { games } = await api("/api/games");
   announce(games);
   myGames = games;
-  $("#count").textContent = games.length || "";
-  renderUsage();
+    renderUsage();
   renderFilters();
   const list = $("#games");
   if (!games.length) {
     shape = "";
     list.replaceChildren(UI.el("div", { class: "card empty-state" }, UI.el("img", { src: "/img/mascot-wave.svg", alt: "" }),
       UI.el("h2", { textContent: "No games yet" }), UI.el("p", { textContent: "Connect your AI, then say “put it online” in your chat." }),
-      UI.el("a", { class: "btn primary", href: "#put", textContent: "Connect your AI", onclick: () => { $("#connect").open = true; } })));
+      UI.el("a", { class: "btn primary", href: "/publish", textContent: "Put a game online" })));
     return;
   }
   const next = JSON.stringify(games.map(g => [g.id, g.title, g.visibility, g.status, g.updatedAt, g.address, g.leaderboards, g.bytes, g.cover, g.description, g.likes, g.comments, g.commentsOff]));
@@ -783,25 +513,6 @@ function renderPagePanel(g, el) {
   $(".pstats", el).replaceChildren(UI.el("span", { textContent: `♥ ${num(g.likes)} · ${UI.plural(g.comments || 0, "comment", "comments")}` }),
     UI.el("a", { href: g.page + "#comments", target: "_blank", rel: "noopener", textContent: "Read and moderate comments" }),
     ...(g.visibility !== "public" ? [UI.el("span", { class: "faint", textContent: "Only public games have a page others can see." })] : []));
-}
-
-// Öffentliches Profil: Benutzername (Profil-Link /u/<name>) und kurzer Text; die E-Mail bleibt privat
-function renderProfile(me) {
-  const card = $("#profCard");
-  const name = UI.el("input", { type: "text", id: "profHandle", value: me.handle || "", maxLength: 20, placeholder: "Pick a username, e.g. pixel_fox", autocomplete: "off", "aria-label": "Username" });
-  const bio = UI.el("input", { type: "text", id: "profBio", value: me.bio || "", maxLength: 200, placeholder: "A few words about you (optional, no links)", "aria-label": "About you" });
-  const save = UI.el("button", { class: "btn primary small", type: "submit", textContent: "Save" });
-  const form = UI.el("form", {}, name, bio, save);
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    try { const r = await UI.run(save, () => api("/api/profile", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ handle: name.value.trim(), bio: bio.value }) }), { toast: "Profile saved" });
-      me.handle = r.handle; me.bio = r.bio; renderProfile(me); UI.flash(card); } catch {}
-  });
-  const link = $("#profLink");
-  link.hidden = !me.handle; if (me.handle) link.href = "/u/" + me.handle;
-  card.replaceChildren(me.handle ? UI.avatar(me.handle, 48) : UI.el("img", { class: "avatar", src: "/img/mascot.svg", alt: "", width: 48, height: 48 }),
-    UI.el("div", { style: "flex:1;min-width:240px" },
-      UI.el("p", { class: "small muted", style: "margin:0 0 8px", textContent: me.handle ? "Others see this name on your games and comments. Your email always stays private." : "You need a username to comment and like. It also shows as the creator on your game pages." }), form));
 }
 
 // Offenes ⋯-Menü schließt bei Klick daneben
@@ -962,22 +673,6 @@ function renderBoards(g, panel, d) {
     b.entries.length > 5 ? UI.el("div", { class: "muted small", textContent: `+ ${b.entries.length - 5} more` }) : null)));
 }
 
-// ---------- Discover: beliebte Spiele anderer Leute ----------
-async function loadDiscover() {
-  const { games } = await fetch("/api/discover").then(r => r.json());
-  const mine = new Set(myGames.map(g => g.id));
-  const others = games.filter(g => !mine.has(g.id))
-    .sort((a, b) => (b.live.players - a.live.players) || (b.views - a.views)).slice(0, 4);
-  const grid = $("#disc");
-  if (!others.length) {
-    grid.replaceChildren(UI.el("div", { class: "card soft", style: "grid-column:1/-1;display:flex;gap:14px;align-items:center" },
-      UI.el("img", { src: "/img/mascot.svg", alt: "", style: "width:48px;height:48px;image-rendering:pixelated" }),
-      UI.el("span", { class: "muted", textContent: "No games from other people yet. Public games show up here and on Discover." })));
-    return;
-  }
-  grid.replaceChildren(...others.map(g => { const c = UI.gameCard(g); c.target = "_blank"; c.rel = "noopener"; return c; }));
-}
-
 // ---------- Hochladen: HTML-Datei, ZIP oder Ordner ----------
 // Helfer liegen in /upload.js (auch vom Onboarding /welcome genutzt)
 const droppedFiles = Upload.droppedFiles, pickedFrom = Upload.pickedFrom;
@@ -997,55 +692,14 @@ function done(el, text, warnings, link) {
   el.append(n);
 }
 
-async function upload(picked) {
-  const msg = $("#manualMsg");
-  $("#manual").open = true;
-  if (!picked.length) return;
-  notice(msg, picked.length === 1 ? `Uploading “${picked[0].file.name}” …` : `Uploading ${picked.length} files …`);
-  try {
-    const g = await send(`/api/games?visibility=${$("#vis").value}`, "POST", picked);
-    const files = g.fileCount > 1 ? ` (${g.fileCount} files)` : "";
-    done(msg, g.status === "review" ? `Uploaded${files}, but our automatic check flagged something. It goes live once a person has approved it: ` : `It's online${files}! `, g.warnings, g.url);
-    announced.add(g.id + ":" + g.status);
-    if (g.status === "review") UI.toast(`“${g.title}” is uploaded and waits for a quick check. We'll tell you here when it's live.`, "info");
-    else UI.toast(`“${g.title}” is online!`, "ok", { label: "Copy link", onClick: () => UI.copy(g.url, null, "Link") });
-    await loadGames();
-    UI.flash(document.querySelector(`.game[data-id="${g.id}"]`));
-  } catch (err) { notice(msg, err.message, true); UI.fail(null, err.message); }
+// Alte Sprungmarken zeigen auf die neuen Seiten
+function oldHash() {
+  const h = location.hash.slice(1);
+  if (["put", "connect", "manual"].includes(h)) location.replace("/publish" + (h === "put" ? "" : "#" + h));
+  else if (["profile", "email", "plan"].includes(h)) location.replace("/account#" + h);
 }
-
-const drop = $("#drop");
-$("#pickFile").addEventListener("click", () => $("#file").click());
-$("#pickFolder").addEventListener("click", () => $("#folder").click());
-$("#file").addEventListener("change", (e) => { upload(pickedFrom(e.target)); e.target.value = ""; });
-$("#folder").addEventListener("change", (e) => { upload(pickedFrom(e.target)); e.target.value = ""; });
-["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
-["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
-drop.addEventListener("drop", async (e) => upload(await droppedFiles(e.dataTransfer)));
-
-$("#newKey").addEventListener("click", async (e) => {
-  const b = e.currentTarget;
-  if ($("#keyHint").textContent !== "none" && !await UI.confirm("Create a new key? Your old key stops working right away.", { ok: "Create new key", danger: true })) return;
-  let apiKey; try { ({ apiKey } = await UI.run(b, () => api("/api/key", { method: "POST" }), { done: "Created", toast: "New key created. Copy it now, it's shown only once." })); } catch { return; }
-  $("#keyHint").textContent = apiKey.slice(0, 7) + "…" + apiKey.slice(-4);
-  notice($("#keyOut"), `Your new key (shown only once): ${apiKey}`);
-  $("#keyOut").firstChild.classList.add("mono");
-  renderCurl(apiKey);
-});
-
-loadMe().then(loadGames).then(loadDiscover).catch(() => {});
-// Newsletter an/aus (Zustimmung, standardmäßig aus)
-(async () => {
-  const box = document.getElementById("newsletter");
-  const me = await fetch("/api/me").then(r => r.ok ? r.json() : null).catch(() => null);
-  if (!me) return;
-  box.checked = !!me.newsletter;
-  box.addEventListener("change", async () => {
-    const r = await fetch("/api/me/email", { method: "PUT", headers: { "x-requested-with": "app", "content-type": "application/json" }, body: JSON.stringify({ newsletter: box.checked }) });
-    if (r.ok) UI.toast(box.checked ? "You'll get our updates by email" : "No more update emails");
-    else { box.checked = !box.checked; UI.fail(null, "That didn't work. Please try again."); }
-  });
-})();
+oldHash(); addEventListener("hashchange", oldHash);
+loadMe().then(loadGames).catch(() => {});
 setInterval(() => loadGames().catch(() => {}), 5000); // Live-Spielerzahlen
 </script>
 </body>

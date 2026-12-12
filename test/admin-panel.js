@@ -210,7 +210,7 @@ const wait = (ms) => new Promise(r => setTimeout(r, ms));
     await actx.addCookies([{ name: "sid", value: anna.split("=")[1], url: APP }]);
     const dash = await actx.newPage();
     dash.on("pageerror", (e) => errors.push(e.message));
-    await dash.goto(APP + "/dashboard#email");
+    await dash.goto(APP + "/account#email");
     await dash.waitForSelector("#newsletter");
     await dash.waitForTimeout(300);
     assert.equal(await dash.isChecked("#newsletter"), false);
