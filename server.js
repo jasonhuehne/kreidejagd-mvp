@@ -494,7 +494,7 @@ function sendErrorPage(req, res, status, { text, title } = {}) {
 // Gemeinsamer Kopf und Fuß aller Plattform-Seiten (eine Quelle, damit Navigation und Links überall gleich sind)
 const PARTIALS = { header: fs.readFileSync(path.join(__dirname, "views", "header.html"), "utf8"), footer: fs.readFileSync(path.join(__dirname, "views", "footer.html"), "utf8") };
 
-function serveStatic(req, res, rel) {
+function serveStatic(req, res, rel, meta = null) {
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!file.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
@@ -503,6 +503,8 @@ function serveStatic(req, res, rel) {
       res.writeHead(404, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-cache" }); return res.end("Not found");
     }
     const ext = path.extname(file);
+    // meta: { title, head } für Vorschauen beim Teilen (Titel und og:-Angaben schon im HTML, nicht erst per Skript)
+    if (ext === ".html" && meta) data = data.toString("utf8").replace(/<title>[^<]*<\/title>/, () => `<title>${esc(meta.title)}</title>`).replace("</head>", () => (meta.head || "") + "</head>");
     if (ext === ".html") data = data.toString("utf8").replace("{{HEADER}}", () => PARTIALS.header).replace("{{FOOTER}}", () => PARTIALS.footer)
       .replaceAll("{{SITE_NAME_LC}}", CONFIG.siteName.toLowerCase()).replaceAll("{{SITE_NAME}}", CONFIG.siteName).replace(/\{\{PRO_PRICE(?:_([A-Z]+))?\}\}/g, (m, k) => PRICE_VARS[k || "BOTH"] || m);
     res.writeHead(200, { "content-type": MIME[ext] || "application/octet-stream", "cache-control": "no-cache", ...APP_SECURITY_HEADERS });
@@ -1049,7 +1051,13 @@ async function handle(req, res) {
   if (gpm) {
     const found = findGame(gpm[1]);
     if (!found || !found.game || !pageVisible(found.game, viewer(req))) return sendErrorPage(req, res, 404, { title: "Game not found", text: "This game doesn't exist (anymore), or it isn't public. Maybe the link has a typo?" });
-    return serveStatic(req, res, "/game-page.html");
+    const g = found.game, pageLink = pageUrl(g, req), cover = coverUrl(g);
+    const tags = { "og:site_name": CONFIG.siteName, "og:type": "website", "og:title": g.title, "og:url": pageLink,
+      "og:description": g.description || `A ${typeOf(g) === "singleplayer" ? "" : "multiplayer "}game made in chat. Play it in your browser on ${CONFIG.siteName}.`,
+      ...(cover ? { "og:image": appUrl(req) + cover } : {}), "twitter:card": cover ? "summary_large_image" : "summary" };
+    const head = Object.entries(tags).map(([k, v]) => `<meta ${k.startsWith("twitter:") ? "name" : "property"}="${esc(k)}" content="${esc(v)}">`).join("") +
+      `<meta name="description" content="${esc(tags["og:description"])}"><link rel="canonical" href="${esc(pageLink)}">`;
+    return serveStatic(req, res, "/game-page.html", { title: `${g.title} – ${CONFIG.siteName}`, head });
   }
   const upm = req.method === "GET" && p.match(/^\/u\/([A-Za-z0-9_]{1,40})\/?$/);
   if (upm) {

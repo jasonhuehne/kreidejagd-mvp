@@ -74,6 +74,14 @@ async function startServer(dataDir) {
     assert.deepEqual(d.games.map(g => g.id), [draw.id]);
     ok("API: popular/new, Tag, Typ, Suche, Seiten zu 48");
 
+    // Vorschau beim Teilen: Titel und og:-Angaben stehen schon im HTML der Spielseite
+    const html = await (await fetch(quiz.page)).text();
+    assert.ok(html.includes('<meta property="og:title" content="Quiz Night">'), "og:title");
+    assert.ok(html.includes("<title>Quiz Night – "), "Seitentitel");
+    assert.ok(/og:description" content="A multiplayer game made in chat/.test(html));
+    assert.ok((await (await fetch(B + "/")).text()).includes('property="og:title"'), "Startseite");
+    ok("Spielseite und Startseite: Vorschau-Angaben (og:) für Links in Chats");
+
     const { chromium } = require("playwright");
     browser = await chromium.launch();
     const page = await (await browser.newContext()).newPage();
