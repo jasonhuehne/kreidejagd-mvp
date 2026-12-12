@@ -11,9 +11,9 @@ const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
 const ALL = ["qr", "make-own", "metrics", "store", "backup", "betrieb", "konto", "limits", "hosting", "moderation", "chat-upload", "multi-file", "security", "oauth", "bausteine", "leaderboard",
-  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten", "bezahlung", "privat", "kontoseite", "aufraeumen", "einspruch", "entwickler", "spielbearbeiten"];
+  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten", "bezahlung", "privat", "kontoseite", "aufraeumen", "einspruch", "entwickler", "spielbearbeiten", "party"];
 const SLOW = ["ui", "spielseiten", "onboarding", "hosting", "demo-spiel"]; // langsamste zuletzt in der Liste = zuerst gestartet
-const SDK = ["bausteine", "leaderboard", "configurator", "hosting", "demo-spiel", "vorlage", "wortfilter", "security", "multi-file", "privat", "qr", "make-own"];
+const SDK = ["party", "bausteine", "leaderboard", "configurator", "hosting", "demo-spiel", "vorlage", "wortfilter", "security", "multi-file", "privat", "qr", "make-own"];
 const DASHBOARD = ["ui", "hosting", "multi-file", "pro-vorteile", "address", "leaderboard", "onboarding", "privat", "kontoseite", "spielbearbeiten", "qr", "make-own"];
 
 // Erste passende Regel gilt. "all" = alle Suiten, [] = keine Tests nötig.
@@ -44,6 +44,7 @@ const RULES = [
   [/^public\/(index|developers)\.html$/, ["ui", "onboarding", "fehlerseiten", "entwickler"]],
   [/^public\/login\.html$/, ["security", "ui", "rechtsseiten", "metrics"]],
   [/^public\/verify\.html$/, ["security", "ui"]],
+  [/^public\/join\.html$/, ["party"]],
   [/^public\/(new|publish)\.html$/, ["onboarding", "ui", "multi-file"]],
   [/^public\/report\.html$/, ["moderation"]],
   [/^public\/welcome\.html$/, ["onboarding"]],
