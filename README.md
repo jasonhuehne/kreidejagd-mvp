@@ -6,7 +6,7 @@ Lokale Demo. Ein Node-Prozess enthält alles:
 - **Hosting**: hochgeladene Spiele unter `/g/<id>/`. Ein Spiel ist eine HTML-Datei oder ein Ordner mit `index.html` plus Bildern, Sounds, JS, CSS usw.; die Dateien liegen unter `/g/<id>/<pfad>`, relative Pfade funktionieren. SDK (`multiplayer.js`) und Artifact-Adapter (`host.js`) werden automatisch eingesetzt, Claude-Artifacts mit `window.claude.use("room")` laufen also unverändert. Das Spiel läuft in einer Sandbox (CSP `sandbox`) und kommt nicht an das Login-Cookie.
 - **Relay** (`lib/relay.js`): generischer WebSocket-Relay, Räume gehören immer zu einem Spiel.
 - **Anmeldung** (`lib/auth.js`): Login-Link per E-Mail, kein Passwort. Mitspieler brauchen keinen Account.
-- **Speicher** (`lib/store.js`): `data/db.json` plus `data/games/<id>/<version>/…`. Eine neue Version wird komplett geschrieben und dann umgeschaltet; alte Ein-Datei-Spiele (`data/games/<id>.html`) werden beim Start übernommen.
+- **Speicher** (`lib/store.js`): SQLite-Datei `data/lobbly.db` (eingebautes `node:sqlite`, Node ≥ 22.13) für Accounts, Spiele-Angaben usw., Spieldateien als Ordner `data/games/<id>/<version>/…`. Geschrieben wird nur, was sich ändert; eine alte `data/db.json` wird beim ersten Start übernommen (danach `db.json.migrated`). Sichern nur mit SQLite-Backup (nicht die Datei kopieren, solange der Server läuft), siehe Schritt Backups.
 - **Mehrere Dateien** (`lib/bundle.js`): Pfade prüfen, erlaubte Dateitypen, Limits, ZIP auspacken (ohne Zusatzpaket, mit Schutz gegen ZIP-Bomben).
 - **Missbrauchsschutz** (`lib/moderation.js`): automatische Prüfung beim Upload, Meldungen, Benachrichtigungen, Protokoll.
 - **Admin-Bereich** `/admin`: Übersicht, Meldungen, alle Spiele und Accounts, Sperren, Notschalter, Regeln, Protokoll.
