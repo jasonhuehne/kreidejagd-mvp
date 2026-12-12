@@ -10,6 +10,16 @@
   .head { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin: 28px 0 28px; flex-wrap: wrap; }
   .head h1 { margin: 8px 0 6px; }
   .head p { margin: 0; }
+  .bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: -8px 0 14px; }
+  .tabs { display: inline-flex; border: 1.5px solid var(--ink); border-radius: 10px; overflow: hidden; }
+  .tabs button { border: 0; background: var(--surface); padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; color: var(--ink); }
+  .tabs button + button { border-left: 1.5px solid var(--ink); }
+  .tabs button[aria-pressed="true"] { background: var(--signal-soft); }
+  .bar input[type=search] { flex: 1; min-width: 180px; max-width: 320px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 20px; }
+  .chips button { font: inherit; font-size: 13.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); cursor: pointer; color: var(--ink); }
+  .chips button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+  #more { display: block; margin: 22px auto 0; }
 </style>
 </head>
 <body>
@@ -23,7 +33,18 @@
       <p class="muted">Open a game to see what it's about, then play. Like the ones you enjoy and tell the creator in the comments. Found one you love? <a href="/make">Make your own</a>.</p>
     </div>
   </div>
+  <div class="bar">
+    <div class="tabs" role="group" aria-label="Sort games">
+      <button type="button" data-sort="popular" aria-pressed="true">Popular</button>
+      <button type="button" data-sort="playing" aria-pressed="false">Playing now</button>
+      <button type="button" data-sort="new" aria-pressed="false">New</button>
+    </div>
+    <select id="type" aria-label="Game type"><option value="">All games</option><option value="multiplayer">Multiplayer</option><option value="singleplayer">Singleplayer</option></select>
+    <input type="search" id="q" placeholder="Search games" aria-label="Search games" maxlength="60">
+  </div>
+  <div class="chips" id="chips" aria-label="Filter by tag"></div>
   <div class="ggrid" id="grid"></div>
+  <button class="btn" type="button" id="more" hidden>Load more</button>
 </div>
 </main>
 {{FOOTER}}
@@ -35,26 +56,65 @@ async function getJson(url) {
   if (!r.ok) throw Object.assign(new Error("Couldn't load the games."), { status: r.status });
   return r.json();
 }
-UI.load(grid, () => getJson("/api/discover").then(({ games }) => {
-  if (!games.length) {
-    grid.replaceChildren(UI.el("div", { class: "card empty-state", style: "grid-column: 1 / -1" },
-      UI.el("img", { src: "/img/mascot.svg", alt: "" }), UI.el("h2", { textContent: "Nothing here yet" }),
-      UI.el("p", { textContent: "Be the first to put a game online." }), UI.el("a", { class: "btn primary", href: "/", textContent: "See how it works" })));
-    return;
-  }
-  grid.replaceChildren(...games.map((g) => {
-    const c = UI.gameCard(g);
-    c.classList.add("g");
-    c.querySelector("strong").outerHTML = "<h2></h2>";
-    const h = c.querySelector("h2"); h.textContent = g.title; h.style.margin = "0"; h.style.fontSize = "17px";
-    // Boost (Pro) ist immer gekennzeichnet; PRO-Abzeichen neben dem Namen
-    if (g.boosted) c.querySelector(".thumb").append(UI.el("span", { class: "pill boosted", title: "The creator boosted this game. Boosts rotate fairly and last 24 hours.", textContent: "Boosted" }));
-    if (g.by) c.append(UI.el("div", { class: "faint small", style: "margin:2px 2px 0" }, `by ${g.by}`, g.pro ? UI.el("span", { class: "pro-badge", style: "margin-left:6px", title: "Pro creator", textContent: "Pro" }) : null,
-      g.comments ? " · " + UI.plural(g.comments, "comment", "comments") : ""));
-    if (g.description) c.append(UI.el("p", { class: "muted small", style: "margin:4px 2px 0", textContent: g.description.length > 120 ? g.description.slice(0, 120) + "…" : g.description }));
-    return c;
-  }));
-}), { title: "Couldn't load the games", loadingText: "Loading games…" });
+// Sortieren, Filtern, Suchen: Zustand steht in der Adresse (?sort=&tag=&type=&q=), damit Links und Zurück funktionieren
+const params = new URLSearchParams(location.search);
+const state = { sort: params.get("sort") || "popular", tag: params.get("tag") || "", type: params.get("type") || "", q: params.get("q") || "" };
+const more = document.getElementById("more"), chips = document.getElementById("chips");
+document.getElementById("type").value = state.type; document.getElementById("q").value = state.q;
+let offset = 0;
+function card(g) {
+  const c = UI.gameCard(g);
+  c.classList.add("g");
+  c.querySelector("strong").outerHTML = "<h2></h2>";
+  const h = c.querySelector("h2"); h.textContent = g.title; h.style.margin = "0"; h.style.fontSize = "17px";
+  // Boost (Pro) ist immer gekennzeichnet; PRO-Abzeichen neben dem Namen
+  if (g.boosted) c.querySelector(".thumb").append(UI.el("span", { class: "pill boosted", title: "The creator boosted this game. Boosts rotate fairly and last 24 hours.", textContent: "Boosted" }));
+  if (g.by) c.append(UI.el("div", { class: "faint small", style: "margin:2px 2px 0" }, `by ${g.by}`, g.pro ? UI.el("span", { class: "pro-badge", style: "margin-left:6px", title: "Pro creator", textContent: "Pro" }) : null,
+    g.comments ? " · " + UI.plural(g.comments, "comment", "comments") : ""));
+  if (g.description) c.append(UI.el("p", { class: "muted small", style: "margin:4px 2px 0", textContent: g.description.length > 120 ? g.description.slice(0, 120) + "…" : g.description }));
+  return c;
+}
+function query(extra = {}) {
+  const u = new URLSearchParams();
+  for (const [k, v] of Object.entries({ ...state, ...extra })) if (v) u.set(k, v);
+  return u;
+}
+function renderChips(tags) {
+  const list = tags.slice();
+  if (state.tag && !list.some(t => t.tag === state.tag)) list.unshift({ tag: state.tag });
+  chips.replaceChildren(...list.map(({ tag }) => UI.el("button", { type: "button", "aria-pressed": String(state.tag === tag), textContent: "#" + tag,
+    onclick: () => { state.tag = state.tag === tag ? "" : tag; reload(); } })));
+  chips.hidden = !list.length;
+}
+async function page(first) {
+  const d = await getJson("/api/discover?" + query({ offset: first ? "" : String(offset) }));
+  if (first) {
+    renderChips(d.tags || []);
+    if (!d.games.length) {
+      const filtered = state.tag || state.q || state.type;
+      grid.replaceChildren(UI.el("div", { class: "card empty-state", style: "grid-column: 1 / -1" },
+        UI.el("img", { src: "/img/mascot.svg", alt: "" }), UI.el("h2", { textContent: filtered ? "No games match" : "Nothing here yet" }),
+        UI.el("p", { textContent: filtered ? "Try another tag or search, or make the game you're looking for." : "Be the first to put a game online." }),
+        UI.el("a", { class: "btn primary", href: "/make", textContent: "Make your own" })));
+      more.hidden = true;
+      return;
+    }
+    grid.replaceChildren(...d.games.map(card));
+  } else grid.append(...d.games.map(card));
+  offset = d.offset + d.games.length;
+  more.hidden = !d.more;
+}
+function reload() {
+  history.replaceState(null, "", location.pathname + (query().toString() ? "?" + query() : ""));
+  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sort === state.sort)));
+  offset = 0;
+  UI.load(grid, () => page(true), { title: "Couldn't load the games", loadingText: "Loading games…" });
+}
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => { state.sort = b.dataset.sort; reload(); }));
+document.getElementById("type").addEventListener("change", (e) => { state.type = e.target.value; reload(); });
+let qt; document.getElementById("q").addEventListener("input", (e) => { clearTimeout(qt); qt = setTimeout(() => { state.q = e.target.value.trim(); reload(); }, 250); });
+more.addEventListener("click", async () => { UI.busy(more, true); try { await page(false); } catch (e) { UI.fail(more, e.message); } UI.busy(more, false); });
+reload();
 </script>
 </body>
 </html>
