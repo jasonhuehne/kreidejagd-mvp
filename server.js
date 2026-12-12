@@ -35,7 +35,7 @@ const { loggerFromEnv } = require("./lib/logger");
 const { checkEnv } = require("./lib/config");
 const { createLifecycle } = require("./lib/lifecycle");
 const { createBilling, BillingError } = require("./lib/billing");
-const { PLANS, COMMUNITY, BOOST, limitsFor, SERVER: SERVER_LIMITS, DEFAULT_PLAN, gameLimits: gameSizeLimits, largestGame } = require("./lib/limits");
+const { PLANS, priceText, COMMUNITY, BOOST, limitsFor, SERVER: SERVER_LIMITS, DEFAULT_PLAN, gameLimits: gameSizeLimits, largestGame } = require("./lib/limits");
 
 // Strukturierte Logs (lib/logger.js): online JSON-Zeilen, lokal lesbarer Text
 const log = loggerFromEnv(process.env);
@@ -361,7 +361,7 @@ function userLimits(user) {
     maxRoomsPerGame: l.relay.maxRoomsPerGame, maxPlayersPerGame: l.relay.maxPlayersPerGame, leaderboardEntries: l.leaderboard.maxEntries,
     perks: l.perks, boostNextAt: user.lastBoostAt && user.lastBoostAt + BOOST.cooldownMs > Date.now() ? user.lastBoostAt + BOOST.cooldownMs : null, boostHours: BOOST.durationMs / 3600000,
     customAddress: h.customAddress || isAdmin(user), privateGames: !!h.privateGames || isAdmin(user), addressPattern: { min: ADDRESS_MIN, max: ADDRESS_MAX }, addressBase: addressBase(),
-    plans: planOverview(), billing: { enabled: billing.enabled } };
+    plans: planOverview(), prices: PRICE_TEXT, billing: { enabled: billing.enabled } };
 }
 
 // Admin sieht sich gerade als Test-Nutzer um? Dann zeigt jede Seite ein Banner mit "Back to admin".
@@ -378,6 +378,9 @@ function onboardingOf(user) {
     aiConnected: oauth.grantsFor(user.id).length > 0 || !!user.apiKeyHint, gameCount: store.gamesByOwner(user.id).length });
 }
 
+// Preise nur aus lib/limits.js: im HTML als {{PRO_PRICE}} ($9/month or $79/year), {{PRO_PRICE_MONTHLY}}, {{PRO_PRICE_YEARLY}}
+const PRICE_TEXT = priceText();
+const PRICE_VARS = { BOTH: PRICE_TEXT.both, MONTHLY: PRICE_TEXT.monthly, YEARLY: PRICE_TEXT.yearly };
 // Free und Pro nebeneinander (Planvergleich im Dashboard); Werte nur aus lib/limits.js
 function planOverview() {
   const out = {};
@@ -386,7 +389,9 @@ function planOverview() {
     out[name] = { maxGames: l.hosting.maxGamesPerUser, maxAccountBytes: l.hosting.maxAccountBytes, maxGameBytes: l.hosting.maxGameBytes,
       maxFileBytes: l.hosting.maxFileBytes, maxFiles: l.hosting.maxFiles, spMaxGameBytes: l.hosting.singleplayer.maxGameBytes, maxRoomsPerGame: l.relay.maxRoomsPerGame,
       maxPlayersPerRoom: l.relay.maxPlayersPerRoom, msgsPerSecond: l.relay.msgsPerSecond, stateBytes: l.state.maxBytes,
-      leaderboards: l.leaderboard.maxBoards, leaderboardEntries: l.leaderboard.maxEntries, customAddress: !!l.hosting.customAddress, privateGames: !!l.hosting.privateGames, ...l.perks };
+      leaderboards: l.leaderboard.maxBoards, leaderboardEntries: l.leaderboard.maxEntries, customAddress: !!l.hosting.customAddress, privateGames: !!l.hosting.privateGames,
+      maxMessageBytes: l.relay.maxMessageBytes, maxPresenceBytes: l.relay.maxPresenceBytes, roomMsgsPerSecond: l.relay.roomMsgsPerSecond, idleCloseMin: l.relay.idleCloseMs / 60000,
+      chatChars: l.chat.maxChars, chatPerSecond: l.chat.perSecond, chatHistory: l.chat.historySize, nameChars: l.names.maxChars, lbSubmitsPerMin: l.leaderboard.submitsPerMin, ...l.perks };
   }
   return out;
 }
@@ -485,7 +490,7 @@ function serveStatic(req, res, rel) {
     }
     const ext = path.extname(file);
     if (ext === ".html") data = data.toString("utf8").replace("{{HEADER}}", () => PARTIALS.header).replace("{{FOOTER}}", () => PARTIALS.footer)
-      .replaceAll("{{SITE_NAME_LC}}", CONFIG.siteName.toLowerCase()).replaceAll("{{SITE_NAME}}", CONFIG.siteName);
+      .replaceAll("{{SITE_NAME_LC}}", CONFIG.siteName.toLowerCase()).replaceAll("{{SITE_NAME}}", CONFIG.siteName).replace(/\{\{PRO_PRICE(?:_([A-Z]+))?\}\}/g, (m, k) => PRICE_VARS[k || "BOTH"] || m);
     res.writeHead(200, { "content-type": MIME[ext] || "application/octet-stream", "cache-control": "no-cache", ...APP_SECURITY_HEADERS });
     res.end(data);
   });
@@ -501,7 +506,7 @@ function sendPage(req, res, { title, description = "", body, noindex = false, ca
 <link rel="icon" href="/img/mark.svg"><link rel="stylesheet" href="/style.css">
 <link rel="alternate" type="application/rss+xml" title="${esc(CONFIG.siteName)} blog" href="/blog/rss.xml">${extraHead}</head>
 <body>${PARTIALS.header}<main class="page" id="main">${body}</main>${PARTIALS.footer}<script src="/ui.js"></script></body></html>`
-    .replaceAll("{{SITE_NAME_LC}}", CONFIG.siteName.toLowerCase()).replaceAll("{{SITE_NAME}}", CONFIG.siteName);
+    .replaceAll("{{SITE_NAME_LC}}", CONFIG.siteName.toLowerCase()).replaceAll("{{SITE_NAME}}", CONFIG.siteName).replace(/\{\{PRO_PRICE(?:_([A-Z]+))?\}\}/g, (m, k) => PRICE_VARS[k || "BOTH"] || m);
   res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", ...APP_SECURITY_HEADERS, ...headers });
   res.end(req.method === "HEAD" ? undefined : html);
 }
@@ -1038,7 +1043,7 @@ async function handle(req, res) {
   }
 
   // ----- Öffentliche API -----
-  if (p === "/api/plans" && req.method === "GET") return json(res, 200, { plans: planOverview() }); // Planvergleich auf der Startseite
+  if (p === "/api/plans" && req.method === "GET") return json(res, 200, { plans: planOverview(), prices: PRICE_TEXT }); // Planvergleich auf der Startseite
   if (p === "/api/discover" && req.method === "GET") {
     const order = perks.discoverOrder(store.publicGames().filter(g => !mod.offlineReason(g)));
     return json(res, 200, { games: order.games.slice(0, 100).map(g => {
