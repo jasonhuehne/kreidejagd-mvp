@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Color Rush</title>
+<meta name="description" content="A word, the wrong color. Tap the color you SEE, not the word you read. Eight rounds, fastest brain wins. Lobby, chat and a leaderboard included.">
+<style>
+  :root { --accent: #8fe36b; --bg: #1b1f27; --card: #262c37; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font: 18px/1.4 system-ui, sans-serif; background: var(--bg); color: #f3f5f7; display: grid; place-items: center; }
+  main { width: min(560px, 94vw); text-align: center; padding: 16px 16px 120px; }   /* bottom: room for chat and the platform bar */
+  h1 { margin: 0 0 4px; letter-spacing: .02em; }
+  #status { color: #aab3c0; font-size: 15px; }
+  #stage { background: var(--card); border-radius: 18px; margin: 16px 0; padding: 28px 12px; min-height: 150px; display: grid; place-items: center; }
+  #word { font-size: clamp(48px, 14vw, 84px); font-weight: 900; letter-spacing: .04em; }
+  #hint { color: #aab3c0; font-size: 15px; min-height: 22px; }
+  #choices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; touch-action: manipulation; }
+  #choices[hidden] { display: none; }
+  #choices button { font: inherit; font-weight: 700; padding: 18px 8px; border: 0; border-radius: 14px; color: #111; cursor: pointer; }
+  #choices button:disabled { opacity: .35; cursor: default; }
+  #scores { list-style: none; padding: 0; margin: 16px 0 0; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  #scores li { background: var(--card); border-radius: 999px; padding: 4px 12px; font-size: 15px; }
+  #scores li.me { outline: 2px solid var(--accent); }
+  button.big { font: inherit; padding: 12px 22px; border: 0; border-radius: 12px; background: var(--accent); color: #142010; font-weight: 700; cursor: pointer; margin-top: 12px; }
+  button.big:disabled { opacity: .5; cursor: default; }
+  #preview { background: #2f4224; color: #e2ffd2; border-radius: 10px; padding: 8px 12px; font-size: 15px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Color Rush</h1>
+  <div id="status">Connecting…</div>
+  <div id="preview" hidden>Preview: you're playing alone. Lobby, chat and the leaderboard switch on once the game is online.</div>
+  <div id="stage"><div><div id="word">READY</div><div id="hint">Tap the color you see, not the word.</div></div></div>
+  <div id="choices"></div>
+  <ul id="scores"></ul>
+  <div id="end" hidden><h2 id="winner"></h2><button class="big" id="again">Play again</button></div>
+</main>
+<script>
+const ROUNDS = 8;
+const COLORS = [["RED", "#ff6b6b"], ["BLUE", "#5aa9ff"], ["GREEN", "#8fe36b"], ["YELLOW", "#ffd54a"]];
+const MP = window.Multiplayer;          // injected by the hosting platform; missing in a chat preview
+let room = null;                        // null = solo
+const $ = (id) => document.getElementById(id);
+
+let solo = {};
+const S = () => (room ? room.state : solo);
+function setS(patch) { if (room) room.setState(patch); else { solo = { ...solo, ...patch }; render(); } }
+const isHost = () => !room || room.isHost;
+const myId = () => (room ? room.me.id : "me");
+const nameOf = (id) => (!room || id === room.me.id ? (room ? room.me.name : "You") : (room.peers().find(p => p.peer === id) || {}).name || "Player");
+
+// ---- Game flow: only the host writes the state ----
+function roundPatch(round, scores) {
+  const word = Math.floor(Math.random() * 4);
+  let ink = Math.floor(Math.random() * 3); if (ink >= word) ink++;     // ink never matches the word
+  return { phase: "play", round, scores, word, ink, out: [], last: null };
+}
+function startGame() { if (isHost()) setS({ ...roundPatch(1, {}), winner: null }); }
+let nextTimer = null;
+function answer(id, round, choice) {
+  const s = S();
+  if (!isHost() || s.phase !== "play" || round !== s.round || (s.out || []).includes(id)) return;
+  const scores = { ...s.scores };
+  if (choice !== s.ink) {                                              // wrong: minus one, out for this round
+    scores[id] = (scores[id] || 0) - 1;
+    const out = [...(s.out || []), id];
+    const everyone = room ? room.peers().length + 1 : 1;
+    if (out.length >= everyone) return next(scores, null);
+    return setS({ scores, out });
+  }
+  scores[id] = (scores[id] || 0) + 1;
+  next(scores, id);
+}
+function next(scores, by) {
+  const s = S();
+  if (s.round >= ROUNDS) {
+    const top = Object.entries(scores).sort((a, b) => b[1] - a[1])[0];
+    return setS({ phase: "over", scores, last: by, winner: top ? top[0] : myId() });
+  }
+  setS({ phase: "between", scores, last: by });
+  clearTimeout(nextTimer);
+  nextTimer = setTimeout(() => { if (isHost() && S().phase === "between") setS(roundPatch(S().round + 1, S().scores)); }, 900);
+}
+function pick(i) {
+  const r = S().round;
+  if (room && !room.isHost) room.send("pick", { round: r, choice: i }, room.host); else answer(myId(), r, i);
+  myPick = r;
+  render();
+}
+$("again").onclick = () => { if (!isHost()) return; if (room) room.setLobby({ started: false, locked: false }); else startGame(); };
+
+// ---- Drawing ----
+let myPick = null, submittedFor = null;
+COLORS.forEach(([name, color], i) => {
+  const b = document.createElement("button");
+  b.textContent = name; b.style.background = color; b.onclick = () => pick(i);
+  $("choices").append(b);
+});
+function render() {
+  const s = S();
+  $("status").textContent = room ? `${room.peers().length + 1} players · ${room.isHost ? "you are host" : "host: " + nameOf(room.host)} · round ${s.round || 0}/${ROUNDS}` : `Solo · round ${s.round || 0}/${ROUNDS}`;
+  const playing = s.phase === "play";
+  if (playing) { $("word").textContent = COLORS[s.word][0]; $("word").style.color = COLORS[s.ink][1]; }
+  if (s.phase === "between") { $("word").textContent = s.last ? (s.last === myId() ? "+1 you!" : `+1 ${nameOf(s.last)}`) : "Nobody!"; $("word").style.color = "#f3f5f7"; }
+  const out = (s.out || []).includes(myId());
+  $("hint").textContent = playing ? (out ? "Wrong! Wait for the next round." : "Tap the color you see, not the word.") : "";
+  for (const b of $("choices").children) b.disabled = !playing || out || myPick === s.round;
+  const ids = room ? [room.me.id, ...room.peers().map(p => p.peer)] : ["me"];
+  $("scores").innerHTML = "";
+  for (const id of ids) {
+    const li = document.createElement("li");
+    li.textContent = `${nameOf(id)} · ${(s.scores || {})[id] || 0}`;
+    if (id === myId()) li.className = "me";
+    $("scores").append(li);
+  }
+  $("end").hidden = s.phase !== "over";
+  $("choices").hidden = s.phase === "over";
+  $("again").disabled = !isHost();
+  $("again").textContent = isHost() ? "Play again" : "Waiting for the host…";
+  if (s.phase === "over") {
+    $("word").textContent = "DONE"; $("word").style.color = "var(--accent)";
+    $("winner").textContent = s.winner === myId() ? "You win!" : `${nameOf(s.winner)} wins!`;
+    const key = s.round + ":" + JSON.stringify(s.scores);
+    if (MP && room && submittedFor !== key) {      // each player submits their own score once per game
+      submittedFor = key;
+      MP.leaderboard("main").submit(Math.max(0, (s.scores || {})[myId()] || 0)).catch(() => {})
+        .then(() => MP.leaderboardBox("main")).catch(() => {});
+    }
+  }
+}
+
+// ---- Start: lobby + chat when hosted, solo in a preview ----
+(async () => {
+  if (MP) {
+    try {
+      room = await MP.lobby({ title: "Color Rush", minPlayers: 2, onStart: (r) => { room = r; if (r.isHost) startGame(); render(); } });
+      room.onState(render);
+      room.onPeers(render, () => { room = null; render(); });
+      room.onHost(() => {                         // new host picks up where the old one stopped
+        if (room.isHost && S().phase === "between") setS(roundPatch(S().round + 1, S().scores));
+        render();
+      });
+      room.on("pick", (d, from) => answer(from, d.round, d.choice));
+      Multiplayer.chatBox(room);
+    } catch { room = null; }
+  }
+  if (!room) { $("preview").hidden = !!MP; startGame(); }
+  render();
+})();
+</script>
+</body>
+</html>
