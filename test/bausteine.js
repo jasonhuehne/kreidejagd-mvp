@@ -46,8 +46,9 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     const W = R.W;
 
     // Host
-    const a = wsOpen(`${W}?room=h1&name=Anna`), b = wsOpen(`${W}?room=h1`);
-    const wa = await a.next("welcome"), wb = await b.next("welcome");
+    // Nacheinander verbinden (wie überall hier): wer zuerst ankommt, wird Host
+    const a = wsOpen(`${W}?room=h1&name=Anna`); const wa = await a.next("welcome");
+    const b = wsOpen(`${W}?room=h1`); const wb = await b.next("welcome");
     assert.equal(wa.host, wa.id); assert.equal(wb.host, wa.id);
     assert.equal(wa.name, "Anna"); assert.match(wb.name, /^Player \d+$/);
     assert.equal(wb.peers[0].name, "Anna");
@@ -112,8 +113,8 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     ok("Lobby: maxPlayers, sperren, started; Kick entfernt");
 
     // Bann (eigener Raum, damit die IP-Sperre die anderen Prüfungen nicht stört)
-    const h = wsOpen(`${W}?room=ban`), i = wsOpen(`${W}?room=ban`);
-    await h.next("welcome"); const wi = await i.next("welcome");
+    const h = wsOpen(`${W}?room=ban`); await h.next("welcome");
+    const i = wsOpen(`${W}?room=ban`); const wi = await i.next("welcome");
     h.j({ t: "kick", peer: wi.id, ban: true });
     assert.equal(await closeCode(i), 4010);
     const i2 = wsOpen(`${W}?room=ban`);
@@ -123,8 +124,8 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     ok("Moderation: Bann sperrt nur diesen Raum");
 
     // Reconnect in gesperrten Raum
-    const k1 = wsOpen(`${W}?room=lock`), k2 = wsOpen(`${W}?room=lock`);
-    await k1.next("welcome"); const wk2 = await k2.next("welcome");
+    const k1 = wsOpen(`${W}?room=lock`); await k1.next("welcome");
+    const k2 = wsOpen(`${W}?room=lock`); const wk2 = await k2.next("welcome");
     k1.j({ t: "lobby", d: { locked: true } }); await k2.next("lobby");
     k2.terminate(); await sleep(50);
     const k3 = wsOpen(`${W}?room=lock&peer=${wk2.id}&key=${wk2.key}`);
@@ -172,8 +173,9 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     // Ein Raum pro Spiel: Raum-ID egal, alle landen zusammen; mehrere Räume: Obergrenze
     const R3 = await relayServer({ limitsFor: (game) => game === "einer" ? { relay: { maxRoomsPerGame: 1 } } : { relay: { maxRoomsPerGame: 2 } } });
     servers.push(R3.server);
-    const s1 = wsOpen(`${R3.W}?game=einer&room=AAAAA`), s2 = wsOpen(`${R3.W}?game=einer&room=BBBBB`);
-    const ws1 = await s1.next("welcome"), ws2 = await s2.next("welcome");
+    // nacheinander verbinden: gleichzeitig geöffnet kann unter Last der zweite zuerst ankommen
+    const s1 = wsOpen(`${R3.W}?game=einer&room=AAAAA`); const ws1 = await s1.next("welcome");
+    const s2 = wsOpen(`${R3.W}?game=einer&room=BBBBB`); const ws2 = await s2.next("welcome");
     assert.equal(ws1.room, "MAIN"); assert.equal(ws2.peers.length, 1, "beide im selben Raum");
     s2.terminate(); await sleep(50);
     const s3 = wsOpen(`${R3.W}?game=einer&room=CCCCC&peer=${ws2.id}&key=${ws2.key}`);
