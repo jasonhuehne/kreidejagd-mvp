@@ -1155,7 +1155,7 @@ async function handle(req, res) {
 
     if (p === "/api/me" && req.method === "GET") {
       return json(res, 200, { id: user.id, email: user.email, role: user.role, isAdmin: isAdmin(user), plan: user.plan, apiKeyHint: user.apiKeyHint || null,
-        handle: user.handle || null, bio: user.bio || "", accent: user.accent || "green", hiddenGames: user.hiddenGames || [], pinnedGame: user.pinnedGame || null,
+        handle: user.handle || null, bio: user.bio || "", hiddenGames: user.hiddenGames || [], pinnedGame: user.pinnedGame || null,
         createdAt: user.createdAt || null, adminEmail: CONFIG.adminEmails.includes(user.email),
         newsletter: !!user.newsletter, limits: userLimits(user), billing: billing.infoFor(user), onboarding: onboardingOf(user), test: !!user.test, viewAs: viewAsOf(req, user) });
     }
@@ -1255,8 +1255,8 @@ async function handle(req, res) {
     if (p === "/api/profile" && req.method === "PUT") {
       if (who.via !== "cookie") return fail(res, 403, "Only in the browser.");
       const b = await readJson(req);
-      const u = community.updateProfile(user, { handle: b.handle, bio: b.bio, accent: b.accent, hiddenGames: b.hiddenGames, pinnedGame: b.pinnedGame });
-      return json(res, 200, { handle: u.handle, bio: u.bio || "", accent: u.accent || "green", hiddenGames: u.hiddenGames || [], pinnedGame: u.pinnedGame || null });
+      const u = community.updateProfile(user, { handle: b.handle, bio: b.bio, hiddenGames: b.hiddenGames, pinnedGame: b.pinnedGame });
+      return json(res, 200, { handle: u.handle, bio: u.bio || "", hiddenGames: u.hiddenGames || [], pinnedGame: u.pinnedGame || null });
     }
     // Titelbild: eigenes Bild hochladen (PUT, Bilddatei als Body), neu aufnehmen (POST …/capture), zurück zum Pixelbild (DELETE)
     const cvm = p.match(/^\/api\/games\/([a-z0-9]+)\/cover(\/capture)?$/);

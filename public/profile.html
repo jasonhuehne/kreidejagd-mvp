@@ -11,7 +11,6 @@
   .prof .avatar { width: 96px; height: 96px; border-radius: 14px; border: 1.5px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); }
   .prof h1 { margin: 6px 0 4px; overflow-wrap: anywhere; }
   .bio { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 620px; margin: 14px 0 0; font-size: 16.5px; }
-  .prof { --acc: #3bb36b; padding: 22px; border-radius: 16px; background: color-mix(in srgb, var(--acc) 14%, var(--surface)); border-top: 6px solid var(--acc); }
   .pin { display: inline-block; font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 2px 6px; }
   h2.games { margin: 44px 0 18px; }
   .gcard .sub { display: flex; justify-content: space-between; gap: 8px; padding: 2px 2px 0; }
@@ -49,13 +48,12 @@ async function load() {
   root.removeAttribute("aria-busy");
   const bio = UI.el("p", { class: "bio", id: "bio", textContent: P.bio });
   bio.hidden = !P.bio;
-  const ACCENTS = { green: "#3bb36b", blue: "#3d7be0", violet: "#8a5cd6", orange: "#e08a2e", pink: "#d65c9a", slate: "#5f6a63" };
-  const head = UI.el("div", { class: "prof", style: `--acc:${ACCENTS[P.accent] || ACCENTS.green}` }, UI.avatar(P.handle, 96),
+  const head = UI.el("div", { class: "prof" }, UI.avatar(P.handle, 96),
     UI.el("div", {}, UI.el("span", { class: "eyebrow", textContent: "Creator" }), P.pro ? UI.el("span", { class: "pro-badge", style: "margin-left:8px", title: "Pro creator", textContent: "Pro" }) : null, UI.el("h1", { id: "name", textContent: P.handle }),
       UI.el("span", { class: "muted small", textContent: `Member since ${new Date(P.since).toLocaleDateString("en-US", { month: "long", year: "numeric" })} · ${UI.plural(P.games.length, "public game", "public games")}` })));
   const kids = [head, bio];
   if (P.me) kids.push(UI.el("p", { style: "margin-top:18px" }, UI.el("a", { class: "btn small", href: "/account#profile", textContent: "Edit profile" }),
-    UI.el("span", { class: "muted small", style: "margin-left:10px", textContent: "Name, text, color and which games show here are set in your account." })));
+    UI.el("span", { class: "muted small", style: "margin-left:10px", textContent: "Name, text and which games show here are set in your account." })));
   kids.push(UI.el("h2", { class: "games", textContent: "Games" }));
   kids.push(P.games.length ? UI.el("div", { class: "ggrid" }, ...P.games.map((g) => {
     const c = UI.gameCard(g);

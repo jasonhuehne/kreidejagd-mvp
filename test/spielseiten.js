@@ -268,7 +268,9 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     assert.ok(await p2.isVisible("#composeArea a[href^='/login?next=']"));
     // Konto-Seite: Profil (eigene Seite, im Kopf über den Namen erreichbar)
     await page.goto(B + "/account");
-    await page.waitForSelector("#profHandle");
+    await page.waitForSelector("#profCard dl.kv");
+    assert.match(await page.textContent("#profCard"), /reader/);
+    await page.click("#editBtn");
     assert.equal(await page.inputValue("#profHandle"), "reader");
     assert.equal(await page.getAttribute("#who", "href"), "/account");
     // Ersteller (Free): Details zeigen nur, was geht; Pro-Funktionen einheitlich gesperrt
