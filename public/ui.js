@@ -41,10 +41,23 @@
       el("div", { class: "thumb" + (g.cover ? " shot" : "") }, el("img", { src: g.cover || thumb(g.id), alt: "", loading: "lazy" })),
       el("div", { class: "meta" },
         el("strong", { textContent: g.title }),
+        g.tags && g.tags.length ? el("span", { class: "gtags" }, ...g.tags.slice(0, 3).map((t) => el("span", { class: "gtag", textContent: t }))) : null,
         live ? el("span", { class: "pill live", textContent: `${live} playing` })
           : el("span", { class: "faint small", textContent: g.likes ? `♥ ${g.likes}` : plural(g.views || 0, "play", "plays") }),
       ),
     );
+  }
+  // Status-Ampel eines eigenen Spiels: grün online, gelb wird geprüft / lädt hoch, rot gesperrt oder Fehler
+  function lamp(g, override) {
+    const st = override || g.status || "active";
+    const [color, text, hint] = {
+      active: ["green", "Online", "Players can open it."],
+      uploading: ["yellow", "Uploading", "A new version is on its way."],
+      review: ["yellow", g.statusBy === "reports" ? "In review" : "Checking", g.statusBy === "reports" ? "Offline after reports until our team has looked at it." : "Our check flagged something. A person looks at it soon."],
+      blocked: ["red", "Removed", "Our team removed it. See why on the game's edit page."],
+      error: ["red", "Error", "Something went wrong."],
+    }[st] || ["red", "Offline", ""];
+    return el("span", { class: "lamp " + color, title: hint, textContent: text });
   }
   // Pixel avatar for a username (no profile pictures: nothing to upload, nothing to moderate)
   function avatar(handle, size = 32) {
@@ -143,7 +156,7 @@
   addEventListener("online", () => toast("You're back online."));
 
   // Dialogs in our own look instead of the browser's confirm()/prompt()
-  function dialog({ text, ok = "OK", cancel = "Cancel", danger = false, input = null }) {
+  function dialog({ text, ok = "OK", cancel = "Cancel", danger = false, input = null, countdown = 0 }) {
     return new Promise((resolve) => {
       const d = el("dialog", { class: "ui-dlg" });
       const field = !input ? null : input.multiline ? el("textarea", { id: "uiInput", rows: 5, maxLength: input.maxLength || 1000, placeholder: input.placeholder || "", value: input.value || "", style: "width:100%" })
@@ -156,7 +169,13 @@
       d.addEventListener("close", () => { const yes = d.returnValue !== "cancel" && d.returnValue !== ""; d.remove(); resolve(input ? (yes ? field.value : null) : yes); });
       d.addEventListener("cancel", () => { d.returnValue = "cancel"; });
       form.addEventListener("submit", () => { d.returnValue = "ok"; });
-      document.body.append(d); d.showModal(); (field || okBtn).focus();
+      // countdown: OK erst nach n Sekunden klickbar (z. B. Spiel löschen), damit niemand aus Versehen bestätigt
+      if (countdown > 0) {
+        let left = countdown; okBtn.disabled = true; okBtn.textContent = `${ok} (${left})`;
+        const t = setInterval(() => { left -= 1; if (left > 0) okBtn.textContent = `${ok} (${left})`; else { clearInterval(t); okBtn.disabled = false; okBtn.textContent = ok; } }, 1000);
+        d.addEventListener("close", () => clearInterval(t));
+      }
+      document.body.append(d); d.showModal(); (field || (countdown > 0 ? d.querySelector("#uiCancel") : okBtn)).focus();
     });
   }
   const confirmBox = (text, opts = {}) => dialog({ text, ...opts });
@@ -215,5 +234,5 @@
   const toastAfterReload = (text) => sessionStorage.setItem("ui-toast", text);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initHeader); else initHeader();
 
-  global.UI = { loading, loadError, load, errorText, thumb, el, ago, plural, gameCard, avatar, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, me, toastAfterReload };
+  global.UI = { lamp, loading, loadError, load, errorText, thumb, el, ago, plural, gameCard, avatar, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, me, toastAfterReload };
 })(window);

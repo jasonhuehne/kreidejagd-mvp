@@ -31,7 +31,13 @@
   /* ---------- Plan und Nutzung: eine schmale Leiste ---------- */
   .strip { display: grid; grid-template-columns: auto 1fr auto auto; gap: 28px; align-items: center; padding: 16px 22px; margin-bottom: 30px; }
   .strip .pl { display: grid; gap: 2px; }
-  .strip .pl strong { font: 700 22px var(--display); }
+  .strip .pl strong { font: 700 22px var(--display); display: flex; align-items: center; gap: 8px; }
+  /* Nutzung auf einen Blick beim Überfahren des i (Jason 2026-12-12); Details im Konto */
+  .info { position: relative; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--muted); color: var(--muted); font: 700 11px/1 var(--font); cursor: help; }
+  .info .tip { display: none; position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%); z-index: 20; width: 250px; padding: 12px 14px; background: var(--surface); border: 1.5px solid var(--ink); border-radius: 10px; box-shadow: 0 4px 0 var(--ink); font: 400 13px/1.5 var(--font); color: var(--ink); text-align: left; }
+  .info:hover .tip, .info:focus .tip, .info:focus-within .tip { display: block; }
+  .info .tip div { display: flex; justify-content: space-between; gap: 10px; }
+  .info .tip b { font-weight: 600; }
   @media (max-width: 760px) { .strip { grid-template-columns: 1fr 1fr; gap: 16px; } .strip .m { grid-column: 1 / -1; } }
 
   /* ---------- Eigene Spiele ---------- */
@@ -49,6 +55,11 @@
   .game .name { display: flex; align-items: center; gap: 8px; }
   .game .t { font: 700 18px var(--display); letter-spacing: -.01em; border: 0; background: transparent; padding: 1px 0; color: inherit; flex: 1; min-width: 0; border-bottom: 1.5px dashed transparent; border-radius: 0; }
   .game .t:hover, .game .t:focus { border-bottom-color: var(--line-strong); outline: none; }
+  .game input.d { display: block; width: 100%; border: 0; background: transparent; padding: 1px 0; margin: 1px 0 2px; font-size: 14px; color: var(--muted); border-bottom: 1.5px dashed transparent; border-radius: 0; text-overflow: ellipsis; }
+  .game input.d:hover, .game input.d:focus { border-bottom-color: var(--line-strong); outline: none; color: var(--ink); }
+  .game .addtags { color: var(--faint); text-decoration: none; } .game .addtags:hover { color: var(--ink); }
+  .game .boostslot:empty { display: none; }
+  .game > .modbox { grid-column: 1 / -1; margin: 4px 0 0; }
   .game .link { font: 13px var(--mono); color: var(--signal-deep); margin: 1px 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; text-decoration: none; }
   .game .tags { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .game select.vis { font-size: 12.5px; font-weight: 500; padding: 2px 6px 2px 18px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface) no-repeat 7px 50% / 7px 7px; cursor: pointer; }
@@ -66,9 +77,6 @@
   .game .actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: center; }
   .boostslot:empty { display: none; }
   .boostslot { display: grid; border-bottom: 1px solid var(--line); margin-bottom: 4px; padding-bottom: 4px; }
-  details.menu .pop .pro-lock { background: none; border: 0; padding: 8px 10px; font-size: 14px; white-space: nowrap; width: 100%; text-align: left; }
-  details.menu .pop .pro-lock .pro-badge { margin-left: auto; }
-  details.menu .pop .btn.pro-on { border: 0; white-space: nowrap; }
   .boostnote { padding: 6px 10px; font-size: 13px; color: var(--muted); }
   /* Stats: Graph */
   .chart svg { width: 100%; height: auto; display: block; overflow: visible; }
@@ -89,16 +97,6 @@
   .fdlg td.mono { font-family: var(--mono, monospace); overflow-wrap: anywhere; }
   .fdlg td.act { white-space: nowrap; text-align: right; }
   .fdlg .scroll { max-height: 55vh; overflow: auto; margin: 10px 0; }
-  details.menu { position: relative; }
-  details.menu > summary { list-style: none; width: 34px; padding: 7px 0; }
-  details.menu > summary::-webkit-details-marker { display: none; }
-  details.menu .pop { position: absolute; right: 0; top: calc(100% + 6px); background: var(--surface); border: 1.5px solid var(--ink); border-radius: 10px; padding: 6px; display: grid; min-width: 190px; z-index: 10; box-shadow: 0 4px 0 var(--ink); }
-  details.menu .pop > * { text-align: left; justify-content: flex-start; border: 0; }
-  .game > details.more { grid-column: 2 / -1; border-top: 1px dashed var(--line); padding-top: 10px; margin-top: -6px; }
-  .game > details.more > summary { cursor: pointer; font-size: 13px; color: var(--muted); list-style: none; display: inline-block; }
-  .game > details.more > summary::-webkit-details-marker { display: none; }
-  .game > details.more > summary::before { content: "+ "; font-family: var(--pixel); }
-  .game > details.more[open] > summary::before { content: "- "; }
   .game .th.shot img { image-rendering: auto; }
   .statnums { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
   .statnums b { font-size: 15px; color: var(--ink); }
@@ -128,7 +126,7 @@
   .lbpanel ol { margin: 6px 0 0; padding-left: 22px; }
   .lbpanel li span:last-child { float: right; }
   @media (max-width: 1080px) { .game { grid-template-columns: 112px minmax(0, 1fr) 240px; } .game .actions { grid-column: 2 / -1; justify-content: flex-start; } }
-  @media (max-width: 760px) { .game { grid-template-columns: 88px minmax(0, 1fr); gap: 14px; } .game .th { width: 88px; } .game .nums, .game .actions, .game > details.more { grid-column: 1 / -1; }
+  @media (max-width: 760px) { .game { grid-template-columns: 88px minmax(0, 1fr); gap: 14px; } .game .th { width: 88px; } .game .nums, .game .actions { grid-column: 1 / -1; }
     .game .actions { flex-wrap: wrap; } .game .th .pill { display: none; } .det { grid-template-columns: 1fr; } }
 
 </style>
@@ -154,9 +152,9 @@
   </div>
 
   <section id="plan" class="card strip">
-    <div class="pl"><span class="eyebrow">Your plan</span><strong id="planName">Free</strong></div>
+    <div class="pl"><span class="eyebrow">Your plan</span><strong><span id="planName">Free</span> <span class="info" id="usageInfo" tabindex="0" role="button" aria-label="Usage" aria-describedby="usageTip">i<span class="tip" role="tooltip" id="usageTip"></span></span></strong><span class="muted small" id="planTerm"></span></div>
     <div class="m" id="usageNote"></div>
-    <a class="btn small ghost" href="/account#usage">Usage</a>
+    <a class="btn small ghost" href="/account#plan">Plan &amp; usage</a>
     <button class="btn small" type="button" id="comparePlans">See Pro</button>
   </section>
 
@@ -172,17 +170,12 @@
 
 <template id="tpl">
   <div class="card game">
-    <a class="th" target="_blank" rel="noopener"><img alt=""><span class="pill live" hidden></span></a>
+    <a class="th"><img alt=""><span class="pill live" hidden></span></a>
     <div style="min-width:0">
-      <div class="name"><input class="t" aria-label="Name"><span class="pill status" hidden></span><span class="pill boosted" hidden></span></div>
+      <div class="name"><input class="t" aria-label="Name" maxlength="80"><span class="lampslot"></span></div>
+      <input class="d" aria-label="Description" maxlength="500" placeholder="Add a short description…">
       <a class="link" target="_blank" rel="noopener"></a>
-      <div class="tags">
-        <select class="vis" aria-label="Who can find it">
-          <option value="public">Public</option>
-          <option value="unlisted">Link only</option>
-          <option value="private" disabled>🔒 Private · Pro</option>
-        </select>
-      </div>
+      <div class="tags"><select class="vis"></select></div>
     </div>
     <div class="nums">
       <div class="live-n"><b>0</b> playing</div>
@@ -192,57 +185,17 @@
     <div class="actions">
       <a class="btn small primary open" target="_blank" rel="noopener">Play</a>
       <button class="btn small copy" type="button">Copy link</button>
-      <a class="btn small customize" title="Settings of the ready-made lobby, chat and leaderboard">Customize</a>
-      <details class="menu">
-        <summary class="btn small" title="More" aria-label="More">⋯</summary>
-        <div class="pop">
-          <span class="boostslot"></span>
-          <button class="btn small ghost files-btn" type="button" title="See, open, replace or delete single files of this game">Files</button>
-          <a class="btn small ghost pagelink" target="_blank" rel="noopener" title="The game's page with picture, description, likes and comments">Open game page</a>
-          <button class="btn small ghost editpage" type="button">Edit picture &amp; description</button>
-          <label class="btn small ghost" title="Choose an HTML file or a ZIP, or drop a folder onto this card">Upload new version<input type="file" class="replace" accept=".html,.htm,.zip,text/html,application/zip" hidden></label>
-          <button class="btn small ghost rename" type="button">Rename</button>
-          <button class="btn small ghost danger del" type="button">Delete</button>
-        </div>
-      </details>
+      <span class="boostslot"></span>
+      <a class="btn small edit" title="Picture, tags, address, files, building blocks, leaderboard, stats">Edit</a>
+      <button class="btn small ghost danger del" type="button">Delete</button>
     </div>
-    <details class="more">
-      <summary>Details: picture &amp; description, files, address, leaderboard, stats</summary>
-      <div class="gpage">
-        <div>
-          <h4>Cover picture</h4>
-          <div class="cv"><img alt=""></div>
-          <div class="cvbtns">
-            <label class="btn small" title="PNG, JPEG or WebP, up to 1 MB">Upload picture<input type="file" class="cvup" accept="image/png,image/jpeg,image/webp" hidden></label>
-            <button class="btn small ghost cvshot" type="button" title="Takes a picture of your game's start screen">New screenshot</button>
-            <button class="btn small ghost cvreset" type="button">Use pattern</button>
-          </div>
-          <div class="faint small cvsrc" style="margin-top:6px"></div>
-        </div>
-        <div>
-          <h4>Description</h4>
-          <textarea class="desc" rows="4" maxlength="520" placeholder="What is the game about? How do you play? (no links)"></textarea>
-          <div class="row">
-            <button class="btn small primary savedesc" type="button">Save description</button>
-            <label class="small"><input type="checkbox" class="coff"> Comments off</label>
-            <span class="count"></span>
-          </div>
-          <div class="row small muted pstats"></div>
-        </div>
-      </div>
-      <div class="det">
-        <div><h4>Files</h4><div class="filelist muted small">Loading…</div></div>
-        <div><div class="addrbox"><h4 class="addrh">Address</h4><div class="addr"></div></div><h4>Versions</h4><div class="small muted when"></div></div>
-        <div class="lbbox"><h4>Leaderboard</h4><div class="lbpanel small muted"></div></div>
-        <div class="statbox"><h4 class="stath">Stats · last 30 days</h4><div class="statpanel small muted"></div></div>
-      </div>
-    </details>
   </div>
 </template>
 
 <script src="/ui.js"></script>
 <script src="/upload.js"></script>
 <script src="/plans.js"></script>
+<script src="/game-tools.js"></script>
 <script>
 const H = { "x-requested-with": "app" };
 const $ = (s, el = document) => el.querySelector(s);
@@ -255,7 +208,6 @@ const ago = UI.ago;
 const size = (b) => b >= MB ? (b / MB).toFixed(b >= 100 * MB ? 0 : 1).replace(/\.0$/, "") + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
 const big = (b) => b >= 1024 * MB ? (b / 1024 / MB).toFixed(0) + " GB" : size(b);
 const num = (n) => Number(n || 0).toLocaleString("en-US");
-const NAMES = { lobby: "Lobby", chat: "Chat", leaderboard: "Leaderboard", state: "Shared state", host: "Host", moderation: "Moderation" };
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { ...H, ...(opts.headers || {}) } });
@@ -271,9 +223,10 @@ function notice(el, text, err) {
 }
 
 // ---------- Konto, Plan und Planvergleich ----------
+let billing = null;
 async function loadMe() {
   const me = await api("/api/me");
-  limits = me.limits;
+  limits = me.limits; billing = me.billing;
   renderPlan();
   renderSetup(me.onboarding);
 }
@@ -300,6 +253,9 @@ function renderPlan() {
   const pro = limits.plan === "pro";
   $("#planName").textContent = pro ? "Pro" : "Free";
   $("#comparePlans").textContent = pro ? "Compare plans" : "See Pro";
+  // Pro: Laufzeit (nächste Zahlung bzw. Ende)
+  const b = billing || {}, sub = b.subscription, day = (t) => new Date(t).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+  $("#planTerm").textContent = !pro ? "" : sub && sub.cancelAtPeriodEnd && sub.periodEnd ? `Ends on ${day(sub.periodEnd)}` : sub && sub.periodEnd ? `Renews on ${day(sub.periodEnd)}` : b.manual ? "Given by the team" : "";
 }
 $("#comparePlans").addEventListener("click", () => Plans.open(limits));
 // Gesperrte Pro-Funktionen (UI.proLock) öffnen den Planvergleich
@@ -314,35 +270,14 @@ function renderUsage() {
   // Nutzung im Detail steht im Konto (/account#usage). Hier nur ein Hinweis, wenn es knapp wird (ab 80 %).
   const tight = [g.length / l.maxGames >= 0.8 ? (left > 0 ? `${left} game ${left === 1 ? "slot" : "slots"} left` : "All game slots used") : null,
     used / l.maxAccountBytes >= 0.8 ? `Storage ${Math.round(used / l.maxAccountBytes * 100)}% full (${big(l.maxAccountBytes)})` : null].filter(Boolean);
+  const line = (k, v) => UI.el("div", {}, UI.el("span", { textContent: k }), UI.el("b", { textContent: v }));
+  $("#usageTip").replaceChildren(line("Games", `${g.length} of ${num(l.maxGames)}`), line("Storage", `${size(used || 0)} of ${big(l.maxAccountBytes)}`),
+    (l.perks || {}).boost ? line("Boosts", l.boostNextAt ? "next " + new Date(l.boostNextAt).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) : "1 available") : null, line("Playing now", num(playing)),
+    UI.el("a", { href: "/account#plan", class: "small", style: "display:block;margin-top:6px", textContent: "Details in your account" }));
   $("#usageNote").replaceChildren(...(tight.length ? [UI.el("span", { class: "pill warn", textContent: tight.join(" · ") })] : []));
   $("#liveLine").textContent = !g.length ? "Let's put your first game online." :
     playing ? `${UI.plural(playing, "person is", "people are")} playing your games right now.` : "Nobody is playing right now. Share a link to get a round going.";
   $("#buddy").src = playing ? "/img/mascot-cheer.svg" : "/img/mascot-wave.svg";
-}
-
-// Moderation: warum ein Spiel offline ist, und Einspruch (einmal pro Entscheidung, ein Mensch liest ihn)
-function renderModeration(g, el) {
-  const m = g.moderation;
-  if (!m) return;
-  const WHY = { scan: "Our automatic check flagged something. A person looks at it soon, usually within a day.",
-    reports: "Players reported it, so it's offline until a person from our team has looked at it.",
-    team: g.status === "blocked" ? "Our team removed it because it breaks our guidelines." : "Our team is looking at it." };
-  const box = UI.el("div", { class: "notice warn", style: "grid-column:1/-1;margin:4px 0 0" },
-    UI.el("strong", { textContent: g.status === "blocked" ? "Why it was removed" : "Why it's offline" }), UI.el("div", { class: "small", textContent: WHY[m.by] || WHY.team }),
-    m.note ? UI.el("div", { class: "small", textContent: "Note from our team: " + m.note }) : null);
-  const a = m.appeal;
-  if (a) box.append(UI.el("div", { class: "small", style: "margin-top:6px", textContent: a.status === "open" ? `You appealed ${UI.ago(a.at)}. A person reads it and we email you the answer.`
-    : a.status === "accepted" ? "Your appeal was accepted." : "Your appeal was declined." + (a.answer ? " " + a.answer : "") }));
-  else if (m.canAppeal && m.by !== "scan") {
-    const btn = UI.el("button", { class: "btn small", type: "button", style: "margin-top:8px", textContent: "Appeal" });
-    btn.addEventListener("click", async () => {
-      const text = await UI.ask("Tell us why this decision is wrong. A person from our team reads it. You can appeal once per decision.", { placeholder: "e.g. The flagged word is the name of a character in my game.", ok: "Send appeal", multiline: true });
-      if (text == null) return;
-      try { await UI.run(btn, () => api(`/api/games/${g.id}/appeal`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) }), { toast: "Appeal sent. We'll email you the answer." }); loadGames(); } catch {}
-    });
-    box.append(btn);
-  }
-  el.append(box);
 }
 
 // ---------- Eigene Spiele ----------
@@ -394,12 +329,11 @@ async function loadGames() {
       UI.el("a", { class: "btn primary", href: "/publish", textContent: "Put a game online" })));
     return;
   }
-  const next = JSON.stringify(games.map(g => [g.id, g.title, g.visibility, g.status, g.updatedAt, g.address, g.leaderboards, g.bytes, g.cover, g.description, g.likes, g.comments, g.commentsOff]));
-  const editing = list.querySelector(".addr input") || (list.contains(document.activeElement) && document.activeElement.matches("textarea.desc")) || (list.contains(document.activeElement) && document.activeElement.matches("input.t"));
+  const next = JSON.stringify([limits.boostNextAt, games.map(g => [g.id, g.title, g.visibility, g.status, g.updatedAt, g.address, g.bytes, g.cover, g.description, g.tags, g.boostedUntil, g.moderation])]);
+  const editing = list.contains(document.activeElement) && document.activeElement.matches("input.t, input.d");
   if (next === shape || editing) { for (const g of games) { const el = list.querySelector(`.game[data-id="${g.id}"]`); if (el) updateLive(el, g); } applyFilter(); return; }
   shape = next;
-  const open = new Set($$(".game > details.more[open]", list).map(d => d.closest(".game").dataset.id));
-  list.replaceChildren(...games.map(g => renderGame(g, open.has(g.id))));
+  list.replaceChildren(...games.map(g => renderGame(g)));
   applyFilter();
 }
 
@@ -410,293 +344,69 @@ function updateLive(el, g) {
   $(".views-n b", el).textContent = num(g.views);
 }
 
-function renderGame(g, detailsOpen) {
+// Schlanke Karte (Jason 2026-12-12): Quick Edit (Name, Sichtbarkeit, Beschreibung), Status-Ampel, eigene Tags,
+// Play / Copy / Boost / Edit / Delete. Alle weiteren Optionen liegen auf der Edit-Seite des Spiels.
+const json = (body) => ({ method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const ctx = { api, get limits() { return limits; }, reload: () => { shape = ""; return loadMe().then(loadGames); } };
+function renderGame(g) {
   const el = $("#tpl").content.firstElementChild.cloneNode(true);
   el.dataset.id = g.id;
+  const editUrl = `/games/${g.address || g.id}/edit`;
+  const save = (body, okMsg, undo) => api(`/api/games/${g.id}`, json(body)).then((saved) => { UI.toast(okMsg(saved)); shape = ""; return loadGames(); }).catch((e) => { undo(); UI.fail(null, e.message); });
+  // Name
   const t = $(".t", el); t.value = g.title;
-  t.addEventListener("change", () => api(`/api/games/${g.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: t.value }) })
-    .then(() => { UI.flash(t); UI.toast(`Renamed to “${t.value}”`); return loadGames(); }).catch(e => { t.value = g.title; UI.fail(null, e.message); }));
+  t.addEventListener("change", () => save({ title: t.value }, () => `Renamed to “${t.value}”`, () => { t.value = g.title; }));
   t.addEventListener("keydown", (e) => { if (e.key === "Enter") t.blur(); });
-  $(".rename", el).addEventListener("click", () => { $(".menu", el).open = false; t.focus(); t.select(); });
-  // Status
-  const st = { review: ["In review, not public yet", "warn"], blocked: ["Blocked", "bad"] }[g.status];
-  if (st) { const p = $(".status", el); p.textContent = st[0]; p.classList.add(st[1]); p.hidden = false; }
-  renderModeration(g, el);
+  // Beschreibung (eine Zeile; ausführlich auf der Edit-Seite)
+  const d = $(".d", el); d.value = (g.description || "").replace(/\s*\n\s*/g, " ");
+  d.addEventListener("change", () => save({ description: d.value }, () => d.value ? "Description saved" : "Description removed", () => { d.value = g.description || ""; }));
+  d.addEventListener("keydown", (e) => { if (e.key === "Enter") d.blur(); });
+  // Status-Ampel und eigene Tags
+  $(".lampslot", el).replaceChildren(UI.lamp(g));
+  const mod = GameTools.moderation(g, ctx); if (mod) el.append(mod);
   // Link, Bild, Spielen
-  for (const a of [$(".open", el), $(".link", el)]) a.href = g.url;
-  $(".th", el).href = g.page; $(".th", el).title = "Open the game's page";
+  $(".open", el).href = g.url; $(".link", el).href = g.url;
   $(".link", el).textContent = g.url.replace(/^https?:\/\//, "");
+  $(".th", el).href = g.page; $(".th", el).title = "Open the game's page";
   $(".th img", el).src = g.cover || UI.thumb(g.id);
   $(".th", el).classList.toggle("shot", !!g.cover);
-  renderPagePanel(g, el);
   $(".copy", el).addEventListener("click", (e) => UI.copy(g.url, e.currentTarget, "Link"));
-  // Sichtbarkeit (Punkt zeigt den Zustand) und genutzte Bausteine
-  const vis = $(".vis", el); vis.value = g.visibility; vis.classList.add(g.visibility);
-  // Privat ist ein Pro-Feature: Hinweis genau dort, wo man die Sichtbarkeit einstellt. Ein schon privates Spiel bleibt wählbar.
-  const priv = $("option[value=private]", vis);
-  if (limits.privateGames || g.visibility === "private") { priv.disabled = false; priv.textContent = "Private"; }
-  const VIS = { public: "Everyone: listed on Discover.", unlisted: "Only people who have the link.", private: "Only people with the secret link. Make a new one to lock everyone else out." };
-  vis.title = VIS[g.visibility] || "";
-
-  vis.addEventListener("change", () => api(`/api/games/${g.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ visibility: vis.value }) })
-    .then(() => { UI.toast(vis.value === "public" ? `“${g.title}” is now listed on Discover` : vis.value === "private" ? `“${g.title}” is now private. Copy the new secret link to invite players.` : `“${g.title}” is now only for people with the link`); return loadGames(); })
-    .catch(e => { vis.value = g.visibility; UI.fail(null, e.message); }));
-  // Privat: neuer geheimer Link, der alte gilt danach nicht mehr (laufende Lobbys werden getrennt)
-  if (g.visibility === "private") $(".pop", el).prepend(UI.el("button", { class: "btn small ghost", type: "button", title: "The current link stops working right away", textContent: "New secret link",
-    onclick: async () => {
-      if (!(await UI.confirm(`Make a new secret link for “${g.title}”? The current link stops working right away and players in it are disconnected.`, { ok: "New link" }))) return;
-      try { await api(`/api/games/${g.id}/access-key`, { method: "POST" }); UI.toast("New secret link ready. Copy it to invite players."); loadGames(); } catch (e) { UI.fail(null, e.message); }
-    } }));
-  const blocks = g.blocks || [];
-  $(".tags", el).append(UI.el("span", { class: "tag2", title: (g.typeReason ? g.typeReason + " " : "") + (g.type === "singleplayer" ? `Singleplayer games may be up to ${size((g.limits && g.limits.maxGameBytes) || limits.spMaxBytes)} but get no multiplayer room.` : `Multiplayer games may be up to ${size((g.limits && g.limits.maxGameBytes) || limits.maxBytes)} so lobbies start fast.`), textContent: g.type === "singleplayer" ? "Singleplayer" : "Multiplayer" }));
-  $(".tags", el).append(...blocks.map(b => UI.el("span", { class: "tag2", title: "Building block found in the game's code", textContent: NAMES[b] || b })));
-  // Customize nur für Spiele, die eine fertige Lobby, Chat oder Bestenliste nutzen (beim Upload erkannt)
-  const custom = $(".customize", el);
-  if (blocks.some(b => ["lobby", "chat", "leaderboard"].includes(b))) custom.href = "/customize?game=" + encodeURIComponent(g.id);
-  else custom.remove();
+  $(".edit", el).href = editUrl;
+  // Sichtbarkeit
+  const vis = GameTools.visSelect(g, limits); $(".vis", el).replaceWith(vis);
+  vis.addEventListener("change", () => save({ visibility: vis.value }, () => GameTools.visToast(g, vis.value), () => { vis.value = g.visibility; }));
+  $(".tags", el).append(...(g.tags || []).map(x => UI.el("span", { class: "gtag", textContent: x })),
+    UI.el("a", { class: "addtags small", href: editUrl, textContent: (g.tags || []).length ? "Edit tags" : "+ Add tags" }));
+  // Boost
+  const b = GameTools.boost(g, ctx); if (b) $(".boostslot", el).replaceChildren(b); else $(".boostslot", el).remove();
   // Zahlen: live, Aufrufe, Speicher gegen die Grenze pro Spiel
   updateLive(el, g);
-  const gameMax = g.type === "singleplayer" ? (limits.spMaxBytes || limits.maxBytes) : limits.maxBytes; // Grenze hängt vom Spieltyp ab
+  const gameMax = (g.limits && g.limits.maxGameBytes) || (g.type === "singleplayer" ? (limits.spMaxBytes || limits.maxBytes) : limits.maxBytes);
   const share = g.bytes / gameMax;
   $(".files b", el).textContent = size(g.bytes);
   $(".files .of", el).textContent = `${UI.plural(g.fileCount || 1, "file", "files")} · of ${size(gameMax)}`;
   $(".files .mini i", el).style.width = Math.max(1, Math.min(100, share * 100)) + "%";
   $(".files .mini", el).classList.toggle("warn", share >= 0.8);
-  // Details (für Nerds): Dateien, Adresse, Bestenliste, Versionen
-  const more = $("details.more", el);
-  let loaded = false;
-  const loadDetails = () => {
-    if (loaded) return; loaded = true;
-    api(`/api/games/${g.id}`).then(d => renderFiles($(".filelist", el), d.files || [])).catch(err => { $(".filelist", el).textContent = err.message; });
-    renderStats(g, $(".statpanel", el));
-    const panel = $(".lbpanel", el);
-    if (!panel) return;
-    if (g.leaderboards) { panel.textContent = "Loading…"; api(`/api/games/${g.id}/leaderboards`).then(d => renderBoards(g, panel, d)).catch(err => { panel.textContent = err.message; }); }
-    else panel.textContent = "No scores yet.";
-  };
-  if (!blocks.includes("leaderboard")) $(".lbbox", el).remove(); // nur zeigen, was das Spiel nutzt
-  $("summary", more).textContent = "Details: picture & description, files, address" + (blocks.includes("leaderboard") ? ", leaderboard" : "") + ", stats";
-  more.addEventListener("toggle", () => { if (more.open) loadDetails(); });
-  if (detailsOpen) { more.open = true; loadDetails(); }
-  // Eigene Adresse nur, wo man sie einstellen kann (Pro) oder schon eine hat; sonst kein Abschnitt und kein Hinweis
-  if (limits.customAddress || g.address || (g.oldAddresses || []).length) renderAddress(g, $(".addr", el)); else $(".addrbox", el).remove();
-  renderBoost(g, $(".boostslot", el));
-  if (g.boostedUntil) { const bp = $(".name .pill.boosted", el); bp.hidden = false; bp.textContent = `Boosted · ${hoursLeft(g.boostedUntil)} left`; bp.title = "Shown at the top of Discover, marked as boosted"; }
-  $(".files-btn", el).addEventListener("click", () => { $(".menu", el).open = false; openFiles(g); });
-  // Pro-Nutzer sehen, was sie mit Pro bekommen: grün unterlegt mit PRO
-  if (limits.plan === "pro" && $(".addrh", el)) UI.proMark($(".addrh", el));
-  $(".when", el).textContent = `Updated ${ago(g.updatedAt)} · created ${ago(g.createdAt)}`;
-  // Neue Version
+  // Neue Version per Ziehen auf die Karte (auch ganze Ordner)
   const replace = async (picked) => {
     if (!picked.length) return;
+    $(".lampslot", el).replaceChildren(UI.lamp(g, "uploading"));
     try {
       const saved = await send(`/api/games/${g.id}`, "PUT", picked);
-      loadGames();
+      shape = ""; loadGames();
       UI.toast(`New version of “${g.title}” is online. Same link.`);
       done($("#upMsg"), `“${g.title}” updated${saved.fileCount > 1 ? ` (${saved.fileCount} files)` : ""}. The link stays the same.`, saved.warnings);
-    } catch (err) { notice($("#upMsg"), err.message, true); UI.fail(null, err.message); }
+    } catch (err) { $(".lampslot", el).replaceChildren(UI.lamp(g, "error")); notice($("#upMsg"), err.message, true); UI.fail(null, err.message); }
   };
-  $(".replace", el).addEventListener("change", (e) => { $(".menu", el).open = false; replace([...e.target.files].map(f => ({ path: f.name, file: f }))); e.target.value = ""; });
-  // Neue Version per Ziehen auf die Karte (auch ganze Ordner)
   ["dragenter", "dragover"].forEach(ev => el.addEventListener(ev, (e) => { e.preventDefault(); el.classList.add("over"); }));
   el.addEventListener("dragleave", (e) => { if (!el.contains(e.relatedTarget)) el.classList.remove("over"); });
   el.addEventListener("drop", async (e) => { e.preventDefault(); el.classList.remove("over"); replace(await droppedFiles(e.dataTransfer)); });
+  // Löschen mit 5-Sekunden-Countdown
   $(".del", el).addEventListener("click", async () => {
-    $(".menu", el).open = false;
-    if (!await UI.confirm(`Delete “${g.title}”? The link will stop working and players are disconnected.`, { ok: "Delete game", danger: true })) return;
-    try { await api(`/api/games/${g.id}`, { method: "DELETE" }); el.style.transition = "opacity .25s, transform .25s"; el.style.opacity = "0"; el.style.transform = "scale(.98)";
-      UI.toast(`“${g.title}” deleted`); setTimeout(loadGames, 250); } catch (err) { UI.fail(null, err.message); }
+    if (!await GameTools.deleteGame(g, ctx)) return;
+    el.style.transition = "opacity .25s, transform .25s"; el.style.opacity = "0"; el.style.transform = "scale(.98)"; setTimeout(() => { shape = ""; loadGames(); }, 250);
   });
   return el;
-}
-// Spielseite: Titelbild (eigenes Bild, neuer Screenshot, Pixelmuster), Beschreibung, Kommentare an/aus
-function renderPagePanel(g, el) {
-  $(".pagelink", el).href = g.page;
-  $(".editpage", el).addEventListener("click", () => { $(".menu", el).open = false; const d = $("details.more", el); d.open = true; $("textarea.desc", el).focus(); d.scrollIntoView({ behavior: "smooth", block: "start" }); });
-  const cv = $(".cv", el); cv.classList.toggle("shot", !!g.cover); $("img", cv).src = g.cover || UI.thumb(g.id);
-  $(".cvsrc", el).textContent = g.coverSource === "upload" ? "Your own picture." : g.coverSource === "auto" ? "Screenshot of the start screen (updates with new versions)." : "Pattern. A screenshot appears after the next upload, or upload your own.";
-  $(".cvreset", el).hidden = !g.cover;
-  const json = (body) => ({ method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  const after = (msg) => (d) => { UI.toast(msg); shape = ""; loadGames(); return d; };
-  $(".cvup", el).addEventListener("change", async (e) => {
-    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
-    if (f.size > 1024 * 1024) return UI.fail(null, "The picture can be at most 1 MB.");
-    try { await api(`/api/games/${g.id}/cover`, { method: "PUT", headers: { "content-type": f.type || "application/octet-stream" }, body: f }); after("New cover picture saved")(); }
-    catch (err) { UI.fail(null, err.message); }
-  });
-  $(".cvshot", el).addEventListener("click", (e) => UI.run(e.currentTarget, () => api(`/api/games/${g.id}/cover/capture`, { method: "POST" }), { done: "Done" })
-    .then(after("Screenshot taken")).catch(() => {}));
-  $(".cvreset", el).addEventListener("click", (e) => UI.run(e.currentTarget, () => api(`/api/games/${g.id}/cover`, { method: "DELETE" }), { done: "Done" })
-    .then(after("Back to the pattern picture")).catch(() => {}));
-  const ta = $("textarea.desc", el), count = $(".row .count", el);
-  ta.value = g.description || "";
-  const upd = () => { count.textContent = `${ta.value.trim().length} / 500`; }; upd();
-  ta.addEventListener("input", upd);
-  $(".savedesc", el).addEventListener("click", (e) => UI.run(e.currentTarget, () => api(`/api/games/${g.id}`, json({ description: ta.value })), { toast: "Description saved" })
-    .then(() => { UI.flash(ta); shape = ""; loadGames(); }).catch(() => {}));
-  const off = $(".coff", el); off.checked = !!g.commentsOff;
-  off.addEventListener("change", () => api(`/api/games/${g.id}`, json({ commentsOff: off.checked })).then(after(off.checked ? "Comments turned off" : "Comments turned on")).catch(err => { off.checked = !off.checked; UI.fail(null, err.message); }));
-  $(".pstats", el).replaceChildren(UI.el("span", { textContent: `♥ ${num(g.likes)} · ${UI.plural(g.comments || 0, "comment", "comments")}` }),
-    UI.el("a", { href: g.page + "#comments", target: "_blank", rel: "noopener", textContent: "Read and moderate comments" }),
-    ...(g.visibility !== "public" ? [UI.el("span", { class: "faint", textContent: "Only public games have a page others can see." })] : []));
-}
-
-// Offenes ⋯-Menü schließt bei Klick daneben
-document.addEventListener("click", (e) => { for (const m of $$("details.menu[open]")) if (!m.contains(e.target)) m.open = false; });
-
-// Größte Dateien zuerst; der Rest zusammengefasst
-function renderFiles(box, files) {
-  const sorted = [...files].sort((a, b) => b.bytes - a.bytes), top = sorted.slice(0, 5), rest = sorted.slice(5);
-  const row = (a, b, mono) => UI.el("tr", {}, UI.el("td", { class: mono ? "mono" : "", textContent: a }), UI.el("td", { textContent: b }));
-  box.classList.remove("muted");
-  box.replaceChildren(UI.el("table", {}, ...top.map(f => row(f.path, size(f.bytes), true)),
-    rest.length ? row(`+ ${rest.length} more`, size(rest.reduce((n, f) => n + f.bytes, 0))) : null));
-}
-
-// Boost my game (Pro): steht 24 h oben auf Discover, gekennzeichnet; ein Boost pro Woche. Nur bei öffentlichen Spielen.
-const hoursLeft = (t) => { const h = Math.max(1, Math.round((t - Date.now()) / 3600000)); return h >= 48 ? `${Math.round(h / 24)} days` : `${h} h`; };
-function renderBoost(g, slot) {
-  if (g.visibility !== "public" || (g.status && g.status !== "active")) return slot.replaceChildren();
-  const perks = limits.perks || {}, hours = limits.boostHours || 24;
-  if (!perks.boost) return slot.replaceChildren(UI.proLock("Boost on Discover", `Put “${g.title}” at the top of Discover for ${hours} hours.`));
-  if (g.boostedUntil) return slot.replaceChildren(UI.el("div", { class: "boostnote", textContent: `Boosted on Discover · ${hoursLeft(g.boostedUntil)} left` }));
-  if (limits.boostNextAt) return slot.replaceChildren(UI.el("div", { class: "boostnote", title: "You can boost one game per week.", textContent: `Next boost in ${hoursLeft(limits.boostNextAt)}` }));
-  const b = UI.proMark(UI.el("button", { type: "button", class: "btn small ghost", title: `Shows “${g.title}” at the top of Discover for ${hours} hours, marked as boosted. One boost per week.`, textContent: "Boost on Discover" }));
-  b.addEventListener("click", async () => {
-    b.closest("details").open = false;
-    if (!await UI.confirm(`Boost “${g.title}”? It shows at the top of Discover for ${hours} hours, marked as boosted. You can boost one game per week.`, { ok: "Boost now" })) return;
-    try { await api(`/api/games/${g.id}/boost`, { method: "POST" }); UI.toast(`“${g.title}” is boosted on Discover for ${hours} hours`); shape = ""; await loadMe(); loadGames(); }
-    catch (err) { UI.fail(null, err.message); }
-  });
-  slot.replaceChildren(b);
-}
-
-// Statistik (Pro): Aufrufe pro Tag als Balken, dazu Spitzenwert und Spielzeit
-function renderStats(g, panel) {
-  const head = panel.parentElement.querySelector(".stath");
-  if (!(limits.perks || {}).stats) {
-    // Free: nur Überschrift mit PRO und ein Satz, kein gesperrter Kasten
-    head.textContent = "Stats";
-    head.append(UI.el("span", { class: "pro-badge", title: "Available with Pro", textContent: "Pro", onclick: () => document.dispatchEvent(new CustomEvent("ui:pro", { cancelable: true })) }));
-    return panel.replaceChildren(UI.el("span", { class: "stathint", textContent: "Plays per day, peak players and play time, with Pro." }));
-  }
-  head.textContent = "Stats · last 30 days";
-  panel.textContent = "Loading…";
-  api(`/api/games/${g.id}/stats`).then(d => {
-    const t = d.totals, mp = g.type !== "singleplayer";
-    panel.classList.remove("muted");
-    const stat = (n, label) => UI.el("div", {}, UI.el("b", { textContent: n }), " " + label);
-    panel.replaceChildren(chart(d.days, mp),
-      UI.el("div", { class: "statnums" }, stat(num(t.plays7), "plays, 7 days"), stat(num(t.plays30), "plays, 30 days"),
-        mp ? stat(num(t.peak30), "peak players") : null, mp ? stat(t.avgMinutes + " min", "per player") : null));
-  }).catch(err => { panel.textContent = err.message; });
-}
-// Liniengraph (SVG): Aufrufe pro Tag als Fläche, Spitzenwert Spieler gestrichelt, Achse mit 0/Mitte/Max und Datum
-function chart(days, mp) {
-  const W = 300, H = 120, L = 26, B = 18, T = 6, n = days.length;
-  const max = Math.max(4, ...days.map(d => Math.max(d.plays, mp ? d.peak : 0)));
-  const top = Math.ceil(max / 4) * 4;
-  const x = (i) => L + i * (W - L) / (n - 1), y = (v) => T + (H - T - B) * (1 - v / top);
-  const NS = "http://www.w3.org/2000/svg", svg = (tag, a = {}) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); return e; };
-  const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Plays per day, last 30 days" });
-  for (const v of [0, top / 2, top]) { root.append(svg("line", { class: "grid", x1: L, x2: W, y1: y(v), y2: y(v) })); const tx = svg("text", { class: "axis", x: L - 5, y: y(v) + 4, "text-anchor": "end" }); tx.textContent = v; root.append(tx); }
-  const fmt = (s) => new Date(s + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  [[0, "start"], [n - 1, "end"]].forEach(([i, a]) => { const tx = svg("text", { class: "axis", x: x(i), y: H - 3, "text-anchor": a }); tx.textContent = i === n - 1 ? "Today" : fmt(days[i].day); root.append(tx); });
-  const pts = (k) => days.map((d, i) => `${x(i).toFixed(1)},${y(d[k]).toFixed(1)}`).join(" ");
-  root.append(svg("polygon", { class: "area", points: `${L},${y(0)} ${pts("plays")} ${W},${y(0)}` }), svg("polyline", { class: "line", points: pts("plays") }));
-  if (mp) root.append(svg("polyline", { class: "peak", points: pts("peak") }));
-  days.forEach((d, i) => { const r = svg("rect", { class: "hit", x: x(i) - (W - L) / (n - 1) / 2, y: T, width: (W - L) / (n - 1), height: H - T - B });
-    const tt = svg("title"); tt.textContent = `${fmt(d.day)}: ${UI.plural(d.plays, "play", "plays")}` + (mp ? `, up to ${d.peak} playing at once` : ""); r.append(tt); root.append(r); });
-  return UI.el("div", { class: "chart" }, UI.el("div", { class: "key" }, UI.el("span", {}, UI.el("i"), "Plays per day"), mp ? UI.el("span", {}, UI.el("i", { class: "pk" }), "Peak players") : null), root);
-}
-
-// Dateien eines Spiels einzeln: öffnen, ersetzen, löschen, hinzufügen (ohne die ganze Version neu hochzuladen)
-async function openFiles(g) {
-  const dlg = UI.el("dialog", { class: "ui-dlg fdlg" }); document.body.append(dlg);
-  const close = () => { dlg.close(); dlg.remove(); };
-  const body = UI.el("div", { class: "scroll" }, "Loading…");
-  const add = UI.el("label", { class: "btn small" }, "Add files", UI.el("input", { type: "file", multiple: true, hidden: true }));
-  dlg.append(UI.el("h3", { style: "margin:0", textContent: `Files of “${g.title}”` }),
-    UI.el("p", { class: "muted small", style: "margin:4px 0 0", textContent: "Open a file to look at it. Replacing or deleting a single file puts a new version online right away, the link stays the same." }),
-    body, UI.el("div", { class: "row" }, add, UI.el("button", { type: "button", class: "btn small primary", textContent: "Done", onclick: close })));
-  dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); });
-  dlg.showModal();
-  const base = g.url.endsWith("/") ? g.url : g.url + "/";
-  const put = async (payload, msg) => {
-    try { await api(`/api/games/${g.id}?merge=1`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) }); UI.toast(msg); shape = ""; loadGames(); await load(); }
-    catch (err) { UI.fail(null, err.message); }
-  };
-  const asFiles = async (list, at) => { const out = []; for (const f of list) out.push({ path: at || f.name, content: await Upload.toBase64(f), encoding: "base64" }); return out; };
-  add.querySelector("input").addEventListener("change", async (e) => { const fs = [...e.target.files]; e.target.value = ""; if (fs.length) put({ files: await asFiles(fs) }, `${UI.plural(fs.length, "file", "files")} added`); });
-  async function load() {
-    const d = await api(`/api/games/${g.id}`).catch(err => ({ error: err.message }));
-    if (d.error) return body.replaceChildren(d.error);
-    const files = [...(d.files || [])].sort((a, b) => (a.path === "index.html" ? -1 : b.path === "index.html" ? 1 : a.path.localeCompare(b.path)));
-    body.replaceChildren(UI.el("table", {}, ...files.map(f => {
-      const rep = UI.el("label", { class: "btn small ghost", title: "Upload a file to use instead" }, "Replace", UI.el("input", { type: "file", hidden: true }));
-      rep.querySelector("input").addEventListener("change", async (e) => { const x = e.target.files[0]; e.target.value = ""; if (x) put({ files: await asFiles([x], f.path) }, `${f.path} replaced`); });
-      const del = f.path === "index.html" ? null : UI.el("button", { type: "button", class: "btn small ghost danger", textContent: "Delete", onclick: async () => {
-        if (await UI.confirm(`Delete ${f.path}? The game goes online without it right away.`, { ok: "Delete file", danger: true })) put({ files: [], removeFiles: [f.path] }, `${f.path} deleted`); } });
-      return UI.el("tr", {}, UI.el("td", { class: "mono", textContent: f.path }), UI.el("td", { class: "muted", textContent: size(f.bytes) }),
-        UI.el("td", { class: "act" }, UI.el("a", { class: "btn small ghost", href: base + f.path.split("/").map(encodeURIComponent).join("/"), target: "_blank", rel: "noopener", textContent: "Open" }), rep, del));
-    })));
-  }
-  load();
-}
-
-// Eigene Adresse (Pro): meinspiel.<spiele-domain> statt der zufälligen ID. Free sieht nur den Hinweis.
-function renderAddress(g, box) {
-  const b = limits.addressBase || { before: "/g/", after: "/" };
-  const before = b.before.startsWith("/") ? location.origin + b.before : b.before;
-  const btn = (text, cls, on) => UI.el("button", { type: "button", class: "btn small " + cls, textContent: text, onclick: on });
-  const save = async (address, button) => {
-    try {
-      const r = await (button ? UI.run(button, put, { done: "Saved" }) : put());
-      const url = (r && r.url) || "";
-      UI.toast(address ? `Address saved. Your game is now at ${url.replace(/^https?:\/\//, "") || address}` : "Back to the random link. Links with the old address no longer work.",
-        "ok", url ? { label: "Copy", onClick: () => UI.copy(url, null, "Link") } : null);
-      // Back from the edit form to the saved address (the list doesn't redraw while an address input is open)
-      setTimeout(() => { if (r) { g.address = r.address; g.oldAddresses = r.oldAddresses; g.url = r.url; } show(); UI.flash(box); shape = ""; loadGames(); }, button ? 700 : 0);
-    } catch (err) {
-      const e = box.querySelector(".err") || box.appendChild(UI.el("span", { class: "err" })); e.textContent = err.message;
-      if (!button) UI.fail(null, err.message);
-    }
-    function put() { return api(`/api/games/${g.id}/address`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ address }) }); }
-  };
-  const show = () => {
-    const kids = [UI.el("span", { class: "pre", style: "flex-basis:100%", textContent: g.address ? g.address : "Random: " + g.id })];
-    if (g.oldAddresses && g.oldAddresses.length) kids.push(UI.el("span", { style: "flex-basis:100%", textContent: `Old links no longer work: ${g.oldAddresses.join(", ")} (kept reserved for you)` }));
-    if (limits.customAddress) kids.push(btn(g.address ? "Change address" : "Choose your own address", "", edit));
-    if (g.address) kids.push(btn("Use random link", "ghost", async () => { if (await UI.confirm(`Remove the address “${g.address}”? Links with this address stop working; the random link works again.`, { ok: "Use random link" })) save(null); }));
-    box.replaceChildren(...kids);
-  };
-  const edit = () => {
-    const input = UI.el("input", { value: g.address || "", placeholder: "my-game", maxLength: (limits.addressPattern || {}).max || 30, "aria-label": "Address" });
-    input.addEventListener("input", () => { input.value = input.value.toLowerCase().replace(/[^a-z0-9-]/g, ""); });
-    input.addEventListener("keydown", (e) => { if (e.key === "Enter") save(input.value, saveBtn); if (e.key === "Escape") show(); });
-    const saveBtn = btn("Save", "primary", () => save(input.value, saveBtn));
-    box.replaceChildren(UI.el("span", { class: "pre", style: "flex-basis:100%", textContent: before }), input, UI.el("span", { class: "pre", textContent: b.after }),
-      saveBtn, btn("Cancel", "ghost", show),
-      UI.el("span", { class: "muted small", style: "flex-basis:100%", textContent: "3 to 30 characters: a-z, 0-9 and hyphens. Links with the old address stop working; the random link always works." }));
-    input.focus();
-  };
-  show();
-}
-
-function renderBoards(g, panel, d) {
-  if (!d.leaderboards.length) { panel.textContent = "No scores yet."; return; }
-  panel.classList.remove("muted");
-  panel.replaceChildren(...d.leaderboards.map(b => UI.el("div", { class: "lb" },
-    UI.el("div", { class: "lbhead" }, UI.el("strong", { textContent: b.board }),
-      UI.el("span", { class: "muted small", textContent: `${b.count} of ${num(d.limits.maxEntries)} players · ${b.order === "asc" ? "lowest" : "highest"} wins` }),
-      UI.el("button", { class: "btn small ghost danger", textContent: "Reset", onclick: async () => {
-        if (!await UI.confirm(`Reset the leaderboard “${b.board}” of “${g.title}”? All scores are deleted.`, { ok: "Reset scores", danger: true })) return;
-        try { await api(`/api/games/${g.id}/leaderboards/${encodeURIComponent(b.board)}`, { method: "DELETE" }); UI.toast(`Leaderboard “${b.board}” reset`); }
-        catch (err) { return UI.fail(null, err.message); }
-        renderBoards(g, panel, await api(`/api/games/${g.id}/leaderboards`));
-      } })),
-    UI.el("ol", {}, ...b.entries.slice(0, 5).map(e => UI.el("li", {}, UI.el("span", { textContent: e.name }), UI.el("span", { class: "mono", textContent: String(e.score) })))),
-    b.entries.length > 5 ? UI.el("div", { class: "muted small", textContent: `+ ${b.entries.length - 5} more` }) : null)));
 }
 
 // ---------- Hochladen: HTML-Datei, ZIP oder Ordner ----------

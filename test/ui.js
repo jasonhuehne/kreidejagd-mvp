@@ -83,12 +83,15 @@ const PAGES = ["/", "/welcome", "/discover", "/developers", "/login", "/report",
     await page.goto(BASE + "/dashboard");
     await page.waitForSelector(".game");
     const id = await page.getAttribute(".game", "data-id");
-    await page.click(`.game[data-id="${id}"] details.more summary`);
-    await page.click(`.game[data-id="${id}"] .addr button`);
-    await page.fill(`.game[data-id="${id}"] .addr input`, "boss-game");
-    await page.click(`.game[data-id="${id}"] .addr .btn.primary`);
+    await page.click(`.game[data-id="${id}"] a.edit`); // Edit-Seite des Spiels
+    await page.waitForSelector("#link .addr button");
+    await page.click("#link .addr button");
+    await page.fill("#link .addr input", "boss-game");
+    await page.click("#link .addr .btn.primary");
     await page.waitForFunction(() => /Address saved/.test(document.getElementById("toasts").textContent));
-    await page.waitForFunction((id) => { const a = document.querySelector(`.game[data-id="${id}"] .addr`); return a && !a.querySelector("input") && a.textContent.includes("boss-game"); }, id);
+    await page.waitForFunction(() => { const a = document.querySelector("#link .addr"); return a && !a.querySelector("input") && a.textContent.includes("boss-game"); });
+    await page.goto(BASE + "/dashboard");
+    await page.waitForSelector(".game");
     ok("Upload und eigene Adresse speichern geben Rückmeldung, Formular schließt sich danach");
 
     // 5. Spiel kommt aus der Prüfung frei (z. B. per Connector hochgeladen): Hinweis im offenen Dashboard
@@ -99,9 +102,9 @@ const PAGES = ["/", "/welcome", "/discover", "/developers", "/login", "/report",
     ok("Neues Spiel aus dem Chat/API: Dashboard meldet „is online“");
 
     // 6. Löschen über eigenen Dialog mit Toast
-    await page.click(`.game[data-id="${id}"] .menu summary`);
     await page.click(`.game[data-id="${id}"] .del`);
     await page.waitForSelector("dialog.ui-dlg[open]");
+    await page.waitForFunction(() => !document.getElementById("uiOk").disabled, null, { timeout: 8000 });
     await page.click("#uiOk");
     await page.waitForFunction(() => /deleted/.test(document.getElementById("toasts").textContent));
     ok("Löschen: eigener Bestätigungsdialog und Toast");

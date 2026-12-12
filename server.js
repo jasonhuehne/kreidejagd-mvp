@@ -316,7 +316,7 @@ function limitsOfGame(g) {
 function gameView(g, req) {
   const blocks = blocksOf(g);
   return {
-    id: g.id, title: g.title, description: g.description, visibility: g.visibility,
+    id: g.id, title: g.title, description: g.description, visibility: g.visibility, tags: g.tags || [],
     url: gameUrl(g, req), address: g.address || null, oldAddresses: g.oldAddresses || [], idUrl: gameUrl({ id: g.id, visibility: g.visibility, accessKey: g.accessKey }, req), views: g.views, bytes: g.bytes, fileCount: (g.files || []).length,
     createdAt: g.createdAt, updatedAt: g.updatedAt,
     live: relay.gameStats(g.id),
@@ -340,7 +340,7 @@ function gamePage(g, req, me) {
   const v = gameView(g, req), owner = store.userById(g.ownerId);
   const mine = !!me && me.id === g.ownerId;
   return {
-    id: v.id, title: v.title, description: v.description || "", url: v.url, page: v.page, cover: v.cover, type: v.type, typeReason: v.typeReason,
+    id: v.id, title: v.title, description: v.description || "", tags: v.tags, visibility: v.visibility, url: v.url, page: v.page, cover: v.cover, type: v.type, typeReason: v.typeReason, status: v.status,
     uses: v.blocks.map(b => BLOCK_LABELS[b] || b), views: v.views, live: v.live, createdAt: v.createdAt, updatedAt: v.updatedAt,
     by: owner && owner.handle && !owner.blocked ? owner.handle : null, pro: v.pro,
     ...community.likeInfo(g.id, me), comments: v.comments, commentsOff: v.commentsOff,
@@ -938,9 +938,22 @@ async function handle(req, res) {
   }
 
   // Hübsche Pfade für die Plattform-Seiten
-  const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html", "/connect": "/connect.html", "/customize": "/customize.html", "/welcome": "/welcome.html", "/publish": "/publish.html", "/account": "/account.html" };
+  const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html", "/connect": "/connect.html", "/welcome": "/welcome.html", "/publish": "/publish.html", "/account": "/account.html" };
   if (req.method === "GET" && pages[p]) return serveStatic(req, res, pages[p]);
   // Spielseite und Profil: gibt es sie nicht (oder sind sie nicht öffentlich), gleich die 404-Seite mit echtem Status
+  // Edit-Seite eines eigenen Spiels: alle Optionen an einem Ort (Jason 2026-12-12). Nur für den Ersteller.
+  const gem = req.method === "GET" && p.match(/^\/games\/([a-z0-9-]+)\/edit\/?$/);
+  if (gem) {
+    const found = findGame(gem[1]), me = viewer(req);
+    if (!me) { res.writeHead(302, { location: "/login?next=" + encodeURIComponent(p) }); return res.end(); }
+    if (!found || !found.game || found.game.ownerId !== me.id) return sendErrorPage(req, res, 404, { title: "Game not found", text: "This game doesn't exist (anymore), or it isn't yours to edit." });
+    return serveStatic(req, res, "/game-edit.html");
+  }
+  // Customize lebt jetzt auf der Edit-Seite
+  if (req.method === "GET" && p === "/customize") {
+    const g = store.gameById(url.searchParams.get("game") || "");
+    res.writeHead(302, { location: g ? `/games/${g.address || g.id}/edit#customize` : "/dashboard" }); return res.end();
+  }
   const gpm = req.method === "GET" && p.match(/^\/games\/([a-z0-9-]+)\/?$/);
   if (gpm) {
     const found = findGame(gpm[1]);
@@ -1048,7 +1061,7 @@ async function handle(req, res) {
     const order = perks.discoverOrder(store.publicGames().filter(g => !mod.offlineReason(g)));
     return json(res, 200, { games: order.games.slice(0, 100).map(g => {
       const v = gameView(g, req), owner = store.userById(g.ownerId);
-      return { id: v.id, title: v.title, description: v.description, url: v.url, page: v.page, cover: v.cover, likes: v.likes, comments: v.comments,
+      return { id: v.id, title: v.title, description: v.description, tags: v.tags, url: v.url, page: v.page, cover: v.cover, likes: v.likes, comments: v.comments,
         type: v.type, by: owner && owner.handle && !owner.blocked ? owner.handle : null, views: v.views, live: v.live, updatedAt: v.updatedAt,
         pro: v.pro, ...(order.boosted.has(g.id) ? { boosted: true } : {}) };
     }).filter(g => { const o = store.userById(store.gameById(g.id).ownerId); return !(o && o.blocked); }) });
@@ -1373,8 +1386,8 @@ async function handle(req, res) {
           store.updateGame(game.id, { ui: b.ui === null ? null : uiForBlocks(sanitizeUi(b.ui), blocksOf(game)) });
         }
         if (b.commentsOff !== undefined) store.updateGame(game.id, { commentsOff: !!b.commentsOff });
-        if (b.title === undefined && b.visibility === undefined && b.description === undefined) return json(res, 200, gameView(store.gameById(game.id), req));
-        return json(res, 200, gameView(games.update(user, game.id, { title: b.title, visibility: b.visibility, description: b.description }), req));
+        if (b.title === undefined && b.visibility === undefined && b.description === undefined && b.tags === undefined) return json(res, 200, gameView(store.gameById(game.id), req));
+        return json(res, 200, gameView(games.update(user, game.id, { title: b.title, visibility: b.visibility, description: b.description, tags: b.tags }), req));
       }
       if (req.method === "DELETE") {
         store.deleteGame(game.id);

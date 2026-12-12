@@ -101,6 +101,7 @@ async function startServer(dataDir) {
     assert.match(await page.textContent("#profCard"), /anna_games[\s\S]*Member since[\s\S]*Account ID/);
     assert.equal(await page.locator("#profCard input, #profCard textarea").count(), 0, "Ansicht ohne Felder");
     assert.match(await page.textContent("#usageBox"), /Games\s*3 of/);
+    assert.doesNotMatch(await page.textContent("#usageBox"), /Fullest game|Lobbies/, "nur Werte, die sich ändern");
     assert.equal(await page.locator("#accents").count(), 0, "keine Profilfarbe");
     assert.equal(await page.locator("#pgames, #planTable").count(), 0, "keine Profil-Spieleliste, keine Vorteils-Tabelle");
     for (const id of ["profile", "plan", "email", "devices", "data"]) assert.ok(await page.locator("section#" + id).count(), id);
@@ -129,7 +130,8 @@ async function startServer(dataDir) {
     await page.goto(B + "/dashboard");
     await page.waitForSelector("#games .game");
     assert.equal(await page.locator("#mGames, #mStorage").count(), 0, "Nutzung nicht doppelt im Dashboard");
-    assert.equal(await page.locator('a[href="/account#usage"]').count(), 1);
+    assert.ok(await page.locator(`a[href="/account#plan"]`).count() >= 1, "Weg zu Plan & Nutzung");
+    assert.equal(await page.locator("#usageTip").count(), 1, "Nutzung als Info beim Überfahren");
     await page.goto(B + "/u/anna_games");
     await page.waitForSelector("h1#name");
     assert.equal(await page.locator('a[href="/account#profile"]').count(), 1, "Bearbeiten nur über das Konto");

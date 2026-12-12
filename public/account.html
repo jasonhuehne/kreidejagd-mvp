@@ -241,14 +241,14 @@ const meter = (label, v, max, txt, hint) => UI.el("div", { class: "m" },
 function renderUsage(me) {
   const l = me.limits, g = me.games || [];
   const used = g.reduce((n, x) => n + (x.bytes || 0), 0), left = l.maxGames - g.length;
-  const biggest = g.reduce((a, x) => (x.bytes || 0) / ((x.limits && x.limits.maxGameBytes) || l.maxBytes) > ((a && a.bytes || 0) / ((a && a.limits && a.limits.maxGameBytes) || l.maxBytes)) ? x : a, null);
   const playing = g.reduce((n, x) => n + ((x.live && x.live.players) || 0), 0);
   const kids = [
     meter("Games", g.length, l.maxGames, `${g.length} of ${num(l.maxGames)}`, left > 0 ? `${left} more ${left === 1 ? "slot" : "slots"} left` : "All slots used"),
     meter("Storage", used, l.maxAccountBytes, `${size(used || 0)} of ${big(l.maxAccountBytes)}`, "All your games together"),
   ];
-  if (biggest) { const cap = (biggest.limits && biggest.limits.maxGameBytes) || l.maxBytes; kids.push(meter("Fullest game", biggest.bytes || 0, cap, `${size(biggest.bytes || 0)} of ${size(cap)}`, biggest.title)); }
-  kids.push(meter("Lobbies", 0, 0, `${num(l.maxRoomsPerGame)} per game`, `At once, ${num(l.maxPlayersPerRoom)} players each`));
+  // Nur, was sich ändert (Jason): keine festen Plan-Grenzen wie Lobbys, kein "vollstes Spiel"
+  if ((l.perks || {}).boost) kids.push(meter("Boosts", 0, 0, l.boostNextAt ? "0 available" : "1 available",
+    l.boostNextAt ? `Next boost on ${new Date(l.boostNextAt).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "Put a game at the top of Discover from its card"));
   if (l.privateGames) kids.push(meter("Private games", 0, 0, String(g.filter(x => x.visibility === "private").length), "Only playable with their secret link"));
   kids.push(meter("Playing now", 0, 0, String(playing), playing ? "People in your games right now" : "Nobody is playing right now"));
   $("#usageBox").replaceChildren(...kids);

@@ -131,12 +131,17 @@ const ok = (m) => console.log("✓", m);
     const chatOnly = await (await fetch(B + "/api/games?title=Talk", { method: "POST", headers: { ...H, "content-type": "text/html" }, body: "<!doctype html><title>Talk</title><script>Multiplayer.join().then(r => Multiplayer.chatBox(r));</script>" })).json();
     await cz.goto(`${B}/dashboard`);
     await cz.waitForFunction((id) => document.querySelector(`[data-id="${id}"]`), plain.id);
-    assert.equal(await cz.locator(`[data-id="${plain.id}"] .customize`).count(), 0, "kein Customize ohne Bausteine");
-    assert.equal(await cz.locator(`[data-id="${game.id}"] .customize`).count(), 1);
-    // erst der Spieltyp (bestimmt die Größengrenze), dann die erkannten Bausteine
-    assert.deepEqual(await cz.locator(`[data-id="${game.id}"] .tags .tag2`).allTextContents(), ["Multiplayer", "Lobby", "Chat", "Leaderboard"]);
-    assert.deepEqual(await cz.locator(`[data-id="${plain.id}"] .tags .tag2`).allTextContents(), ["Singleplayer"]);
-    await cz.goto(`${B}/customize?game=${plain.id}`);
+    // Dashboard-Karte zeigt keine SDK-Bausteine und kein Customize mehr, das liegt auf der Edit-Seite
+    assert.equal(await cz.locator(`.customize, .tag2`).count(), 0, "keine Baustein-Tags/Customize auf der Karte");
+    // Edit-Seite: erst der Spieltyp (bestimmt die Größengrenze), dann die erkannten Bausteine
+    await cz.goto(`${B}/games/${game.id}/edit`);
+    await cz.waitForSelector("#customize .uses .pill");
+    assert.equal(await cz.textContent("#type"), "Multiplayer");
+    assert.deepEqual(await cz.locator("#customize .uses .pill").allTextContents(), ["Lobby", "Chat", "Leaderboard"]);
+    await cz.goto(`${B}/games/${plain.id}/edit`);
+    await cz.waitForFunction(() => document.querySelector("#type") && document.querySelector("#type").textContent);
+    assert.equal(await cz.textContent("#type"), "Singleplayer");
+    await cz.goto(`${B}/games/${plain.id}/edit#customize`);
     await cz.waitForFunction(() => /nothing to customize/.test(document.getElementById("msg").textContent));
     await cz.goto(`${B}/customize?game=${chatOnly.id}`);
     await cz.waitForFunction(() => document.querySelector("#stage #__mp_chat"));
