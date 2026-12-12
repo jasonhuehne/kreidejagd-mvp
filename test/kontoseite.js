@@ -1,0 +1,125 @@
+// Kontoseite (alles am Account an einem Ort): E-Mail ändern per Bestätigungslink, Profil-Darstellung
+// (Farbe, Spiele ausblenden/anheften), Nutzung im Konto statt im Dashboard, Profilseite ohne eigenen Editor.
+// Start: node test/kontoseite.js
+"use strict";
+const assert = require("assert");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { spawn } = require("child_process");
+const { createStore } = require("../lib/store");
+
+const ok = (m) => console.log("✓", m);
+const J = { "x-requested-with": "app", "content-type": "application/json" };
+
+async function startServer(dataDir) {
+  const port = require("./port")();
+  const srv = spawn(process.execPath, ["server.js"], { cwd: path.join(__dirname, ".."), env: { ...process.env, NODE_ENV: "", PORT: String(port), DATA_DIR: dataDir, QUIET: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+  await new Promise((res, rej) => { srv.stdout.on("data", (x) => String(x).includes("running") && res()); srv.on("exit", rej); });
+  return { srv, B: `http://localhost:${port}` };
+}
+
+(async () => {
+  let srv, browser;
+  try {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "kontoseite-"));
+    const s = createStore(dataDir);
+    s.createUser({ id: "u_a", email: "anna@example.com", role: "user", plan: "free", handle: "anna_games", createdAt: Date.now() - 86400000 });
+    s.createUser({ id: "u_b", email: "ben@example.com", role: "user", plan: "free", createdAt: Date.now() });
+    s.flush();
+    await new Promise(r => setTimeout(r, 100));
+    let B;
+    ({ srv, B } = await startServer(dataDir));
+    const login = async (email) => {
+      const { devLink } = await (await fetch(B + "/auth/login", { method: "POST", headers: J, body: JSON.stringify({ email }) })).json();
+      const v = await fetch(B + "/auth/verify", { method: "POST", headers: J, body: JSON.stringify({ token: new URL(devLink).searchParams.get("token") }) });
+      return { cookie: v.headers.get("set-cookie").split(";")[0], "x-requested-with": "app" };
+    };
+    const ah = await login("anna@example.com");
+    const post = (h, p, body, method = "POST") => fetch(B + p, { method, headers: { ...h, "content-type": "application/json" }, body: JSON.stringify(body) });
+
+    // ---------- E-Mail ändern ----------
+    let r = await post(ah, "/api/me/email-change", { email: "ben@example.com" });
+    assert.equal(r.status, 409, "Adresse gehört schon jemandem");
+    r = await post(ah, "/api/me/email-change", { email: "anna@example.com" }); assert.equal(r.status, 400, "gleiche Adresse");
+    r = await post(ah, "/api/me/email-change", { email: "kaputt" }); assert.equal(r.status, 400);
+    r = await post(ah, "/api/me/email-change", { email: "Anna.New@Example.com" });
+    assert.equal(r.status, 200);
+    const { devLink, sentTo } = await r.json();
+    assert.equal(sentTo, "anna.new@example.com");
+    assert.equal((await (await fetch(B + "/api/me", { headers: ah })).json()).email, "anna@example.com", "erst der Klick ändert die Adresse");
+    const token = new URL(devLink).searchParams.get("token");
+    r = await fetch(B + "/auth/verify", { method: "POST", headers: J, body: JSON.stringify({ token }) });
+    assert.equal(r.status, 200);
+    assert.match((await r.json()).next, /^\/account\?email=changed#account$/);
+    assert.equal((await (await fetch(B + "/api/me", { headers: ah })).json()).email, "anna.new@example.com");
+    r = await fetch(B + "/auth/verify", { method: "POST", headers: J, body: JSON.stringify({ token }) });
+    assert.equal(r.status, 410, "Link nur einmal");
+    // Login mit neuer Adresse landet im selben Account, alte Adresse = neuer leerer Account
+    const nh = await login("anna.new@example.com");
+    assert.equal((await (await fetch(B + "/api/me", { headers: nh })).json()).id, "u_a");
+    // Zwischen Anfrage und Klick vergibt jemand die Adresse: Klick schlägt fehl
+    r = await post(nh, "/api/me/email-change", { email: "race@example.com" });
+    const raceTok = new URL((await r.json()).devLink).searchParams.get("token");
+    await login("race@example.com");
+    r = await fetch(B + "/auth/verify", { method: "POST", headers: J, body: JSON.stringify({ token: raceTok }) });
+    assert.equal(r.status, 409);
+    r = await fetch(B + "/api/me/email-change", { method: "POST", headers: { authorization: "Bearer x", "content-type": "application/json" }, body: "{}" });
+    assert.equal(r.status, 401);
+    ok("E-Mail ändern: Link an neue Adresse, erst Klick ändert, einmalig, belegte Adressen abgewiesen");
+
+    // ---------- Profil-Darstellung ----------
+    const up = async (title) => (await (await fetch(B + "/api/games", { method: "POST", headers: { ...nh, "content-type": "text/html" }, body: `<!doctype html><title>${title}</title><p>${title}</p>` })).json()).id;
+    const g1 = await up("One"), g2 = await up("Two"), g3 = await up("Three");
+    r = await post(nh, "/api/profile", { accent: "neon" }, "PUT"); assert.equal(r.status, 400);
+    r = await post(nh, "/api/profile", { accent: "violet", hiddenGames: [g2, "fremd"], pinnedGame: g3 }, "PUT");
+    assert.equal(r.status, 200);
+    const look = await r.json();
+    assert.deepEqual(look.hiddenGames, [g2], "fremde IDs fliegen raus"); assert.equal(look.pinnedGame, g3); assert.equal(look.accent, "violet");
+    const prof = await (await fetch(B + "/api/page/user/anna_games")).json();
+    assert.equal(prof.accent, "violet");
+    assert.deepEqual(prof.games.map(g => g.id), [g3, g1], "ausgeblendet weg, angeheftet zuerst");
+    assert.equal(prof.games[0].pinned, true);
+    const bh = await login("ben@example.com");
+    r = await post(bh, "/api/profile", { handle: "ben_b", pinnedGame: g1 }, "PUT"); assert.equal(r.status, 404, "fremdes Spiel anheften");
+    ok("Profil-Darstellung: Farbe aus fester Liste, Spiele ausblenden und anheften, nur eigene Spiele");
+
+    // ---------- Oberfläche ----------
+    const { chromium } = require("playwright");
+    browser = await chromium.launch();
+    const ctx = await browser.newContext();
+    await ctx.addCookies([{ name: "sid", value: nh.cookie.split("=")[1], url: B }]);
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(B + "/account");
+    await page.waitForSelector("#usageBox .m");
+    assert.equal(await page.textContent("#emailAddr"), "anna.new@example.com");
+    assert.match(await page.textContent("#usageBox"), /Games\s*3 of/);
+    assert.equal(await page.locator("#accents button").count(), 6);
+    assert.equal(await page.getAttribute("#accents button[aria-label=violet]", "aria-pressed"), "true");
+    assert.equal(await page.locator("#pgames li").count(), 3);
+    for (const id of ["profile", "account", "plan", "usage", "email", "devices", "data"]) assert.ok(await page.locator("section#" + id).count(), id);
+    await page.click("#emailChange button");
+    await page.fill("#emailChange input", "third@example.com");
+    await page.click("#emailChange button[type=submit]");
+    await page.waitForFunction(() => /We sent a link to third@example.com/.test(document.querySelector("#emailChange").textContent));
+    await page.goto(B + "/dashboard");
+    await page.waitForSelector("#games .game");
+    assert.equal(await page.locator("#mGames, #mStorage").count(), 0, "Nutzung nicht doppelt im Dashboard");
+    assert.equal(await page.locator('a[href="/account#usage"]').count(), 1);
+    await page.goto(B + "/u/anna_games");
+    await page.waitForSelector("h1#name");
+    assert.equal(await page.locator('a[href="/account#profile"]').count(), 1, "Bearbeiten nur über das Konto");
+    assert.equal(await page.locator("#editHandle").count(), 0);
+    assert.match(await page.textContent(".ggrid"), /Pinned/);
+    assert.deepEqual(errors, []);
+    ok("Oberfläche: Konto mit allen Abschnitten, Nutzung nur im Konto, Profilseite verlinkt aufs Konto");
+    console.log("\nAlle Kontoseiten-Tests bestanden.");
+  } catch (e) {
+    console.error(e); process.exitCode = 1;
+  } finally {
+    if (browser) await browser.close();
+    if (srv) srv.kill();
+  }
+})();

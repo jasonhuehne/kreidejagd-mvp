@@ -955,6 +955,11 @@ async function handle(req, res) {
     const r = auth.verifyLogin(b.token, req);
     if (!r) return fail(res, 410, "expired");
     if (r.blocked) return fail(res, 403, "blocked");
+    if (r.taken) return fail(res, 409, "This email address already belongs to another account.");
+    if (r.emailChanged) {
+      mod.audit(r.emailChanged.to, "account-email", r.emailChanged.to, `${r.emailChanged.from} → ${r.emailChanged.to}`, { userId: r.user.id });
+      return json(res, 200, { ok: true, next: "/account?email=changed#account" }, { "set-cookie": auth.sessionCookie(r.sid) });
+    }
     if (!r.user.lastLoginAt) mod.audit(r.user.email, "account-create", r.user.email, "", { userId: r.user.id });
     mod.audit(r.user.email, "login", r.user.email, "", { userId: r.user.id });
     store.updateUser(r.user.id, { lastLoginAt: Date.now() });
@@ -1032,9 +1037,12 @@ async function handle(req, res) {
     const u = store.userByHandle(up[1]), pub = community.publicUser(u);
     if (!pub) return fail(res, 404, "This profile doesn't exist.");
     const me = viewer(req);
-    const list = store.gamesByOwner(u.id).filter(g => g.visibility === "public" && pageVisible(g, null));
+    // Profil-Darstellung (Konto > Profile): ausgeblendete Spiele weg, angeheftetes Spiel zuerst
+    const hidden = new Set(u.hiddenGames || []);
+    const list = store.gamesByOwner(u.id).filter(g => g.visibility === "public" && pageVisible(g, null) && !hidden.has(g.id))
+      .sort((a, b) => (b.id === u.pinnedGame) - (a.id === u.pinnedGame));
     return json(res, 200, { ...pub, pro: perks.isPro(u), me: !!me && me.id === u.id, games: list.map(g => { const v = gameView(g, req);
-      return { id: v.id, title: v.title, description: v.description, page: v.page, url: v.url, cover: v.cover, likes: v.likes, comments: v.comments, type: v.type, views: v.views, live: v.live }; }) });
+      return { ...(g.id === u.pinnedGame ? { pinned: true } : {}), id: v.id, title: v.title, description: v.description, page: v.page, url: v.url, cover: v.cover, likes: v.likes, comments: v.comments, type: v.type, views: v.views, live: v.live }; }) });
   }
 
   // ----- OAuth für den Connector (lib/oauth.js) -----
@@ -1090,9 +1098,28 @@ async function handle(req, res) {
     }
 
     if (p === "/api/me" && req.method === "GET") {
-      return json(res, 200, { email: user.email, role: user.role, isAdmin: isAdmin(user), plan: user.plan, apiKeyHint: user.apiKeyHint || null,
-        handle: user.handle || null, bio: user.bio || "",
+      return json(res, 200, { id: user.id, email: user.email, role: user.role, isAdmin: isAdmin(user), plan: user.plan, apiKeyHint: user.apiKeyHint || null,
+        handle: user.handle || null, bio: user.bio || "", accent: user.accent || "green", hiddenGames: user.hiddenGames || [], pinnedGame: user.pinnedGame || null,
+        createdAt: user.createdAt || null, adminEmail: CONFIG.adminEmails.includes(user.email),
         newsletter: !!user.newsletter, limits: userLimits(user), billing: billing.infoFor(user), onboarding: onboardingOf(user), test: !!user.test, viewAs: viewAsOf(req, user) });
+    }
+    // E-Mail-Adresse ändern: Link an die neue Adresse, geändert wird erst beim Klick (lib/auth.js requestEmailChange)
+    if (p === "/api/me/email-change" && req.method === "POST") {
+      if (who.via !== "cookie") return fail(res, 403, "Only in the browser.");
+      if (user.test) return fail(res, 400, "Test accounts have no real email address.");
+      if (CONFIG.adminEmails.includes(user.email)) return fail(res, 409, "This is a platform admin account (ADMIN_EMAILS). Change the address there.");
+      const b = await readJson(req);
+      const e = auth.normalizeEmail(b.email);
+      if (!e) return fail(res, 400, "Please enter a valid email address.");
+      if (e === user.email) return fail(res, 400, "That's already your email address.");
+      if (e.endsWith("@test.invalid")) return fail(res, 400, "Please enter a real email address.");
+      if (store.userByEmail(e)) return fail(res, 409, "This email address already belongs to another account.");
+      if (!allow("email-change:" + user.id, 5, 3600 * 1000)) return fail(res, 429, "Too many tries. Please wait an hour.");
+      let link;
+      try { link = await auth.requestEmailChange(user, e, appUrl(req)); }
+      catch (err) { log.error("Mailversand fehlgeschlagen", { err: { message: err.message } }); return fail(res, 502, "We couldn't send the email right now. Please try again in a minute."); }
+      mod.audit(user.email, "account-email-request", user.email, `→ ${e}`, { userId: user.id });
+      return json(res, 200, { ok: true, sentTo: e, ...(CONFIG.devMode ? { devLink: link } : {}) });
     }
     // E-Mail-Einstellungen: Newsletter an/aus (Dashboard, Onboarding)
     if (p === "/api/me/email" && (req.method === "PUT" || req.method === "PATCH")) {
@@ -1172,8 +1199,8 @@ async function handle(req, res) {
     if (p === "/api/profile" && req.method === "PUT") {
       if (who.via !== "cookie") return fail(res, 403, "Only in the browser.");
       const b = await readJson(req);
-      const u = community.updateProfile(user, { handle: b.handle, bio: b.bio });
-      return json(res, 200, { handle: u.handle, bio: u.bio || "" });
+      const u = community.updateProfile(user, { handle: b.handle, bio: b.bio, accent: b.accent, hiddenGames: b.hiddenGames, pinnedGame: b.pinnedGame });
+      return json(res, 200, { handle: u.handle, bio: u.bio || "", accent: u.accent || "green", hiddenGames: u.hiddenGames || [], pinnedGame: u.pinnedGame || null });
     }
     // Titelbild: eigenes Bild hochladen (PUT, Bilddatei als Body), neu aufnehmen (POST …/capture), zurück zum Pixelbild (DELETE)
     const cvm = p.match(/^\/api\/games\/([a-z0-9]+)\/cover(\/capture)?$/);
