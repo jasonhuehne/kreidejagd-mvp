@@ -532,6 +532,7 @@
     .msg { margin: 0; padding: 10px 12px; border-radius: var(--mp-radius); background: color-mix(in srgb, #e9b949 18%, var(--mp-bg)); border: 1px solid #e9b949; font-weight: 600; }
     /* Bestenliste */
     .score { font: 700 14px/1 ${MONO}; }
+    .av.rank { color: var(--mp-ink); background: color-mix(in srgb, var(--mp-ink) 10%, transparent); }
     .corner { position: fixed; top: 12px; right: 12px; width: min(260px, calc(100vw - 24px)); }
     .corner .top { padding: 10px 12px 0; display: flex; justify-content: space-between; align-items: center; }
     .corner h2 { font-size: 15px; margin: 0; }
@@ -543,8 +544,11 @@
     /* Chat */
     .chat { position: fixed; bottom: 12px; left: 12px; width: min(300px, calc(100vw - 24px)); background: var(--mp-bg); color: var(--mp-ink); border-radius: var(--mp-radius);
             border: 1px solid color-mix(in srgb, var(--mp-ink) 18%, transparent); box-shadow: 0 8px 24px rgba(0,0,0,.22); overflow: hidden; }
+    @media (max-width: 640px) { .chat { bottom: 58px; } }   /* auf dem Handy über der Leiste "Hosted with …" (unten rechts) */
     .chat .head { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; cursor: pointer; font-weight: 700; font-size: 13px;
                   border-bottom: 1px solid color-mix(in srgb, var(--mp-ink) 10%, transparent); }
+    .chat:not(.open) { width: auto; min-width: 140px; }   /* zugeklappt nur ein kleiner Knopf, verdeckt weniger vom Spiel */
+    .chat:not(.open) .head { gap: 12px; }
     .chat .cbody { display: none; padding: 8px 10px 10px; }
     .chat.open .cbody { display: block; }
     .lines { height: 180px; overflow-y: auto; font-size: 13px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 3px; }
@@ -842,7 +846,7 @@
       const rest = d.entries;
       const empty = tab === "lobby" ? "No scores in this lobby yet." : "No scores yet. Be the first!";
       list.replaceChildren(...(d.entries.length ? rest.map(e => el("li", { className: e.name === me ? "me" : "", part: e.name === me ? "entry me" : "entry" },
-        el("div", { className: "p" }, el("span", { className: "av", textContent: String(e.rank), part: "rank" }), el("span", { className: "n" }, e.name),
+        el("div", { className: "p" }, el("span", { className: "av rank", textContent: String(e.rank), part: "rank" }), el("span", { className: "n" }, e.name),
           el("span", { className: "score", part: "score" }, fmt(e.score))))) : [el("li", { className: "empty" }, empty)]));
     }
     async function load() {
