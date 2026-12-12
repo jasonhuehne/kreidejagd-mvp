@@ -73,7 +73,7 @@ const admin = (cookie, p, body, method = "POST") => fetch(APP + "/api/admin/" + 
     ok("Phishing-Upload wartet auf Freigabe, Admin benachrichtigt");
 
     // 3. Grenzen im Admin einstellbar
-    const st = await admin(boss.cookie, "settings", { notifyAt: 2, autoHideAt: 3 }, "PUT");
+    const st = await admin(boss.cookie, "settings", { notifyAt: 2, autoHideAt: 3, reporterMinAgeHours: 0 }, "PUT"); // Test-Accounts sind frisch: hier sofort vertrauenswürdig
     assert.equal(st.settings.notifyAt, 2); assert.equal(st.settings.autoHideAt, 3);
     ok("Grenzen geändert: Benachrichtigung ab 2, offline ab 3");
 

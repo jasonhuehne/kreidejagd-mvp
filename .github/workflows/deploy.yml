@@ -58,9 +58,17 @@ jobs:
           [ -n "$MAIL_FROM" ] && args+=("MAIL_FROM=$MAIL_FROM")
           [ -n "$ADMIN_EMAILS" ] && args+=("ADMIN_EMAILS=$ADMIN_EMAILS")
           if [ ${#args[@]} -gt 0 ]; then flyctl secrets set --app "$APP" --stage "${args[@]}"; fi
+          # Mailversand ist in Produktion Pflicht (Startprüfung). Fehlt das Secret hier, darf die Demo ohne Mail starten
+          # (Login-Links dann nur im Fly-Log). Ein bei Fly direkt gesetzter RESEND_API_KEY wird trotzdem benutzt.
+          if [ -z "$RESEND_API_KEY" ]; then
+            echo "::warning::RESEND_API_KEY secret is not set: deploying with ALLOW_NO_MAIL=1, sign-in links only appear in the Fly logs."
+            echo "ALLOW_NO_MAIL=1" >> "$GITHUB_ENV"
+          else
+            echo "ALLOW_NO_MAIL=0" >> "$GITHUB_ENV"
+          fi
       - name: Deploy
         if: steps.setup.outputs.skip != '1'
-        run: flyctl deploy --app "$APP" --primary-region "$REGION" --remote-only --ha=false --env "BASE_URL=https://$APP.fly.dev" --env "GIT_SHA=${{ github.event.workflow_run.head_sha || github.sha }}"
+        run: flyctl deploy --app "$APP" --primary-region "$REGION" --remote-only --ha=false --env "BASE_URL=https://$APP.fly.dev" --env "ALLOW_NO_MAIL=$ALLOW_NO_MAIL" --env "GIT_SHA=${{ github.event.workflow_run.head_sha || github.sha }}"
       - name: Check that it is online
         if: steps.setup.outputs.skip != '1'
         run: |

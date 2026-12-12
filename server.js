@@ -16,6 +16,7 @@ const { createGames, GameError } = require("./lib/games");
 const { createMcpHandler } = require("./lib/mcp");
 const { createOAuth, OAuthError } = require("./lib/oauth");
 const { createMailer, createSender } = require("./lib/mail");
+const { createAccount } = require("./lib/account");
 const { createComms } = require("./lib/comms");
 const auditLog = require("./lib/audit");
 const markdown = require("./lib/markdown");
@@ -87,6 +88,7 @@ const mod = createModeration({ store, log, killSwitchEnv: CONFIG.killSwitch });
 const backups = createBackups({ dataDir: CONFIG.dataDir, config: backupConfig(process.env, CONFIG.dataDir), store, log, audit: (by, action, target, detail) => mod.audit(by === "schedule" ? "system" : by, action, target, detail) });
 backups.start();
 const comms = createComms({ store, sender: createSender({ siteName: CONFIG.siteName, log: (s) => log.always(s) }), siteName: CONFIG.siteName, audit: mod.audit, log });
+const account = createAccount({ store, auth, oauth, mod, relay: { closeGame: (id) => relay.closeGame(id) }, siteName: CONFIG.siteName }); // relay entsteht weiter unten
 setInterval(() => store.sweep(), 10 * 60 * 1000).unref();
 
 // ---------- kleine Helfer ----------
@@ -635,6 +637,12 @@ async function handleAdmin(req, res, p, admin, url) {
     const int = (v) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n >= 0 && n <= 1000 ? n : null; };
     if (b.notifyAt !== undefined) { if (int(b.notifyAt) === null) return fail(res, 400, "Invalid notify threshold."); patch.notifyAt = int(b.notifyAt); }
     if (b.autoHideAt !== undefined) { if (int(b.autoHideAt) === null) return fail(res, 400, "Invalid offline threshold."); patch.autoHideAt = int(b.autoHideAt); }
+    for (const [k, label, max] of [["minSignedIn", "trusted reporters", 1000], ["reporterMinAgeHours", "account age", 8760], ["ignoreAfterDismissed", "dismissed reports", 1000], ["protectDaysAfterReview", "protection days", 365]]) {
+      if (b[k] === undefined) continue;
+      const n = int(b[k]);
+      if (n === null || n > max) return fail(res, 400, `Invalid ${label}.`);
+      patch[k] = n;
+    }
     if (b.scanMode !== undefined) { if (!["hold", "flag", "off"].includes(b.scanMode)) return fail(res, 400, "Invalid check mode."); patch.scanMode = b.scanMode; }
     if (b.blockedWords !== undefined) patch.blockedWords = (Array.isArray(b.blockedWords) ? b.blockedWords : String(b.blockedWords).split(/[\n,]/))
       .map(w => String(w).trim()).filter(Boolean).slice(0, 200);
@@ -676,7 +684,7 @@ async function handleAdmin(req, res, p, admin, url) {
         closeReports("resolved");
         relay.closeGame(game.id);
       } else if (b.action === "approve") { // freigeben: wieder online, offene Meldungen abgewiesen
-        store.updateGame(game.id, { status: "active", statusBy: actor, statusAt: Date.now(), statusNote: note, notifiedAt: null });
+        store.updateGame(game.id, { status: "active", statusBy: actor, statusAt: Date.now(), statusNote: note, notifiedAt: null, reviewedAt: Date.now() });
         closeReports("dismissed");
       } else if (b.action === "reset-address" || b.action === "release-address") {
         // Anstößige oder irreführende Wunsch-Adresse: zurück auf die ID. "reset" lässt den Namen für dieses Spiel
@@ -707,6 +715,7 @@ async function handleAdmin(req, res, p, admin, url) {
       if (u.id === admin.id) return fail(res, 400, "You can't block yourself.");
       store.updateUser(u.id, { blocked: true, blockedAt: Date.now(), blockedNote: note });
       oauth.disconnectAll(u.id); // verbundene KI-Apps verlieren sofort den Zugang
+      auth.endAllSessions(u.id); // und alle Geräte sind abgemeldet
       for (const g of store.gamesByOwner(u.id)) relay.closeGame(g.id);
     } else if (b.action === "unblock") {
       store.updateUser(u.id, { blocked: false, blockedNote: note });
@@ -857,7 +866,7 @@ async function handle(req, res) {
     // Nur unsere eigene Seite (eigener Header): eine fremde Seite kann niemanden in ihr Konto einloggen (Login-CSRF)
     if (req.headers["x-requested-with"] !== "app") return fail(res, 403, "Request rejected.");
     const b = await readJson(req);
-    const r = auth.verifyLogin(b.token);
+    const r = auth.verifyLogin(b.token, req);
     if (!r) return fail(res, 410, "expired");
     if (r.blocked) return fail(res, 403, "blocked");
     if (!r.user.lastLoginAt) mod.audit(r.user.email, "account-create", r.user.email, "", { userId: r.user.id });
@@ -1005,6 +1014,37 @@ async function handle(req, res) {
       if (typeof b.newsletter !== "boolean") return fail(res, 400, "Send { newsletter: true } or { newsletter: false }.");
       const u = comms.setNewsletter(user, b.newsletter, String(b.via || "dashboard").slice(0, 30));
       return json(res, 200, { newsletter: !!u.newsletter });
+    }
+    // ----- Datenschutz und Sicherheit im Konto: Geräte, Datenexport, Account löschen (nur im Browser) -----
+    if (p.startsWith("/api/me/") && /^\/api\/me\/(sessions|export|delete)/.test(p) && who.via !== "cookie") return fail(res, 403, "Only in the browser.");
+    if (p === "/api/me/sessions" && req.method === "GET") return json(res, 200, { sessions: auth.sessionsOf(user.id, who.sessionId) });
+    if (p === "/api/me/sessions/sign-out-others" && req.method === "POST") {
+      const n = auth.endAllSessions(user.id, who.sessionId);
+      mod.audit(user.email, "account-sessions-end", user.email, `${n} other devices`, { userId: user.id });
+      return json(res, 200, { ended: n, sessions: auth.sessionsOf(user.id, who.sessionId) });
+    }
+    const sesm = p.match(/^\/api\/me\/sessions\/([a-f0-9]{16})$/);
+    if (sesm && req.method === "DELETE") {
+      if (!auth.endSession(user.id, sesm[1])) return fail(res, 404, "This device is already signed out.");
+      mod.audit(user.email, "account-session-end", user.email, "", { userId: user.id });
+      const self = sesm[1] === who.sessionId;
+      return json(res, 200, { ok: true, signedOut: self, sessions: self ? [] : auth.sessionsOf(user.id, who.sessionId) }, self ? { "set-cookie": auth.clearCookie() } : {});
+    }
+    if (p === "/api/me/export" && req.method === "GET") {
+      if (!allow("export:" + user.id, 5, 3600 * 1000)) return fail(res, 429, "You can export your data 5 times per hour. Please try again later.");
+      mod.audit(user.email, "account-export", user.email, "", { userId: user.id });
+      const day = new Date().toISOString().slice(0, 10);
+      res.writeHead(200, { "content-type": "application/gzip", "content-disposition": `attachment; filename="lobbly-export-${day}.tar.gz"`, "cache-control": "no-store" });
+      const stream = account.exportArchive(user, { currentSession: who.sessionId });
+      stream.on("error", (e) => { log.error("Datenexport fehlgeschlagen", { err: { message: e.message } }); res.destroy(e); });
+      return stream.pipe(res);
+    }
+    if (p === "/api/me/delete" && req.method === "POST") {
+      const b = await readJson(req);
+      if (String(b.confirm || "").trim().toLowerCase() !== user.email) return fail(res, 400, "Type your email address to confirm.");
+      if (CONFIG.adminEmails.includes(user.email)) return fail(res, 409, "This is a platform admin account (ADMIN_EMAILS). Remove it there first.");
+      const r = account.deleteAccount(user);
+      return json(res, 200, { ok: true, ...r }, { "set-cookie": [auth.clearCookie(), auth.clearAdminCookie()] });
     }
     // Onboarding: Schritt gesehen, überspringen, fertig, Karte ausblenden, neu starten
     if (p === "/api/onboarding" && req.method === "POST") {
