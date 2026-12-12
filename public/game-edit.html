@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edit game – {{SITE_NAME}}</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/img/mark.svg">
+<link rel="stylesheet" href="/style.css">
+<style>
+  /* Kopf wie auf der Spielseite: Titelbild links, Angaben rechts, nur eben bearbeitbar */
+  .gp { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(300px, 1fr); gap: 36px; align-items: start; margin-top: 18px; }
+  @media (max-width: 860px) { .gp { grid-template-columns: 1fr; gap: 22px; } }
+  .page-cover { aspect-ratio: 16 / 9; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: var(--sunk); }
+  .page-cover img { width: 100%; height: 100%; object-fit: cover; display: block; image-rendering: pixelated; }
+  .page-cover.shot img { image-rendering: auto; }
+  .cvbtns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
+  .cvsrc { margin-top: 6px; }
+  .headline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+  .quickedit { display: grid; gap: 12px; }
+  .qe-row { display: grid; gap: 4px; }
+  .qe-l { font-size: 13px; color: var(--muted); font-weight: 500; }
+  .qe-h { font-size: 12.5px; color: var(--faint); }
+  .quickedit input.qe-title { font: 700 30px var(--display); letter-spacing: -.01em; padding: 4px 8px; margin-left: -9px; border: 1.5px solid transparent; background: transparent; border-radius: 8px; }
+  .quickedit input.qe-title:hover, .quickedit input.qe-title:focus { border-color: var(--line-strong); background: var(--surface); }
+  .qe-desc-wrap { display: grid; gap: 2px; }
+  .qe-desc-wrap .count { justify-self: end; color: var(--faint); font-size: 12.5px; }
+  .qe-check { font-size: 14px; display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+  .qe-act { display: flex; gap: 8px; justify-content: flex-end; }
+  select.vis { max-width: 220px; }
+  .tagedit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border: 1.5px solid var(--line-strong); border-radius: 8px; padding: 6px 8px; background: var(--surface); }
+  .tagedit .gtag { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; padding: 2px 4px 2px 9px; background: var(--signal-soft); color: var(--ink); }
+  .tagedit .x { border: 0; background: none; cursor: pointer; font-size: 15px; line-height: 1; padding: 0 4px; color: var(--muted); }
+  .tagedit input { border: 0; padding: 4px; flex: 1; min-width: 140px; background: transparent; }
+  .tagedit input:focus { outline: none; }
+  .tagedit:focus-within { border-color: var(--ink); }
+
+  /* Optionen als Liste, wie die Kontoseite */
+  .opts-list { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 32px; align-items: start; margin-top: 44px; }
+  .opts-list nav { position: sticky; top: 90px; display: grid; gap: 2px; }
+  .opts-list nav a { text-decoration: none; color: var(--muted); font-weight: 500; padding: 8px 12px; border-radius: 8px; }
+  .opts-list nav a:hover, .opts-list nav a.on { color: var(--ink); background: var(--sunk); }
+  @media (max-width: 760px) { .opts-list { grid-template-columns: 1fr; } .opts-list nav { position: static; display: flex; overflow-x: auto; } }
+  .opts-list section { margin-bottom: 36px; scroll-margin-top: 90px; }
+  .opts-list section > h2 { font-size: 22px; margin: 0 0 4px; }
+  .opts-list section > p.lead { margin: 0 0 12px; color: var(--muted); font-size: 14.5px; }
+  .opts-list .card { padding: 18px 22px; }
+  .linkrow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .linkrow code { font: 13.5px var(--mono); color: var(--signal-deep); overflow-wrap: anywhere; flex: 1; min-width: 200px; }
+  .sub { font: 400 11px var(--pixel); text-transform: uppercase; color: var(--faint); letter-spacing: .03em; margin: 18px 0 8px; }
+  .sub:first-child { margin-top: 0; }
+  .addr { font-size: 13px; color: var(--faint); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .addr .pre { font: 13px var(--mono); color: var(--muted); }
+  .addr input { font: 13px var(--mono); padding: 3px 8px; width: 16ch; }
+  .addr .err { color: var(--danger); flex-basis: 100%; }
+  .ftable { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .ftable td { padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  .ftable td.mono { font-family: var(--mono); overflow-wrap: anywhere; }
+  .ftable td.act { white-space: nowrap; text-align: right; }
+  .filebox .row { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .dropzone.over { outline: 2px dashed var(--signal-deep); outline-offset: 4px; }
+  .lbpanel .lb + .lb { margin-top: 12px; }
+  .lbhead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .lbhead button { margin-left: auto; }
+  .lbpanel ol { margin: 6px 0 0; padding-left: 22px; }
+  .lbpanel li span:last-child { float: right; }
+  .chart svg { width: 100%; max-width: 560px; height: auto; display: block; overflow: visible; }
+  .chart .grid { stroke: var(--line); stroke-width: 1; }
+  .chart .axis { fill: var(--faint); font: 11px var(--font); }
+  .chart .area { fill: var(--signal-soft); }
+  .chart .line { fill: none; stroke: var(--signal-deep); stroke-width: 2; stroke-linejoin: round; }
+  .chart .peak { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 3 3; }
+  .chart .hit { fill: transparent; } .chart .hit:hover { fill: rgba(0,0,0,.05); }
+  .chart .key { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin: 4px 0 8px; }
+  .chart .key i { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--signal-deep); vertical-align: middle; margin-right: 5px; }
+  .chart .key i.pk { border-top: 1.5px dashed var(--ink); }
+  .statnums { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 4px 12px; }
+  .statnums b { font-size: 15px; color: var(--ink); }
+  .uses { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .modbox { margin-top: 16px; }
+  /* Customize (Lobby, Chat, Bestenliste) */
+  .cz { display: grid; grid-template-columns: 300px 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 1000px) { .cz { grid-template-columns: 1fr; } }
+  .czform { padding: 16px; }
+  .cz .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+  .cz .tabs button { flex: 1; }
+  .cz .tabs button[aria-selected="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+  .cz .opts { display: grid; gap: 14px; margin-bottom: 18px; }
+  .cz .opt { display: grid; gap: 6px; }
+  .cz .opt > span { font-weight: 600; font-size: 14px; }
+  .cz .opt small { color: var(--muted); }
+  .cz .switch { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+  .cz .switch input { margin-top: 3px; }
+  .cz select { width: 100%; }
+  .cz .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .stage { position: relative; aspect-ratio: 16 / 10; border-radius: 14px; overflow: hidden; border: 1.5px solid var(--line-strong);
+           background: repeating-linear-gradient(45deg, #2c3a33 0 14px, #26332d 14px 28px); }
+  .stage iframe { position: absolute; left: 0; top: 0; width: 1280px; height: 800px; border: 0; transform-origin: 0 0; pointer-events: none; background: #fff; }
+  .stage .fake { position: absolute; left: 24px; top: 20px; color: #cfe3d4; font: 700 15px/1.3 var(--font); opacity: .7; }
+  .note { font-size: 13px; color: var(--muted); margin-top: 10px; }
+  .danger-card { border-color: color-mix(in srgb, var(--danger) 40%, var(--line)); display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .danger-card > div { flex: 1; min-width: 240px; }
+</style>
+</head>
+<body>
+{{HEADER}}
+<main class="page" id="main">
+<div class="wrap">
+  <div class="linkrow" style="justify-content:space-between">
+    <a class="small muted" href="/dashboard" style="text-decoration:none">← Your games</a>
+    <span class="linkrow"><a class="btn small ghost" id="viewPage">View game page</a><a class="btn small primary" id="play" target="_blank" rel="noopener">▶ Play</a></span>
+  </div>
+  <div id="top"></div>
+  <section class="gp" id="gp" aria-busy="true">
+    <div class="dropzone" id="coverZone">
+      <div class="page-cover" id="cover"><img alt=""></div>
+      <div class="cvbtns">
+        <label class="btn small" title="PNG, JPEG or WebP, up to 1 MB">Upload picture<input type="file" id="cvup" accept="image/png,image/jpeg,image/webp" hidden></label>
+        <button class="btn small ghost" type="button" id="cvshot" title="Takes a picture of your game's start screen">New screenshot</button>
+        <button class="btn small ghost" type="button" id="cvreset">Use pattern</button>
+      </div>
+      <div class="faint small cvsrc" id="cvsrc"></div>
+    </div>
+    <div>
+      <div class="headline"><span class="eyebrow">Edit game</span><span id="lamp"></span><span class="pill" id="type"></span><span id="boostSlot"></span></div>
+      <div id="qe"></div>
+    </div>
+  </section>
+
+  <div class="opts-list" id="opts" hidden>
+    <nav aria-label="Game settings" id="optnav"></nav>
+    <div id="sections"></div>
+  </div>
+</div>
+</main>
+{{FOOTER}}
+<script src="/ui.js"></script>
+<script src="/upload.js"></script>
+<script src="/plans.js"></script>
+<script src="/multiplayer.js"></script>
+<script src="/game-tools.js"></script>
+<script src="/customize.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const addr = location.pathname.split("/")[2];
+let G = null, limits = null;
+const NAMES = { lobby: "Lobby", chat: "Chat", leaderboard: "Leaderboard", state: "Shared state", host: "Host", moderation: "Kick & mute" };
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { "x-requested-with": "app", ...(opts.headers || {}) } });
+  if (r.status === 401) { location.href = "/login?next=" + encodeURIComponent(location.pathname); throw new Error("not signed in"); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(d.error || "That didn't work. Please try again."), { status: r.status });
+  return d;
+}
+const ctx = { api, get limits() { return limits; }, reload: () => load() };
+document.addEventListener("ui:pro", (e) => { e.preventDefault(); Plans.open(limits); });
+
+async function load() {
+  const [me, page] = await Promise.all([api("/api/me"), api(`/api/page/game/${addr}`)]);
+  limits = me.limits;
+  if (!page.viewer || !page.viewer.mine) throw Object.assign(new Error("Only the creator can edit this game."), { status: 403 });
+  G = await api(`/api/games/${page.id}`);
+  const pageAddr = G.page.split("/").pop();
+  if (pageAddr !== addr) history.replaceState(null, "", `/games/${pageAddr}/edit` + location.hash);
+  document.title = `Edit ${G.title} – ${document.title.split(" – ").pop()}`;
+  render();
+}
+
+function render() {
+  $("#gp").removeAttribute("aria-busy");
+  $("#play").href = G.url; $("#viewPage").href = G.page;
+  // Titelbild
+  const cover = $("#cover"); cover.classList.toggle("shot", !!G.cover); cover.querySelector("img").src = G.cover || UI.thumb(G.id);
+  $("#cvsrc").textContent = G.coverSource === "upload" ? "Your own picture." : G.coverSource === "auto" ? "Screenshot of the start screen (updates with new versions)." : "Pattern. A screenshot appears after the next upload, or upload your own.";
+  $("#cvreset").hidden = !G.cover;
+  $("#lamp").replaceChildren(UI.lamp(G));
+  $("#type").textContent = G.type === "singleplayer" ? "Singleplayer" : "Multiplayer";
+  $("#type").title = G.typeReason || "";
+  const b = GameTools.boost(G, ctx); $("#boostSlot").replaceChildren(...(b ? [b] : []));
+  $("#qe").replaceChildren(GameTools.quickEdit(G, ctx, { tags: true, comments: true }));
+  const mod = GameTools.moderation(G, ctx);
+  $("#top").replaceChildren(...(mod ? [mod] : []));
+  renderSections();
+}
+
+// Alle weiteren Optionen als Liste mit Sprungleiste (wie die Kontoseite)
+function renderSections() {
+  const S = [];
+  const sec = (id, title, lead, ...kids) => S.push([id, title, UI.el("section", { id }, UI.el("h2", { textContent: title }), lead ? UI.el("p", { class: "lead", textContent: lead }) : null, ...kids)]);
+  // Link & Adresse
+  const link = UI.el("div", { class: "card" },
+    UI.el("div", { class: "sub", textContent: "Link" }),
+    UI.el("div", { class: "linkrow" }, UI.el("code", { id: "gameUrl", textContent: G.url }), UI.el("button", { class: "btn small", type: "button", textContent: "Copy link", onclick: (e) => UI.copy(G.url, e.currentTarget, "Link") }),
+      G.visibility === "private" ? GameTools.secretLink(G, ctx) : null),
+    G.visibility === "private" ? UI.el("p", { class: "muted small", textContent: "Private: only people with this secret link can play. A new secret link locks everyone else out." }) : null,
+    UI.el("div", { class: "sub", textContent: "Own address" }), GameTools.address(G, ctx),
+    G.idUrl && G.address ? UI.el("p", { class: "muted small", textContent: "The random link always works too: " + G.idUrl.replace(/^https?:\/\//, "") }) : null);
+  sec("link", "Link & address", "Where players find your game.", link);
+  // Bausteine & Look (Customize)
+  const czBox = UI.el("div");
+  sec("customize", "Building blocks & look", "Which parts of the platform your game uses, and how the ready-made lobby, chat and leaderboard behave. They take on your game's font and colors by themselves.",
+    UI.el("div", { class: "uses" }, ...(G.blocks || []).map(x => UI.el("span", { class: "pill", title: "Found in the game's code", textContent: NAMES[x] || x })),
+      !(G.blocks || []).length ? UI.el("span", { class: "muted small", textContent: "No building blocks found in the code." }) : null), czBox);
+  Customize.mount(czBox, G, { api });
+  // Dateien & Versionen
+  const replace = UI.el("label", { class: "btn small primary", title: "Choose an HTML file or a ZIP, or drop a folder here" }, "Upload new version", UI.el("input", { type: "file", id: "replace", accept: ".html,.htm,.zip,text/html,application/zip", hidden: true }));
+  replace.querySelector("input").addEventListener("change", (e) => { newVersion([...e.target.files].map(f => ({ path: f.name, file: f }))); e.target.value = ""; });
+  const fcard = UI.el("div", { class: "card dropzone", id: "filesCard" },
+    UI.el("div", { class: "linkrow", style: "margin-bottom:10px" }, replace, UI.el("span", { class: "muted small", textContent: `${GameTools.size(G.bytes)} of ${GameTools.size((G.limits && G.limits.maxGameBytes) || limits.maxBytes)} · updated ${UI.ago(G.updatedAt)} · created ${UI.ago(G.createdAt)}` })),
+    GameTools.files(G, ctx));
+  ["dragenter", "dragover"].forEach(ev => fcard.addEventListener(ev, (e) => { e.preventDefault(); fcard.classList.add("over"); }));
+  fcard.addEventListener("dragleave", (e) => { if (!fcard.contains(e.relatedTarget)) fcard.classList.remove("over"); });
+  fcard.addEventListener("drop", async (e) => { e.preventDefault(); fcard.classList.remove("over"); newVersion(await Upload.droppedFiles(e.dataTransfer)); });
+  sec("files", "Files & versions", "Upload a new version or change single files. The link stays the same.", fcard);
+  if ((G.blocks || []).includes("leaderboard")) sec("leaderboard", "Leaderboard", "Scores players sent from your game.", UI.el("div", { class: "card" }, GameTools.boards(G, ctx)));
+  sec("stats", "Stats", "Last 30 days.", UI.el("div", { class: "card" }, GameTools.stats(G, ctx)));
+  sec("comments", "Comments", null, UI.el("div", { class: "card linkrow" },
+    UI.el("span", { textContent: `♥ ${GameTools.num(G.likes)} · ${UI.plural(G.comments || 0, "comment", "comments")}` }), UI.el("span", { style: "flex:1" }),
+    G.visibility === "public" ? UI.el("a", { class: "btn small", href: G.page + "#comments", textContent: "Read and moderate comments" }) : UI.el("span", { class: "muted small", textContent: "Only public games have a page others can see." })));
+  const del = UI.el("button", { class: "btn small danger", type: "button", id: "deleteGame", textContent: "Delete game" });
+  del.addEventListener("click", async () => { if (await GameTools.deleteGame(G, ctx)) { UI.toastAfterReload(`“${G.title}” deleted`); location.href = "/dashboard"; } });
+  sec("delete", "Delete", null, UI.el("div", { class: "card danger-card" }, UI.el("div", {}, UI.el("strong", { textContent: "Delete this game" }),
+    UI.el("div", { class: "muted small", textContent: "The link stops working, players are disconnected, and its page, likes, comments and leaderboards are gone. This can't be undone." })), del));
+  $("#optnav").replaceChildren(...S.map(([id, title]) => UI.el("a", { href: "#" + id, textContent: title })));
+  $("#sections").replaceChildren(...S.map(x => x[2]));
+  $("#opts").hidden = false;
+  if (location.hash && !render.jumped) { render.jumped = true; const t = document.querySelector(location.hash); if (t) setTimeout(() => t.scrollIntoView(), 50); }
+  markNav();
+}
+
+async function newVersion(picked) {
+  if (!picked.length) return;
+  $("#lamp").replaceChildren(UI.lamp(G, "uploading"));
+  try {
+    const saved = await Upload.send(`/api/games/${G.id}`, "PUT", picked, limits, api);
+    UI.toast(`New version of “${G.title}” is online. Same link.`);
+    if (saved.warnings && saved.warnings.length) UI.toast(saved.warnings.join(" "), "info");
+    load();
+  } catch (err) { $("#lamp").replaceChildren(UI.lamp(G, "error")); UI.fail(null, err.message); }
+}
+
+// Titelbild
+const after = (msg) => () => { UI.toast(msg); load(); };
+$("#cvup").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  if (f.size > 1024 * 1024) return UI.fail(null, "The picture can be at most 1 MB.");
+  try { await api(`/api/games/${G.id}/cover`, { method: "PUT", headers: { "content-type": f.type || "application/octet-stream" }, body: f }); after("New cover picture saved")(); } catch (err) { UI.fail(null, err.message); }
+});
+$("#cvshot").addEventListener("click", (e) => UI.run(e.currentTarget, () => api(`/api/games/${G.id}/cover/capture`, { method: "POST" }), { done: "Done" }).then(after("Screenshot taken")).catch(() => {}));
+$("#cvreset").addEventListener("click", (e) => UI.run(e.currentTarget, () => api(`/api/games/${G.id}/cover`, { method: "DELETE" }), { done: "Done" }).then(after("Back to the pattern picture")).catch(() => {}));
+
+// Sprungleiste: aktuellen Abschnitt markieren
+function markNav() {
+  const links = [...document.querySelectorAll("#optnav a")]; if (!links.length) return;
+  let cur = links[0]; for (const a of links) { const s = document.querySelector(a.hash); if (s && s.getBoundingClientRect().top < 140) cur = a; }
+  links.forEach(a => a.classList.toggle("on", a === cur));
+}
+addEventListener("scroll", markNav, { passive: true });
+
+load().catch((e) => {
+  $("#gp").removeAttribute("aria-busy");
+  if (e.status === 404 || e.status === 403) {
+    $("#gp").replaceWith(UI.el("div", { class: "card empty-state", style: "margin-top:24px" }, UI.el("img", { src: "/img/mascot-sad.svg", alt: "" }),
+      UI.el("h2", { textContent: e.status === 403 ? "Not your game" : "Game not found" }), UI.el("p", { textContent: e.status === 403 ? "Only the creator can edit this game." : "This game doesn't exist (anymore)." }),
+      UI.el("a", { class: "btn primary", href: "/dashboard", textContent: "Your games" })));
+    return;
+  }
+  UI.loadError($("#gp"), { title: "Couldn't load this game", error: e, retry: () => location.reload() });
+});
+</script>
+</body>
+</html>

@@ -280,12 +280,14 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     cp.on("pageerror", (e) => errors.push(e.message));
     await cp.goto(B + "/dashboard");
     await cp.waitForSelector(`.game[data-id="${game.id}"]`);
-    await cp.click(`.game[data-id="${game.id}"] details.more > summary`);
     const card = `.game[data-id="${game.id}"]`;
-    assert.equal(await cp.locator(`${card} .addrbox`).count(), 0, "Free: kein Adress-Abschnitt, kein Extra-Hinweis");
     assert.ok(await cp.locator(`${card} select.vis option[value=private][disabled]`).count(), "Pro-Hinweis direkt im Sichtbarkeits-Menü");
-    assert.equal(await cp.locator(`${card} .lbbox`).count(), 0, "keine Bestenliste, wenn nicht genutzt");
-    assert.ok(!(await cp.textContent(card)).includes("Who can find it"));
+    assert.equal(await cp.getAttribute(`${card} a.edit`, "href"), `/games/${game.id}/edit`, "Edit führt zur Edit-Seite");
+    // Edit-Seite: Pro-Funktionen einheitlich gesperrt, nur Genutztes
+    await cp.goto(`${B}/games/${game.id}/edit`);
+    await cp.waitForSelector("#link");
+    assert.equal(await cp.locator("#link .pro-lock").count(), 1, "Free: eigene Adresse nur als Pro-Schloss");
+    assert.equal(await cp.locator("#leaderboard").count(), 0, "keine Bestenliste, wenn nicht genutzt");
 
     assert.deepEqual(errors, []);
     ok("Browser: Discover → Spielseite, Like mit Rückmeldung, Kommentar posten, melden, Profil; ohne Account lesen und zur Anmeldung");

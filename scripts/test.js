@@ -11,10 +11,10 @@ const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
 const ALL = ["store", "backup", "betrieb", "konto", "limits", "hosting", "moderation", "chat-upload", "multi-file", "security", "oauth", "bausteine", "leaderboard",
-  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten", "bezahlung", "privat", "kontoseite", "aufraeumen", "einspruch", "entwickler"];
+  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten", "bezahlung", "privat", "kontoseite", "aufraeumen", "einspruch", "entwickler", "spielbearbeiten"];
 const SLOW = ["ui", "spielseiten", "onboarding", "hosting", "demo-spiel"]; // langsamste zuletzt in der Liste = zuerst gestartet
 const SDK = ["bausteine", "leaderboard", "configurator", "hosting", "demo-spiel", "vorlage", "wortfilter", "security", "multi-file", "privat"];
-const DASHBOARD = ["ui", "hosting", "multi-file", "pro-vorteile", "address", "leaderboard", "onboarding", "privat", "kontoseite"];
+const DASHBOARD = ["ui", "hosting", "multi-file", "pro-vorteile", "address", "leaderboard", "onboarding", "privat", "kontoseite", "spielbearbeiten"];
 
 // Erste passende Regel gilt. "all" = alle Suiten, [] = keine Tests nötig.
 const RULES = [
@@ -36,8 +36,8 @@ const RULES = [
   [/^public\/account\.html$/, ["ui", "onboarding", "admin-panel", "konto", "bezahlung", "kontoseite", "entwickler"]],
   [/^public\/(admin\.html|admin-more\.js)$/, ["admin-panel", "moderation", "ui", "backup", "konto", "aufraeumen", "einspruch"]],
   [/^public\/connect\.html$/, ["oauth", "onboarding"]],
-  [/^public\/customize\.html$/, ["configurator"]],
-  [/^public\/(discover|game-page|profile)\.html$/, ["spielseiten", "pro-vorteile", "fehlerseiten", "kontoseite"]],
+  [/^public\/(customize|game-tools)\.js$|^public\/game-edit\.html$/, ["configurator", "spielbearbeiten", "spielseiten", "ui"]],
+  [/^public\/(discover|game-page|profile)\.html$/, ["spielseiten", "pro-vorteile", "fehlerseiten", "kontoseite", "spielbearbeiten"]],
   [/^public\/example-game\.html$/, ["hosting"]],
   [/^public\/(index|developers)\.html$/, ["ui", "onboarding", "fehlerseiten", "entwickler"]],
   [/^public\/login\.html$/, ["security", "ui", "rechtsseiten"]],

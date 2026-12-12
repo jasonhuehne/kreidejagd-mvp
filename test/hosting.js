@@ -124,9 +124,12 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     // 7. Löschen trennt die Spieler und der Link ist weg
     await page.goto(BASE + "/dashboard");
     await page.waitForSelector(`.game[data-id="${link.split("/").filter(Boolean).pop()}"]`);
-    await page.click(`.game[data-id="${link.split("/").filter(Boolean).pop()}"] .menu summary`); // ⋯-Menü
     await page.click(`.game[data-id="${link.split("/").filter(Boolean).pop()}"] .del`);
-    await page.click("#uiOk"); // eigener Bestätigungsdialog
+    // eigener Bestätigungsdialog: "Delete" erst nach 5 s klickbar
+    assert.ok(await page.isDisabled("#uiOk"), "Löschen erst nach Countdown");
+    assert.match(await page.textContent("#uiOk"), /\(5\)/);
+    await page.waitForFunction(() => !document.getElementById("uiOk").disabled, null, { timeout: 8000 });
+    await page.click("#uiOk");
     await a.waitForFunction(() => /allein spielbar/.test(document.getElementById("status").textContent), null, { timeout: 5000 });
     assert.equal((await fetch(link)).status, 404);
     ok("Löschen: Link gibt 404, Spieler getrennt");
