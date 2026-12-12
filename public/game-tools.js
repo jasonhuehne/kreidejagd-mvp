@@ -38,10 +38,10 @@
   }
 
   // Quick Edit: Name, Sichtbarkeit, Beschreibung (auf der Edit-Seite zusätzlich Tags und Kommentare)
-  function quickEdit(g, ctx, { tags = false, comments = false, onCancel } = {}) {
+  function quickEdit(g, ctx, { tags = false, comments = false, visibility = true, onCancel } = {}) {
     const title = el("input", { type: "text", class: "qe-title", value: g.title, maxLength: 80, "aria-label": "Name", required: true });
-    const vis = visSelect(g, ctx.limits);
-    vis.addEventListener("change", () => { vis.className = "vis " + vis.value; vis.title = VIS_HINT[vis.value]; });
+    const vis = visibility ? visSelect(g, ctx.limits) : null;
+    if (vis) vis.addEventListener("change", () => { vis.className = "vis " + vis.value; vis.title = VIS_HINT[vis.value]; });
     const desc = el("textarea", { class: "qe-desc", rows: 4, maxLength: 520, placeholder: "What is the game about? How do you play? (no links)", "aria-label": "Description" });
     desc.value = g.description || "";
     const count = el("span", { class: "count" }); const upd = () => { count.textContent = `${desc.value.trim().length} / 500`; }; upd(); desc.addEventListener("input", upd);
@@ -51,7 +51,7 @@
     const row = (label, field, hint) => el("label", { class: "qe-row" }, el("span", { class: "qe-l", textContent: label }), field, hint ? el("span", { class: "qe-h", textContent: hint }) : null);
     const form = el("form", { class: "quickedit" },
       row("Name", title),
-      row("Who can find it", vis, "Public games are listed on Discover."),
+      vis ? row("Who can find it", vis, "Public games are listed on Discover.") : null,
       row("Description", el("span", { class: "qe-desc-wrap" }, desc, count)),
       tagEd ? row("Tags", tagEd.node, "Up to 5 words that describe the game, e.g. quiz, party, drawing.") : null,
       off ? el("label", { class: "qe-check" }, off, " Turn comments off") : null,
@@ -60,7 +60,7 @@
       e.preventDefault();
       const body = {};
       if (title.value.trim() !== g.title) body.title = title.value.trim();
-      if (vis.value !== g.visibility) body.visibility = vis.value;
+      if (vis && vis.value !== g.visibility) body.visibility = vis.value;
       if (desc.value.trim() !== (g.description || "").trim()) body.description = desc.value;
       if (tagEd) { const t = tagEd.value(); if (JSON.stringify(t) !== JSON.stringify(g.tags || [])) body.tags = t; }
       if (off && off.checked !== !!g.commentsOff) body.commentsOff = off.checked;
@@ -82,13 +82,13 @@
   }
 
   // Boost auf Discover (Pro): Knopf, Hinweis auf laufenden Boost oder nächsten möglichen, Free: Schloss
-  function boost(g, ctx, { small = true } = {}) {
+  function boost(g, ctx, { small = true, menu = false } = {}) {
     const limits = ctx.limits, perks = limits.perks || {}, hours = limits.boostHours || 24;
     if (g.visibility !== "public" || (g.status && g.status !== "active")) return null;
     if (!perks.boost) return UI.proLock("Boost", `Put “${g.title}” at the top of Discover for ${hours} hours.`);
-    if (g.boostedUntil) return el("span", { class: "pill boosted", title: "Shown at the top of Discover, marked as boosted", textContent: `Boosted · ${hoursLeft(g.boostedUntil)} left` });
-    if (limits.boostNextAt) return el("span", { class: "muted small", title: "You can boost one game per week.", textContent: `Next boost in ${hoursLeft(limits.boostNextAt)}` });
-    const b = UI.proMark(el("button", { type: "button", class: "btn boost" + (small ? " small" : ""), title: `Shows “${g.title}” at the top of Discover for ${hours} hours, marked as boosted. One boost per week.`, textContent: "Boost" }));
+    if (g.boostedUntil) return menu ? null : boostedPill(g);
+    if (limits.boostNextAt) return null; // Boosts zählen pro Account: Wartezeit nur account-weit (Dashboard-Info, Konto)
+    const b = UI.proMark(el("button", { type: "button", class: "btn boost" + (small ? " small" : ""), role: menu ? "menuitem" : null, title: `Shows “${g.title}” at the top of Discover for ${hours} hours, marked as boosted. One boost per week.`, textContent: "Boost" }));
     b.addEventListener("click", async () => {
       if (!await UI.confirm(`Boost “${g.title}”? It shows at the top of Discover for ${hours} hours, marked as boosted. You can boost one game per week.`, { ok: "Boost now" })) return;
       try { await ctx.api(`/api/games/${g.id}/boost`, { method: "POST" }); UI.toast(`“${g.title}” is boosted on Discover for ${hours} hours`); ctx.reload(); }
@@ -96,6 +96,8 @@
     });
     return b;
   }
+
+  const boostedPill = (g, short = false) => g.boostedUntil && g.boostedUntil > Date.now() ? el("span", { class: "pill boosted", title: `Shown at the top of Discover, marked as boosted · ${hoursLeft(g.boostedUntil)} left`, textContent: short ? "Boosted" : `Boosted · ${hoursLeft(g.boostedUntil)} left` }) : null;
 
   // Warum ein Spiel offline ist, und Einspruch (einmal pro Entscheidung)
   function moderation(g, ctx) {
@@ -242,5 +244,5 @@
     return el("div", { class: "chart" }, el("div", { class: "key" }, el("span", {}, el("i"), "Plays per day"), mp ? el("span", {}, el("i", { class: "pk" }), "Peak players") : null), root);
   }
 
-  global.GameTools = { visSelect, visToast, tagEditor, quickEdit, deleteGame, boost, moderation, files, address, secretLink, boards, stats, size, num };
+  global.GameTools = { boostedPill, visSelect, visToast, tagEditor, quickEdit, deleteGame, boost, moderation, files, address, secretLink, boards, stats, size, num };
 })(window);

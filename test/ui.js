@@ -83,6 +83,7 @@ const PAGES = ["/", "/welcome", "/discover", "/developers", "/login", "/report",
     await page.goto(BASE + "/dashboard");
     await page.waitForSelector(".game");
     const id = await page.getAttribute(".game", "data-id");
+    await page.click(`.game[data-id="${id}"] details.menu > summary`);
     await page.click(`.game[data-id="${id}"] a.edit`); // Edit-Seite des Spiels
     await page.waitForSelector("#link .addr button");
     await page.click("#link .addr button");
@@ -102,6 +103,7 @@ const PAGES = ["/", "/welcome", "/discover", "/developers", "/login", "/report",
     ok("Neues Spiel aus dem Chat/API: Dashboard meldet „is online“");
 
     // 6. Löschen über eigenen Dialog mit Toast
+    await page.click(`.game[data-id="${id}"] details.menu > summary`);
     await page.click(`.game[data-id="${id}"] .del`);
     await page.waitForSelector("dialog.ui-dlg[open]");
     await page.waitForFunction(() => !document.getElementById("uiOk").disabled, null, { timeout: 8000 });

@@ -281,6 +281,8 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     await cp.goto(B + "/dashboard");
     await cp.waitForSelector(`.game[data-id="${game.id}"]`);
     const card = `.game[data-id="${game.id}"]`;
+    await cp.click(`${card} details.more > summary`);
+    await cp.waitForSelector(`${card} .morebox select.vis`);
     assert.ok(await cp.locator(`${card} select.vis option[value=private][disabled]`).count(), "Pro-Hinweis direkt im Sichtbarkeits-Menü");
     assert.equal(await cp.getAttribute(`${card} a.edit`, "href"), `/games/${game.id}/edit`, "Edit führt zur Edit-Seite");
     // Edit-Seite: Pro-Funktionen einheitlich gesperrt, nur Genutztes

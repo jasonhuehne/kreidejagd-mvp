@@ -59,7 +59,7 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     assert.match(link, /\/g\/[a-z0-9]+\/$/);
     await page.goto(BASE + "/dashboard");
     await page.waitForSelector(".game");
-    assert.equal(await page.inputValue(".game .t"), "Example Game");
+    assert.equal(await page.textContent(".game .t"), "Example Game");
     ok("Upload im Dashboard: " + link);
 
     // 3. Zwei Mitspieler ohne Account (eigener Browser-Kontext ohne Cookie)
@@ -101,8 +101,10 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     ok("Spiel erscheint auf Entdecken");
     await page.goto(BASE + "/dashboard");
     await page.waitForSelector(".game");
-    await page.selectOption(".game .vis", "unlisted");
-    await page.waitForTimeout(300);
+    await page.click(".game details.more > summary"); // + Detailed info
+    await page.selectOption(".game .morebox select.vis", "unlisted");
+    await page.click(".game .morebox button[type=submit]");
+    await page.waitForFunction(() => /only for people with the link/.test(document.getElementById("toasts").textContent));
     const disc = await (await fetch(BASE + "/api/discover")).json();
     assert.equal(disc.games.length, 0);
     ok("„Nur mit Link“ verschwindet von Entdecken");
@@ -124,6 +126,7 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     // 7. Löschen trennt die Spieler und der Link ist weg
     await page.goto(BASE + "/dashboard");
     await page.waitForSelector(`.game[data-id="${link.split("/").filter(Boolean).pop()}"]`);
+    await page.click(`.game[data-id="${link.split("/").filter(Boolean).pop()}"] details.menu > summary`); // ⋯-Menü
     await page.click(`.game[data-id="${link.split("/").filter(Boolean).pop()}"] .del`);
     // eigener Bestätigungsdialog: "Delete" erst nach 5 s klickbar
     assert.ok(await page.isDisabled("#uiOk"), "Löschen erst nach Countdown");

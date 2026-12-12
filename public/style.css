@@ -286,3 +286,22 @@ header.site a.who .avatar { width: 26px; height: 26px; border-radius: 6px; }
 .lamp.yellow::before { background: #d9a400; box-shadow: 0 0 0 2px rgba(217, 164, 0, .25); }
 .lamp.red::before { background: var(--danger); box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 25%, transparent); }
 .gcard .meta { flex-wrap: wrap; }
+
+/* Bearbeiten-Formular (Edit-Seite, Dashboard "+ Detailed info"), Tag-Editor */
+.quickedit { display: grid; gap: 12px; }
+.qe-row { display: grid; gap: 4px; }
+.qe-l { font-size: 13px; color: var(--muted); font-weight: 500; }
+.qe-h { font-size: 12.5px; color: var(--faint); }
+.qe-desc-wrap { display: grid; gap: 2px; }
+.qe-desc-wrap .count { justify-self: end; color: var(--faint); font-size: 12.5px; }
+.qe-check { font-size: 14px; display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+.qe-act { display: flex; gap: 8px; justify-content: flex-end; }
+.tagedit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border: 1.5px solid var(--line-strong); border-radius: 8px; padding: 6px 8px; background: var(--surface); }
+.tagedit .gtag { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; padding: 2px 4px 2px 9px; background: var(--signal-soft); color: var(--ink); }
+.tagedit .x { border: 0; background: none; cursor: pointer; font-size: 15px; line-height: 1; padding: 0 4px; color: var(--muted); }
+.tagedit input { border: 0; padding: 4px; flex: 1; min-width: 140px; background: transparent; }
+.tagedit input:focus { outline: none; }
+.tagedit:focus-within { border-color: var(--ink); }
+.quickedit input.qe-title, .quickedit textarea, .quickedit select { width: 100%; }
+.quickedit select.vis { width: auto; justify-self: start; }
+.gtag.auto { background: transparent; border: 1px solid var(--line-strong); color: var(--muted); }

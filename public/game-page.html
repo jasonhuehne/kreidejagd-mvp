@@ -54,11 +54,6 @@
   /* Eigene Spiele: Quick Edit, Boost und Weg zur Edit-Seite */
   .owner-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--line); }
   .owner-tools .lbl { font: 400 11px var(--pixel); text-transform: uppercase; color: var(--faint); margin-right: 4px; }
-  #qeBox { margin-top: 14px; }
-  .quickedit { display: grid; gap: 12px; padding: 16px; border: 1.5px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); }
-  .qe-row { display: grid; gap: 4px; } .qe-l { font-size: 13px; color: var(--muted); font-weight: 500; } .qe-h { font-size: 12.5px; color: var(--faint); }
-  .qe-desc-wrap { display: grid; gap: 2px; } .qe-desc-wrap .count { justify-self: end; color: var(--faint); font-size: 12.5px; }
-  .qe-act { display: flex; gap: 8px; justify-content: flex-end; }
   select.vis { max-width: 220px; }
   #tags { margin-top: 12px; }
 </style>
@@ -84,7 +79,6 @@
       </div>
       <div class="stats" id="stats"></div>
       <div class="owner-tools" id="ownerTools" hidden></div>
-      <div id="qeBox" hidden></div>
       <div class="side-links"><a id="reportGame" href="/report">Report this game</a></div>
     </div>
   </section>
@@ -139,7 +133,7 @@ async function load() {
   const by = $("#by");
   by.replaceChildren(...(G.by ? [UI.avatar(G.by, 28), UI.el("span", {}, "by ", UI.el("a", { href: "/u/" + G.by, textContent: G.by })), G.pro ? UI.el("span", { class: "pro-badge", title: "Pro creator", textContent: "Pro" }) : null].filter(Boolean) : [UI.el("span", { textContent: "by a creator without a public profile" })]));
   $("#uses").replaceChildren(...G.uses.map((u) => UI.el("span", { class: "pill", textContent: u })));
-  $("#tags").replaceChildren(...(G.tags || []).map((t) => UI.el("span", { class: "gtag", textContent: t })));
+  $("#tags").replaceChildren(...UI.typeTag(G), ...(G.tags || []).map((t) => UI.el("span", { class: "gtag", textContent: t })));
   $("#play").href = G.url;
   $("#reportGame").href = "/report?game=" + G.id;
   renderLike();
@@ -163,19 +157,15 @@ async function load() {
   loadComments();
 }
 
-// Eigenes Spiel: Quick Edit (Name, Sichtbarkeit, Beschreibung), Boost und alles Weitere auf der Edit-Seite
+// Eigenes Spiel: Ampel, Boost und "Edit game" (Bearbeiten nur auf der Edit-Seite, Jason 2026-12-12)
 let OWN = null;
 async function renderOwnerTools() {
   const box = $("#ownerTools");
   try {
     const [me, full] = await Promise.all([api("/api/me"), api(`/api/games/${G.id}`)]);
     OWN = { api: (path, opts = {}) => api(path, opts), limits: me.limits, reload: () => location.reload() };
-    const qe = UI.el("button", { class: "btn small", type: "button", id: "quickEdit", textContent: "Quick edit", onclick: () => {
-      const q = $("#qeBox"); q.hidden = !q.hidden;
-      if (!q.hidden) { q.replaceChildren(GameTools.quickEdit(full, OWN, { onCancel: () => { q.hidden = true; } })); q.querySelector("input").focus(); }
-    } });
     const boost = GameTools.boost(full, OWN);
-    box.replaceChildren(UI.el("span", { class: "lbl", textContent: "Your game" }), UI.lamp(full), qe, ...(boost ? [boost] : []),
+    box.replaceChildren(UI.el("span", { class: "lbl", textContent: "Your game" }), UI.lamp(full), ...(boost ? [boost] : []),
       UI.el("a", { class: "btn small ghost", id: "editGame", href: `/games/${addr}/edit`, textContent: "Edit game" }));
     box.hidden = false;
   } catch (e) { box.hidden = true; }
