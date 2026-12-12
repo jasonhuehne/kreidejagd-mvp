@@ -29,7 +29,7 @@ Voraussetzung: Node.js 18 oder neuer.
 
 Dann http://localhost:8080 öffnen, auf „Spiel hochladen“ klicken und eine E-Mail eingeben. Lokal wird **keine echte Mail verschickt**: Der Login-Link steht im Terminal und direkt auf der Seite. Er öffnet eine Seite mit „Sign in“-Knopf; erst der Klick meldet an (Mail-Scanner, die Links vorab öffnen, verbrauchen ihn so nicht). Lokal wird der erste Account Admin.
 
-Einstellungen über Umgebungsvariablen: `PORT`, `SITE_NAME` (Platzhalter „Lobbly“), `DATA_DIR`, `BASE_URL`, `NODE_ENV=production` (zeigt den Login-Link nicht mehr an, setzt `Secure`-Cookies), `ADMIN_EMAILS` (kommagetrennt; lokal zusätzlich zum ersten Account), `APP_ORIGIN` und `GAMES_ORIGIN` (zwei Domains, siehe unten), `KILL_SWITCH=1` (Notschalter beim Start, ohne Browser), `TRUST_PROXY`, `WS_PER_IP`, `WS_CONNECTS_PER_MIN`.
+Einstellungen über Umgebungsvariablen: `PORT`, `SITE_NAME` (Platzhalter „Lobbly“), `DATA_DIR`, `BASE_URL`, `NODE_ENV=production` (zeigt den Login-Link nicht mehr an, setzt `Secure`-Cookies), `ADMIN_EMAILS` (kommagetrennt; lokal zusätzlich zum ersten Account), `APP_ORIGIN` und `GAMES_ORIGIN` (zwei Domains, siehe unten), `KILL_SWITCH=1` (Notschalter beim Start, ohne Browser), `TRUST_PROXY`, `WS_PER_IP`, `WS_CONNECTS_PER_MIN`, `LOG_FORMAT`, `LOG_LEVEL`, `SHUTDOWN_TIMEOUT_MS` (siehe „Stabiler Betrieb“). Sicherungen: `BACKUP_*` ([docs/backups.md](docs/backups.md)).
 
 ### Online betreiben (`NODE_ENV=production`)
 
@@ -100,6 +100,14 @@ So wie claude.ai es verlangt: `/mcp` ohne Token antwortet `401` mit `WWW-Authent
 Täglich (in Produktion automatisch) Datenbank und Spieldateien als `.tar.gz`, lokal und optional auf S3-kompatiblem
 Speicher, mit Aufbewahrung und Probe-Wiederherstellung. Wiederherstellen mit `node scripts/restore.js`.
 Einstellungen und Ablauf: [docs/backups.md](docs/backups.md).
+
+## Stabiler Betrieb
+
+- **Startprüfung** (`lib/config.js`): Vor dem Start werden alle Einstellungen geprüft (Pflicht in Produktion: `BASE_URL` oder `APP_ORIGIN`; Formate von Adressen, `PORT`, `TRUST_PROXY`, `ADMIN_EMAILS`, `MAIL_FROM`, `BACKUP_*`; Datenordner beschreibbar). Fehler: alle auf einmal im Log, Exit 1. Hinweise (kein Admin, kein Mailversand, Sicherungen nur auf derselben Platte, Notschalter an): im Log, Start geht weiter.
+- **Logs** (`lib/logger.js`): online eine JSON-Zeile pro Ereignis (`time`, `level`, `msg`, Felder, `err` mit Stack), lokal lesbarer Text. `LOG_FORMAT=json|text`, `LOG_LEVEL=debug|info|warn|error`. Fehler und Warnungen gehen nach stderr.
+- **`/health`**: `200` wenn alles gut ist, sonst `503`. Prüft Datenbank (Lesen und ob das letzte Schreiben klappte) und ob der Datenordner beschreibbar ist; dazu Version, Laufzeit, Speicher, Räume, Spieler. Beim Herunterfahren `503` mit `status: "shutting_down"`.
+- **Herunterfahren** (`lib/lifecycle.js`, SIGTERM oder SIGINT): keine neuen Verbindungen, laufende Anfragen werden fertig, Spieler bekommen Schließ-Code `1012`. Das SDK zeigt „Server update, reconnecting…“ (`room.statusReason === "server_restart"`) und verbindet selbst neu; der Host stellt Raumzustand und Lobby wieder her. Danach Sicherung abwarten, Datenbank schreiben, Exit 0. Höchstens `SHUTDOWN_TIMEOUT_MS` (Standard 10000); der Host muss länger warten (Fly: `kill_timeout = "15s"`).
+- **Abstürze**: Unerwarteter Fehler wird mit Stack geloggt (`fatal`), dann wie oben herunterfahren und Exit 1, der Host startet neu. Vergessene Promise-Fehler werden geloggt, der Server läuft weiter. Schreibfehler der Datenbank (z. B. Platte voll) bringen den Prozess nicht um: Fehler im Log und in `/health`, neuer Versuch alle 5 s.
 
 ## Online-Demo (Fly.io)
 

@@ -2,6 +2,11 @@
 # GitHub-Variable FLY_APP gesetzt (Standard: spielhafen-demo), die Adresse ist dann https://<name>.fly.dev
 app = "spielhafen-demo"
 primary_region = "iad" # USA Ostküste (Hosting in den USA geplant); "fra" wäre Frankfurt
+# Sauber herunterfahren (lib/lifecycle.js): Spieler bekommen "Server update" und verbinden neu, Datenbank wird geschrieben.
+# Der Server braucht höchstens SHUTDOWN_TIMEOUT_MS (10 s); Fly wartet etwas länger, bevor es hart beendet.
+# Nach einem Absturz (Exit 1) startet Fly die Maschine selbst neu (Standard-Restart-Policy "on-failure").
+kill_signal = "SIGTERM"
+kill_timeout = "15s"
 
 [build]
 

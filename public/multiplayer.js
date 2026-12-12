@@ -10,7 +10,8 @@
  *   room.send("typ", daten, peerId)                // Nachricht an einen Spieler
  *   room.on("typ", (daten, vonPeerId) => …)        // Nachrichten empfangen
  *   room.inviteLink()                              // Link für Mitspieler
- *   room.status / room.onStatus(s => …)            // "connected" | "reconnecting" | "closed"
+ *   room.status / room.onStatus((s, why) => …)     // "connected" | "reconnecting" | "closed"
+ *   room.statusReason                              // beim Wiederverbinden: "server_restart" (Update) oder "network"
  *   room.leave()
  *
  * Bausteine für Party- und Rundenspiele:
@@ -38,6 +39,8 @@
  * Reißt die Verbindung kurz ab (Handy-Bildschirm aus, WLAN-Wechsel), verbindet das SDK selbst neu und
  * behält die Spieler-ID; die anderen sehen solange den letzten Stand. onClose kommt erst, wenn es endgültig
  * nicht mehr klappt (nach etwa 2 Minuten) oder das Spiel offline genommen wurde.
+ * Startet der Server neu (Update), kommt Schließ-Code 1012: Status "reconnecting" mit statusReason "server_restart",
+ * das SDK verbindet neu, sobald der neue Server läuft, und der Host stellt Raumzustand und Lobby wieder her.
  *
  * Die Schnittstelle lehnt sich an die Room-API von Claude-Artifacts an
  * (presence / peers / onPeers), damit Spiele aus dem Chat fast unverändert laufen.
@@ -127,13 +130,13 @@
       let me = null, myKey = null;
       let status = "connecting";          // connecting | connected | reconnecting | closed
       let closed = false;                 // bewusst verlassen oder endgültig getrennt
-      let retryTimer = null, attempt = 0, offlineSince = 0;
+      let retryTimer = null, attempt = 0, offlineSince = 0, statusReason = null;
       const queue = [];                   // gesendet während eines Abbruchs
 
-      function setStatus(s) {
-        if (s === status) return;
-        status = s;
-        for (const fn of statusListeners) try { fn(s); } catch (e) { console.error(e); }
+      function setStatus(s, why = null) {
+        if (s === status && why === statusReason) return;
+        status = s; statusReason = s === "reconnecting" ? why : null;
+        for (const fn of statusListeners) try { fn(s, statusReason); } catch (e) { console.error(e); }
       }
 
       // Presence wird gebündelt: nur der jeweils letzte Stand geht raus.
@@ -189,6 +192,7 @@
         get me() { return me; },
         // "connected", "reconnecting" (Verbindung kurz weg, wird automatisch wiederhergestellt) oder "closed"
         get status() { return status; },
+        get statusReason() { return statusReason; }, // "server_restart" | "network" | null
         peers: list,
         presence(state) {
           pendingPresence = state;
@@ -396,7 +400,11 @@
           // Unerwarteter Abbruch: automatisch neu verbinden, die anderen sehen uns solange weiter
           if (!offlineSince) offlineSince = Date.now();
           if (Date.now() - offlineSince > RETRY_FOR_MS) { closed = true; queue.length = 0; setStatus("closed"); emitClose("disconnected"); return; }
-          setStatus("reconnecting");
+          // 1012 = Server startet neu (Update): kurz warten, bis der neue Server läuft, statt sofort anzuklopfen
+          const restart = ev.code === 1012;
+          // Folgeversuche scheitern, solange der Server neu startet: der Grund bleibt "server_restart"
+          setStatus("reconnecting", restart ? "server_restart" : (status === "reconnecting" && statusReason) || "network");
+          if (restart && attempt < 2) attempt = 2;
           scheduleRetry();
         };
       }
