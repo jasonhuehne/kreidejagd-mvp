@@ -34,7 +34,24 @@
     input.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); add(); } else if (e.key === "Backspace" && !input.value && list.length) { list.pop(); draw(); } });
     input.addEventListener("blur", () => { if (input.value.trim()) add(); });
     draw();
-    return { node: el("div", { class: "tagedit" }, chips, input), value: () => { if (input.value.trim()) add(); return list; } };
+    const put = (t) => { if (!list.includes(t) && list.length < max) list.push(t); draw(); };
+    return { node: el("div", { class: "tagedit" }, chips, input), value: () => { if (input.value.trim()) add(); return list; }, put, has: (t) => list.includes(t) };
+  }
+
+  // Offene Game Jams: Hinweis unter den Tags mit Knopf, der den Jam-Tag einsetzt (Teilnahme nur während des Jams)
+  let openJams = null;
+  function jamHint(g, tagEd) {
+    const box = el("span", { class: "qe-jam" });
+    openJams = openJams || fetch("/api/jams").then((r) => (r.ok ? r.json() : { jams: [] })).then((d) => d.jams.filter((j) => j.phase === "open")).catch(() => []);
+    openJams.then((list) => box.replaceChildren(...list.map((j) => {
+      const joined = (g.tags || []).includes(j.tag);
+      const btn = el("button", { type: "button", class: "btn small", textContent: `Add “${j.tag}”`, onclick: () => { tagEd.put(j.tag); btn.hidden = true; UI.toast(`Tag added. Save changes to join “${j.title}”.`, "info"); } });
+      btn.hidden = joined || tagEd.has(j.tag);
+      return el("span", { class: "small muted", style: "display:block;margin-top:6px" },
+        joined ? "In the game jam " : "Game jam open: ", el("a", { href: "/jams/" + j.slug, textContent: j.title }),
+        joined ? ". Remove the tag to leave." : (g.visibility === "public" ? ". Add the tag to join. " : ". Only public games can join."), g.visibility === "public" ? btn : null);
+    })));
+    return box;
   }
 
   // Quick Edit: Name, Sichtbarkeit, Beschreibung (auf der Edit-Seite zusätzlich Tags und Kommentare)
@@ -53,7 +70,7 @@
       row("Name", title),
       vis ? row("Who can find it", vis, "Public games are listed on Discover.") : null,
       row("Description", el("span", { class: "qe-desc-wrap" }, desc, count)),
-      tagEd ? row("Tags", tagEd.node, "Up to 5 words that describe the game, e.g. quiz, party, drawing.") : null,
+      tagEd ? row("Tags", el("span", { class: "qe-tags" }, tagEd.node, jamHint(g, tagEd)), "Up to 5 words that describe the game, e.g. quiz, party, drawing.") : null,
       off ? el("label", { class: "qe-check" }, off, " Turn comments off") : null,
       el("div", { class: "qe-act" }, onCancel ? el("button", { class: "btn small ghost", type: "button", textContent: "Cancel", onclick: onCancel }) : null, save));
     form.addEventListener("submit", async (e) => {

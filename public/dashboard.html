@@ -371,7 +371,7 @@ async function loadGames() {
       UI.el("a", { class: "btn primary", href: "/publish", textContent: "Put a game online" })));
     return;
   }
-  const next = JSON.stringify([limits.boostNextAt, games.map(g => [g.id, g.title, g.visibility, g.status, g.updatedAt, g.address, g.bytes, g.cover, g.description, g.tags, g.boostedUntil, g.moderation])]);
+  const next = JSON.stringify([limits.boostNextAt, games.map(g => [g.id, g.title, g.visibility, g.status, g.updatedAt, g.address, g.bytes, g.cover, g.description, g.tags, g.jams, g.boostedUntil, g.moderation])]);
   const editing = list.contains(document.activeElement) && (document.activeElement.closest("details.more[open]") || document.activeElement.closest("details.menu[open]"));
   const keepOpen = [...list.querySelectorAll("details.more[open], details.menu[open]")].length > 0;
   if (next === shape || (shape && (editing || keepOpen))) { for (const g of games) { const el = list.querySelector(`.game[data-id="${g.id}"]`); if (el) updateLive(el, g); } applyFilter(); return; }
@@ -411,7 +411,7 @@ function renderGame(g) {
   $(".th", el).classList.toggle("shot", !!g.cover);
   $(".copy", el).addEventListener("click", (e) => UI.copy(g.url, e.currentTarget, "Link"));
   $(".edit", el).href = editUrl;
-  $(".tags", el).append(...UI.typeTag(g), ...(g.tags || []).map(x => UI.el("span", { class: "gtag", textContent: x })));
+  $(".tags", el).append(...UI.typeTag(g), ...(g.tags || []).map(x => { const j = (g.jams || []).find(j => j.tag === x); return UI.el("span", { class: "gtag" + (j ? " jam" : ""), title: j ? `Entry in the game jam “${j.title}”` : undefined, textContent: x }); }));
   // Kontextmenü ⋯: Boost, Edit, Delete; schließt bei Klick daneben
   const b = GameTools.boost(g, ctx, { menu: true }); if (b) $(".boostslot", el).replaceChildren(b); else $(".boostslot", el).remove();
   const menu = $("details.menu", el);
