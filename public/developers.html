@@ -61,6 +61,10 @@
     <a href="#timers">Timers</a>
     <a href="#secrets">Secret info</a>
     <a href="#submissions">Submissions and votes</a>
+    <a href="#spectators">Spectators and away</a>
+    <a href="#teams">Teams</a>
+    <a href="#turns">Turn order</a>
+    <a href="#random">Shared random</a>
     <span class="h">More blocks</span>
     <a href="#leaderboard">Leaderboard</a>
     <a href="#status">Connection</a>
@@ -290,6 +294,53 @@ room.submitted("answer");                   // did I submit?</pre>
       <div class="note">After a server update (rare), submissions, secrets and the screen role are gone: the host starts the round again.</div>
     </section>
 
+    <section class="doc" id="spectators">
+      <div class="tags"><span>{{SITE_NAME}} only</span><span>Party games</span></div>
+      <h2>Spectators and away players</h2>
+      <p>Spectators watch without playing. They don't count as players, get into full and started rooms, can't submit or vote, and are only host when no player is there.</p>
+<pre>const room = await Multiplayer.join({ as: "spectator" });
+room.isSpectator;        // true
+room.spectators();       // everyone watching (players() leaves them out)
+
+// any player whose connection is briefly gone or whose tab/phone is in the background:
+room.players().filter((p) =&gt; p.away);</pre>
+      <p class="muted small">Up to <span data-l="maxSpectatorsPerRoom" data-plan="free">10</span> spectators per room on Free and <span data-l="maxSpectatorsPerRoom" data-plan="pro">50</span> on Pro. Away players keep their id and come back by themselves, so mark them instead of removing them.</p>
+    </section>
+
+    <section class="doc" id="teams">
+      <div class="tags"><span>{{SITE_NAME}} only</span><span>Party games</span></div>
+      <h2>Teams</h2>
+<pre>room.joinTeam("red");                        // pick your own team
+room.makeTeams(["red", "blue"]);             // host: split all players evenly at random
+room.teams();                                // { red: [peerId, …], blue: […] }
+room.teamOf(peerId);                         // "red"; players() and peers() carry team too
+room.setTeam(peerId, null);                  // move or remove someone</pre>
+      <p class="muted small">Teams live in the shared state (one key per player, so several players can pick at once).</p>
+    </section>
+
+    <section class="doc" id="turns">
+      <div class="tags"><span>{{SITE_NAME}} only</span><span>Party games</span></div>
+      <h2>Turn order</h2>
+<pre>room.setTurnOrder();                         // host: all players, shuffled (or pass a list of ids)
+room.onTurn((peerId) =&gt; highlight(peerId));  // for everyone, whenever the turn changes
+room.turn;                                   // whose turn it is
+room.isMyTurn;
+room.nextTurn();                             // the current player or the host passes on</pre>
+      <p class="muted small"><code>nextTurn</code> skips players who left and players who are away (<code>{ skipAway: false }</code> waits for them).</p>
+    </section>
+
+    <section class="doc" id="random">
+      <div class="tags"><span>{{SITE_NAME}} only</span><span>Party games</span></div>
+      <h2>Shared random</h2>
+      <p>The same “random” deck, dice or question order on every device, without sending it around.</p>
+<pre>room.newSeed();                              // host: a fresh shuffle for a new game
+const deck = room.shuffle(cards, "deck");    // same order everywhere
+const roll = room.random("dice-" + round);   // roll() gives the same numbers everywhere
+
+Multiplayer.random("any text")();            // works without a room too</pre>
+      <p class="muted small">Everyone can compute these numbers, so don't use them for secrets: deal secret cards with <a href="#secrets">secret info</a>.</p>
+    </section>
+
     <section class="doc" id="leaderboard">
       <div class="tags"><span>{{SITE_NAME}} only</span><span>Works without a room</span></div>
       <h2>Leaderboard</h2>
@@ -411,6 +462,7 @@ document.querySelectorAll("section.doc").forEach((s) => seen.observe(s));
     ["Leaderboards per game", (x) => `${num(x.leaderboards)} × top ${num(x.leaderboardEntries)}`],
     ["Chat message", (x) => `${num(x.chatChars)} characters, ${num(x.chatPerSecond)} per second`],
     ["Screens per lobby (TV + phones)", (x) => num(x.maxScreensPerRoom)],
+    ["Spectators per lobby", (x) => num(x.maxSpectatorsPerRoom)],
     ["Secret info per player", (x) => kb(x.secretBytes)],
     ["Submissions: keys / value size", (x) => `${num(x.submitKeys)} / ${kb(x.submitBytes)}`],
     ["Own address / private games", (x) => `${x.customAddress ? "✓" : "–"} / ${x.privateGames ? "✓" : "–"}`],

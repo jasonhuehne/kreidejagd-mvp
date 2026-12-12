@@ -344,7 +344,7 @@ function gameView(g, req) {
 
 // Alles für die Spielseite /games/<adresse>: öffentlich, ohne E-Mail des Erstellers
 const BLOCK_LABELS = { lobby: "Lobby", chat: "Chat", leaderboard: "Leaderboard", state: "Shared game state", host: "Host controls", moderation: "Kick & mute",
-  screen: "Screen + phones", timer: "Timers", secret: "Secret player info", submit: "Submissions & votes" };
+  screen: "Screen + phones", timer: "Timers", secret: "Secret player info", submit: "Submissions & votes", spectate: "Spectators", teams: "Teams", turns: "Turn order" };
 function gamePage(g, req, me) {
   const v = gameView(g, req), owner = store.userById(g.ownerId);
   const mine = !!me && me.id === g.ownerId;
@@ -401,7 +401,7 @@ function planOverview() {
       leaderboards: l.leaderboard.maxBoards, leaderboardEntries: l.leaderboard.maxEntries, customAddress: !!l.hosting.customAddress, privateGames: !!l.hosting.privateGames,
       maxMessageBytes: l.relay.maxMessageBytes, maxPresenceBytes: l.relay.maxPresenceBytes, roomMsgsPerSecond: l.relay.roomMsgsPerSecond, idleCloseMin: l.relay.idleCloseMs / 60000,
       chatChars: l.chat.maxChars, chatPerSecond: l.chat.perSecond, chatHistory: l.chat.historySize, nameChars: l.names.maxChars, lbSubmitsPerMin: l.leaderboard.submitsPerMin,
-      maxScreensPerRoom: l.party.maxScreensPerRoom, secretBytes: l.party.secretBytes, submitKeys: l.party.submitKeys, submitBytes: l.party.submitBytes, ...l.perks };
+      maxScreensPerRoom: l.party.maxScreensPerRoom, maxSpectatorsPerRoom: l.party.maxSpectatorsPerRoom, secretBytes: l.party.secretBytes, submitKeys: l.party.submitKeys, submitBytes: l.party.submitBytes, ...l.perks };
   }
   return out;
 }
@@ -1550,7 +1550,7 @@ const guideText = (base) => fs.readFileSync(GUIDE_FILE, "utf8").replace("{{VERSI
   .replaceAll("{{LB_SUBMITS}}", FREE.leaderboard.submitsPerMin).replaceAll("{{LB_BOARDS}}", FREE.leaderboard.maxBoards).replaceAll("{{LB_ENTRIES}}", FREE.leaderboard.maxEntries).replaceAll("{{NAME_CHARS}}", FREE.names.maxChars)
   .replaceAll("{{MAX_PRESENCE_KB}}", FREE.relay.maxPresenceBytes / 1024).replaceAll("{{STATE_KB}}", FREE.state.maxBytes / 1024)
   .replaceAll("{{CHAT_CHARS}}", FREE.chat.maxChars).replaceAll("{{CHAT_PER_SECOND}}", FREE.chat.perSecond).replaceAll("{{IDLE_MIN}}", FREE.relay.idleCloseMs / 60000)
-  .replaceAll("{{MAX_SCREENS}}", FREE.party.maxScreensPerRoom).replaceAll("{{SECRET_KB}}", FREE.party.secretBytes / 1024)
+  .replaceAll("{{MAX_SCREENS}}", FREE.party.maxScreensPerRoom).replaceAll("{{MAX_SPECTATORS}}", FREE.party.maxSpectatorsPerRoom).replaceAll("{{SECRET_KB}}", FREE.party.secretBytes / 1024)
   .replaceAll("{{SUBMIT_KEYS}}", FREE.party.submitKeys).replaceAll("{{SUBMIT_KB}}", FREE.party.submitBytes / 1024);
 
 const mcp = createMcpHandler({
