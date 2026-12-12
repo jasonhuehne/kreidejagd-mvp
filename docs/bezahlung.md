@@ -10,7 +10,7 @@ Ohne Einstellungen ist alles aus: Die Kontoseite zeigt „Get Pro · coming soon
 
 1. Stripe-Konto anlegen (Firmensitz in einem [unterstützten Land](https://docs.stripe.com/payments/managed-payments/eligibility), Deutschland geht).
 2. **Settings → Managed Payments** einschalten (Stripe prüft das Konto).
-3. **Product catalog → Add product** „Lobbly Pro“, Steuercode `txcd_10103000` (SaaS, personal use) oder ein anderer mit „Eligible for Managed Payments“. Zwei Preise anlegen: 9 USD monatlich, 79 USD jährlich. Die beiden `price_…`-IDs notieren.
+3. **Product catalog → Add product** „Hostjam Pro“, Steuercode `txcd_10103000` (SaaS, personal use) oder ein anderer mit „Eligible for Managed Payments“. Zwei Preise anlegen: 9 USD monatlich, 79 USD jährlich. Die beiden `price_…`-IDs notieren.
 4. **Settings → Billing → Customer portal** aktivieren: Kündigen erlauben, Zahlungsart ändern erlauben, Rechnungen anzeigen. Optional Wechsel monatlich ↔ jährlich mit beiden Preisen.
 5. **Developers → Webhooks → Add endpoint**: `https://<BASE_URL>/api/billing/webhook`, Ereignisse:
    `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.paused`, `customer.subscription.resumed`. Das Signing secret `whsec_…` notieren.

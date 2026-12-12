@@ -150,7 +150,7 @@ async function server() {
     // Export
     const ex = await call(pc, "/api/me/export");
     assert.equal(ex.status, 200);
-    assert.match(ex.headers.get("content-disposition"), /attachment; filename="lobbly-export-\d{4}-\d\d-\d\d\.tar\.gz"/);
+    assert.match(ex.headers.get("content-disposition"), /attachment; filename="hostjam-export-\d{4}-\d\d-\d\d\.tar\.gz"/);
     const tar = zlib.gunzipSync(Buffer.from(await ex.arrayBuffer()));
     const names = []; let off = 0, accountJson = null, gameFile = null;
     while (off + 512 <= tar.length) {
@@ -161,10 +161,10 @@ async function server() {
       const body = tar.subarray(off + 512, off + 512 + size);
       names.push(name);
       if (name.endsWith("account.json")) accountJson = JSON.parse(body.toString());
-      if (name === `lobbly-export/games/${up.id}/index.html`) gameFile = body.toString();
+      if (name === `hostjam-export/games/${up.id}/index.html`) gameFile = body.toString();
       off += 512 + Math.ceil(size / 512) * 512;
     }
-    assert.ok(names.includes("lobbly-export/README.txt"), names.join(","));
+    assert.ok(names.includes("hostjam-export/README.txt"), names.join(","));
     assert.equal(accountJson.account.email, "mia@example.com");
     assert.equal(accountJson.games.length, 1); assert.equal(accountJson.games[0].title, "Mia Game");
     assert.equal(accountJson.sessions.length, 1);

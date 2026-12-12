@@ -37,7 +37,7 @@ function finderAt(m, r0, c0) {
   let srv, browser;
   try {
     // ---------- Encoder ----------
-    for (const [text, size] of [["hi", 21], ["https://lobbly.gg/g/abc123/?room=QWERT", 29], ["x".repeat(1200), 133]]) {
+    for (const [text, size] of [["hi", 21], ["https://abc123.hostjam.gg/?room=QWERTYZ", 29], ["x".repeat(1200), 133]]) {
       const m = QR.matrix(text);
       assert.equal(m.length, size, `Größe für ${text.length} Zeichen`);
       assert.ok(finderAt(m, 0, 0) && finderAt(m, 0, size - 7) && finderAt(m, size - 7, 0), "Suchmuster");

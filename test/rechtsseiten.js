@@ -29,7 +29,7 @@ async function start(env = {}) {
   for (const s of ORDER) {
     const html = legal.page(s);
     assert.ok(html.includes("<h1>"), s + ": Überschrift");
-    assert.ok(!html.includes("{{SITE}}") && !html.includes("Lobbly"), s + ": Name kommt aus SITE_NAME");
+    assert.ok(!html.includes("{{SITE}}") && !html.includes("Hostjam"), s + ": Name kommt aus SITE_NAME");
   }
   assert.ok(legal.page("privacy").includes("games.example"), "Spiele-Domain wird genannt");
   assert.ok(Object.keys(legal.openTodos()).length === ORDER.length, "jede Seite hat noch Platzhalter");

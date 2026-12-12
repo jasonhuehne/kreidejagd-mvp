@@ -56,10 +56,10 @@ const log = loggerFromEnv(process.env);
 
 const CONFIG = {
   port: Number(process.env.PORT) || 8080,
-  siteName: process.env.SITE_NAME || "Lobbly", // Platzhalter, bis es einen echten Namen gibt
+  siteName: process.env.SITE_NAME || "Hostjam", // Name seit 2026-12-12 (vorher Arbeitsname Lobbly)
   dataDir: process.env.DATA_DIR || path.join(__dirname, "data"),
   baseUrl: (process.env.BASE_URL || "").replace(/\/$/, ""), // lokal leer: aus dem Host-Header ableiten; in Produktion Pflicht
-  // Später zwei Domains: App/Login/Admin (z. B. https://lobbly.com) und Spiele (z. B. https://lobbly-games.net).
+  // Später zwei Domains: App/Login/Admin (https://hostjam.io) und Spiele (https://<spiel>.hostjam.gg).
   // Leer lassen = alles auf einem Host (lokal). Ist GAMES_ORIGIN gesetzt, liefert dieser Host nur noch Spiele aus.
   appOrigin: (process.env.APP_ORIGIN || "").replace(/\/$/, ""),
   gamesOrigin: (process.env.GAMES_ORIGIN || "").replace(/\/$/, ""),
@@ -1262,7 +1262,7 @@ async function handle(req, res) {
       if (!allow("export:" + user.id, 5, 3600 * 1000)) return fail(res, 429, "You can export your data 5 times per hour. Please try again later.");
       mod.audit(user.email, "account-export", user.email, "", { userId: user.id });
       const day = new Date().toISOString().slice(0, 10);
-      res.writeHead(200, { "content-type": "application/gzip", "content-disposition": `attachment; filename="lobbly-export-${day}.tar.gz"`, "cache-control": "no-store" });
+      res.writeHead(200, { "content-type": "application/gzip", "content-disposition": `attachment; filename="hostjam-export-${day}.tar.gz"`, "cache-control": "no-store" });
       const stream = account.exportArchive(user, { currentSession: who.sessionId });
       stream.on("error", (e) => { log.error("Datenexport fehlgeschlagen", { err: { message: e.message } }); res.destroy(e); });
       return stream.pipe(res);
@@ -1586,7 +1586,7 @@ const relay = attachRelay(server, {
     if (!own.length || CONFIG.devMode) own.push(`${client.proto(req)}://${req.headers.host}`);
     const o = origin.replace(/\/$/, "");
     if (own.includes(o)) return true;
-    // später eine Subdomain pro Spiel (<id>.lobbly-games.example)
+    // später eine Subdomain pro Spiel (<id>.hostjam.gg)
     const gh = hostOf(CONFIG.gamesOrigin), oh = hostOf(o);
     return !!(gh && oh && oh.endsWith("." + gh));
   },

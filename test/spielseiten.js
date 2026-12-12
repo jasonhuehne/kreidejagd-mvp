@@ -25,7 +25,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     {
       const store = createStore(fs.mkdtempSync(path.join(os.tmpdir(), "cm-")));
       let t = 1_000_000_000;
-      const c = createCommunity({ store, now: () => t, siteName: "Lobbly" });
+      const c = createCommunity({ store, now: () => t, siteName: "Hostjam" });
       const owner = store.createUser({ id: "o", email: "o@x", createdAt: t, handle: "owner" });
       const kid = store.createUser({ id: "k", email: "k@x", createdAt: t });
       store.putGame({ id: "g1", ownerId: "o", title: "G", visibility: "public", createdAt: t, updatedAt: t });
@@ -33,7 +33,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
       assert.throws(() => c.addComment(kid, game, { text: "hi" }), /username/);
       assert.throws(() => c.updateProfile(kid, { handle: "ab" }), /3 to 20/);
       assert.throws(() => c.updateProfile(kid, { handle: "admin" }), /reserved/);
-      assert.throws(() => c.updateProfile(kid, { handle: "lobbly_fan" }), /reserved/);
+      assert.throws(() => c.updateProfile(kid, { handle: "hostjam_fan" }), /reserved/);
       assert.throws(() => c.updateProfile(kid, { handle: "Wichser99" }), /isn't allowed/);
       assert.throws(() => c.updateProfile(kid, { handle: "OWNER" }), /taken/);
       assert.throws(() => c.updateProfile(kid, { handle: "mia.fox" }), /letters, numbers/);

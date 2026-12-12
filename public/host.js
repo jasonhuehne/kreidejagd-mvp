@@ -53,7 +53,7 @@
 
   // ---------- Leiste: Hosted with … · Melden · Mitspieler einladen ----------
   const cfg = global.HOST_INFO || {};
-  const site = cfg.name || "Lobbly";
+  const site = cfg.name || "Hostjam";
   let root = null;
   function showBar() {
     if (location.hash === "#__mp_look" && global.parent !== global) return; // Vorschau im Konfigurator: ohne Leiste
