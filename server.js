@@ -313,6 +313,11 @@ function limitsOfGame(g) {
     msgsPerSecond: l.relay.msgsPerSecond, maxMessageBytes: l.relay.maxMessageBytes, stateBytes: l.state.maxBytes } : {}), leaderboards: l.leaderboard.maxBoards };
 }
 
+// "Make your own": Knopf im Spiel und auf der Spielseite, der Spieler zu einem eigenen Spiel führt.
+// Ausblenden ist ein Pro-Vorteil; fällt Pro weg, erscheint er wieder.
+function showMakeOwn(g) { return !(g && g.hideMakeYourOwn && perks.perksOf(store.userById(g.ownerId)).hideMakeYourOwn); }
+function makeUrl(g, req) { return `${appUrl(req)}/make?game=${g.id}`; }
+
 function gameView(g, req) {
   const blocks = blocksOf(g);
   return {
@@ -323,7 +328,7 @@ function gameView(g, req) {
     leaderboards: store.leaderboardNames(g.id).length,
     blocks, type: kindOf(g).type, typeReason: kindOf(g).reason, limits: limitsOfGame(g), ui: uiForBlocks(sanitizeUi(g.ui), blocks),
     page: pageUrl(g, req), cover: coverUrl(g), coverSource: g.cover ? g.cover.source : null, descriptionCustom: !!g.descriptionCustom,
-    commentsOff: !!g.commentsOff, likes: Object.keys(store.likesOf(g.id)).length,
+    commentsOff: !!g.commentsOff, hideMakeYourOwn: !!g.hideMakeYourOwn, makeOwn: showMakeOwn(g), likes: Object.keys(store.likesOf(g.id)).length,
     comments: store.commentsForGame(g.id).filter(c => c.status === "visible").length,
     status: g.status || "active", statusBy: g.statusBy || null,
     ...(g.status && g.status !== "active" ? { moderation: { by: g.statusBy === "scan" ? "scan" : g.statusBy === "reports" ? "reports" : "team", note: g.statusNote || "", at: g.statusAt || null,
@@ -343,7 +348,7 @@ function gamePage(g, req, me) {
     id: v.id, title: v.title, description: v.description || "", tags: v.tags, visibility: v.visibility, url: v.url, page: v.page, cover: v.cover, type: v.type, typeReason: v.typeReason, status: v.status,
     uses: v.blocks.map(b => BLOCK_LABELS[b] || b), views: v.views, live: v.live, createdAt: v.createdAt, updatedAt: v.updatedAt,
     by: owner && owner.handle && !owner.blocked ? owner.handle : null, pro: v.pro,
-    ...community.likeInfo(g.id, me), comments: v.comments, commentsOff: v.commentsOff,
+    ...community.likeInfo(g.id, me), comments: v.comments, commentsOff: v.commentsOff, ...(v.makeOwn ? { make: makeUrl(g, req) } : {}),
     viewer: me ? { signedIn: true, handle: me.handle || null, mine, admin: isAdmin(me), canComment: !v.commentsOff || mine || isAdmin(me) } : { signedIn: false },
     ...(mine || (me && isAdmin(me)) ? { notice: g.visibility === "private" ? "private" : g.visibility !== "public" ? "unlisted" : (mod.offlineReason(g) || null) } : {}),
     limits: { commentMaxChars: COMMUNITY.commentMaxChars },
@@ -416,7 +421,7 @@ async function readGameInput(req, user) {
 function injectRuntime(html, gameId, req) {
   const g = store.gameById(gameId);
   // ui: Aussehen der fertigen SDK-Ansichten aus dem Baustein-Konfigurator (gilt sofort, ohne neuen Upload)
-  const site = { name: CONFIG.siteName, app: appUrl(req), report: `${appUrl(req)}/report?game=${gameId}`, ...(g && g.visibility === "public" ? { page: pageUrl(g, req) } : {}), ...(g && uiForBlocks(sanitizeUi(g.ui), blocksOf(g)) ? { ui: uiForBlocks(sanitizeUi(g.ui), blocksOf(g)) } : {}) };
+  const site = { name: CONFIG.siteName, app: appUrl(req), report: `${appUrl(req)}/report?game=${gameId}`, ...(g && g.visibility === "public" ? { page: pageUrl(g, req) } : {}), ...(g && showMakeOwn(g) ? { make: makeUrl(g, req) } : {}), ...(g && uiForBlocks(sanitizeUi(g.ui), blocksOf(g)) ? { ui: uiForBlocks(sanitizeUi(g.ui), blocksOf(g)) } : {}) };
   const key = g && g.visibility === "private" && g.accessKey ? `window.MULTIPLAYER_KEY=${JSON.stringify(g.accessKey)};` : "";
   const tags = `<script>window.MULTIPLAYER_GAME=${JSON.stringify(gameId)};${key}window.HOST_INFO=${JSON.stringify(site).replace(/</g, "\\u003c")};</script>` +
     `<script src="/qr.js"></script><script src="/multiplayer.js"></script><script src="/host.js"></script>`;
@@ -938,7 +943,7 @@ async function handle(req, res) {
   }
 
   // Hübsche Pfade für die Plattform-Seiten
-  const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html", "/connect": "/connect.html", "/welcome": "/welcome.html", "/publish": "/publish.html", "/account": "/account.html" };
+  const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html", "/connect": "/connect.html", "/welcome": "/welcome.html", "/publish": "/publish.html", "/account": "/account.html", "/make": "/make.html" };
   if (req.method === "GET" && pages[p]) return serveStatic(req, res, pages[p]);
   // Spielseite und Profil: gibt es sie nicht (oder sind sie nicht öffentlich), gleich die 404-Seite mit echtem Status
   // Edit-Seite eines eigenen Spiels: alle Optionen an einem Ort (Jason 2026-12-12). Nur für den Ersteller.
@@ -1137,6 +1142,15 @@ async function handle(req, res) {
   }
 
   // ----- Melden (ohne Account) -----
+  // Seite "Make your own": was für ein Spiel als Vorbild dient (Beschreibung nur bei öffentlichen Spielen)
+  const mk = req.method === "GET" && p.match(/^\/api\/make\/([a-z0-9-]+)$/);
+  if (mk) {
+    const found = findGame(mk[1]), game = found && found.game;
+    if (!game || mod.offlineReason(game)) return fail(res, 404, "This game doesn't exist (anymore).");
+    const pub = game.visibility === "public";
+    return json(res, 200, { id: game.id, title: game.title, type: kindOf(game).type, uses: blocksOf(game).map(b => BLOCK_LABELS[b] || b),
+      description: pub ? game.description || "" : "", tags: pub ? game.tags || [] : [], url: pub ? gameUrl(game, req) : null, page: pub ? pageUrl(game, req) : null });
+  }
   const rm = p.match(/^\/api\/report\/([a-z0-9-]+)$/);
   if (rm) {
     const found = findGame(rm[1]), game = found && found.game;
@@ -1387,6 +1401,10 @@ async function handle(req, res) {
           store.updateGame(game.id, { ui: b.ui === null ? null : uiForBlocks(sanitizeUi(b.ui), blocksOf(game)) });
         }
         if (b.commentsOff !== undefined) store.updateGame(game.id, { commentsOff: !!b.commentsOff });
+        if (b.hideMakeYourOwn !== undefined) {
+          if (b.hideMakeYourOwn && !perks.perksOf(user).hideMakeYourOwn) return fail(res, 403, "Hiding “Make your own” is part of Pro.");
+          store.updateGame(game.id, { hideMakeYourOwn: !!b.hideMakeYourOwn });
+        }
         if (b.title === undefined && b.visibility === undefined && b.description === undefined && b.tags === undefined) return json(res, 200, gameView(store.gameById(game.id), req));
         return json(res, 200, gameView(games.update(user, game.id, { title: b.title, visibility: b.visibility, description: b.description, tags: b.tags }), req));
       }
