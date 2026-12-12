@@ -1253,7 +1253,7 @@ const relay = attachRelay(server, {
   log,
 });
 
-process.on("SIGINT", () => { store.flush(); process.exit(0); });
-process.on("SIGTERM", () => { store.flush(); process.exit(0); });
+process.on("SIGINT", () => { store.close(); process.exit(0); });
+process.on("SIGTERM", () => { store.close(); process.exit(0); });
 
 server.listen(CONFIG.port, () => console.log(`${CONFIG.siteName} running: http://localhost:${CONFIG.port}`));
