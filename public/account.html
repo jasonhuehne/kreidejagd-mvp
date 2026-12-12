@@ -156,7 +156,7 @@ async function load() {
   $("#getPro").hidden = $("#planPrice").hidden = pro;
   $("#planTable").replaceChildren(Plans.table(me.limits));
 }
-load().catch(() => {});
+load().catch((e) => UI.loadError($("#profCard"), { title: "Couldn't load your account", error: e, retry: () => { UI.loading($("#profCard")); load().catch(() => location.reload()); } }));
 
 // Geräte (Sitzungen): einzeln oder alle anderen abmelden
 function renderSessions(list) {
@@ -177,7 +177,9 @@ function renderSessions(list) {
   }));
   $("#signOutOthers").hidden = !list.some(s => !s.current);
 }
-api("/api/me/sessions").then(d => renderSessions(d.sessions)).catch(() => {});
+function loadSessions() { UI.loading($("#sessions")); return api("/api/me/sessions").then(d => { $("#sessions").removeAttribute("aria-busy"); renderSessions(d.sessions); })
+  .catch(e => UI.loadError($("#sessions"), { title: "Couldn't load your devices", error: e, retry: loadSessions })); }
+loadSessions();
 $("#signOutOthers").addEventListener("click", async (e) => {
   const btn = e.currentTarget;
   try { const r = await UI.run(btn, () => api("/api/me/sessions/sign-out-others", { method: "POST" }), { done: "Done" });

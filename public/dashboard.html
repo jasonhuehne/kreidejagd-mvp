@@ -260,7 +260,7 @@ async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { ...H, ...(opts.headers || {}) } });
   if (r.status === 401) { location.href = "/login"; throw new Error("not signed in"); }
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || "That didn't work. Please try again.");
+  if (!r.ok) throw Object.assign(new Error(d.error || "That didn't work. Please try again."), { status: r.status });
   return d;
 }
 function notice(el, text, err) {
@@ -699,8 +699,10 @@ function oldHash() {
   else if (["profile", "email", "plan"].includes(h)) location.replace("/account#" + h);
 }
 oldHash(); addEventListener("hashchange", oldHash);
-loadMe().then(loadGames).catch(() => {});
-setInterval(() => loadGames().catch(() => {}), 5000); // Live-Spielerzahlen
+// Erstes Laden mit Ladezustand; schlägt es fehl, Fehlerkarte mit "Try again". Danach alle 5 s still aktualisieren.
+let ready = false;
+UI.load($("#games"), async () => { await loadMe(); await loadGames(); ready = true; }, { title: "Couldn't load your games", loadingText: "Loading your games…" });
+setInterval(() => { if (ready && !document.hidden) loadGames().catch(() => {}); }, 5000); // Live-Spielerzahlen
 </script>
 </body>
 </html>

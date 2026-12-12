@@ -62,6 +62,10 @@ const CONFIG = {
   gameSubdomains: process.env.GAME_SUBDOMAINS === "1",
   adminEmails: (process.env.ADMIN_EMAILS || "").split(",").map(e => e.trim().toLowerCase()).filter(Boolean),
   killSwitch: process.env.KILL_SWITCH === "1", // Notschalter ohne Browser: KILL_SWITCH=1 node server.js
+  // Wartungsmodus für die ganze Plattform (z. B. während einer Umstellung): Seiten zeigen "Back in a moment", API antwortet 503,
+  // Spiele sind offline. Admins kommen weiter durch (Anmelden geht), /health bleibt erreichbar. MAINTENANCE_MESSAGE = eigener Text.
+  maintenance: process.env.MAINTENANCE === "1",
+  maintenanceMessage: String(process.env.MAINTENANCE_MESSAGE || "").trim().slice(0, 300),
   devMode: process.env.NODE_ENV !== "production",  // lokal: Login-Link direkt anzeigen, erster Account wird Admin
   trustProxy: parseTrustProxy(process.env.TRUST_PROXY), // Proxy/CDN davor? Dann echte Client-IP aus dessen Header (lib/net.js)
   // Alle Grenzen (Spieler, Nachrichten, Upload, Speicher …) stehen in lib/limits.js, je Plan.
@@ -82,7 +86,7 @@ const mailer = createMailer({ devMailer: createDevMailer(), siteName: CONFIG.sit
 const oauth = createOAuth({ store, siteName: CONFIG.siteName });
 const auth = createAuth({ store, mailer, secureCookies: !CONFIG.devMode, firstUserAdmin: CONFIG.devMode });
 const client = createClientInfo(CONFIG.trustProxy);
-const mod = createModeration({ store, log, killSwitchEnv: CONFIG.killSwitch });
+const mod = createModeration({ store, log, killSwitchEnv: CONFIG.killSwitch || CONFIG.maintenance });
 // Mails vom Admin (einzeln, Newsletter, Service-Hinweise) und Blog (lib/comms.js)
 // Tägliche Sicherung von Datenbank und Spieldateien (lib/backup.js, BACKUP_* in der Umgebung)
 const backups = createBackups({ dataDir: CONFIG.dataDir, config: backupConfig(process.env, CONFIG.dataDir), store, log, audit: (by, action, target, detail) => mod.audit(by === "schedule" ? "system" : by, action, target, detail) });
@@ -388,6 +392,24 @@ a{display:inline-block;color:#1c2420;font-weight:600;text-decoration:none;border
 <body><main>${SAD_MASCOT}<h1>${esc(title)}</h1><p>${esc(text)}</p><a href="${esc(appUrl(req))}/">Go to ${esc(CONFIG.siteName)}</a></main></body></html>`);
 }
 
+// ---------- Fehlerseiten der Plattform (404, 500, Wartung) im normalen Look mit Kopf und Fuß ----------
+// Nur für Browser, die eine Seite wollen (GET + Accept: text/html). API, Skripte und Bilder bekommen weiter kurze Antworten.
+const wantsHtml = (req) => (req.method === "GET" || req.method === "HEAD") && /text\/html/i.test(String(req.headers.accept || ""));
+const ERROR_PAGES = {
+  404: { title: "Page not found", text: "This page doesn't exist. Maybe the link has a typo, or the page moved.", actions: [["/", "Go to the start page", true], ["/discover", "Discover games"]] },
+  500: { title: "Something went wrong", text: "That's on us, not you. Please try again in a moment. If it keeps happening, let us know.", actions: [["", "Try again", true], ["/", "Go to the start page"]] },
+  503: { title: "Back in a moment", text: "We're doing some maintenance right now. Please try again in a few minutes. Your games and account are safe.", actions: [["", "Try again", true]] },
+};
+function sendErrorPage(req, res, status, { text, title } = {}) {
+  const e = ERROR_PAGES[status] || ERROR_PAGES[500];
+  const here = esc(String(req.url || "/").split("#")[0]);
+  const btns = e.actions.map(([href, label, primary]) => `<a class="btn${primary ? " primary" : ""}" href="${href ? esc(href) : here}">${esc(label)}</a>`).join("");
+  sendPage(req, res, { status, title: title || e.title, noindex: true, extraHead: status === 503 ? '<meta http-equiv="refresh" content="120">' : "",
+    headers: { "cache-control": "no-store", ...(status === 503 ? { "retry-after": "120" } : {}) },
+    body: `<div class="wrap narrow error-page"><img class="error-mascot" src="/img/mascot-sad.svg" alt="" width="112" height="112"><span class="eyebrow">Error ${status}</span>
+<h1>${esc(title || e.title)}</h1><p class="muted">${esc(text || e.text)}</p><div class="row error-actions">${btns}</div></div>` });
+}
+
 // Gemeinsamer Kopf und Fuß aller Plattform-Seiten (eine Quelle, damit Navigation und Links überall gleich sind)
 const PARTIALS = { header: fs.readFileSync(path.join(__dirname, "views", "header.html"), "utf8"), footer: fs.readFileSync(path.join(__dirname, "views", "footer.html"), "utf8") };
 
@@ -395,7 +417,10 @@ function serveStatic(req, res, rel) {
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!file.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
-    if (err) { res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }); return res.end("Nicht gefunden"); }
+    if (err) {
+      if (wantsHtml(req)) return sendErrorPage(req, res, 404);
+      res.writeHead(404, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-cache" }); return res.end("Not found");
+    }
     const ext = path.extname(file);
     if (ext === ".html") data = data.toString("utf8").replace("{{HEADER}}", () => PARTIALS.header).replace("{{FOOTER}}", () => PARTIALS.footer)
       .replaceAll("{{SITE_NAME_LC}}", CONFIG.siteName.toLowerCase()).replaceAll("{{SITE_NAME}}", CONFIG.siteName);
@@ -405,7 +430,7 @@ function serveStatic(req, res, rel) {
 }
 
 // ---------- Serverseitig gerenderte Seiten (Blog, Abmelden) mit gemeinsamem Kopf und Fuß ----------
-function sendPage(req, res, { title, description = "", body, noindex = false, canonical = "", og = {}, status = 200, extraHead = "" }) {
+function sendPage(req, res, { title, description = "", body, noindex = false, canonical = "", og = {}, status = 200, extraHead = "", headers = {} }) {
   const desc = description ? `<meta name="description" content="${esc(description)}">` : "";
   const ogTags = Object.entries({ "og:site_name": CONFIG.siteName, "og:title": title, ...(description ? { "og:description": description } : {}), ...og })
     .map(([k, v]) => `<meta property="${esc(k)}" content="${esc(v)}">`).join("");
@@ -415,8 +440,8 @@ function sendPage(req, res, { title, description = "", body, noindex = false, ca
 <link rel="alternate" type="application/rss+xml" title="${esc(CONFIG.siteName)} blog" href="/blog/rss.xml">${extraHead}</head>
 <body>${PARTIALS.header}<main class="page" id="main">${body}</main>${PARTIALS.footer}<script src="/ui.js"></script></body></html>`
     .replaceAll("{{SITE_NAME_LC}}", CONFIG.siteName.toLowerCase()).replaceAll("{{SITE_NAME}}", CONFIG.siteName);
-  res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", ...APP_SECURITY_HEADERS });
-  res.end(html);
+  res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", ...APP_SECURITY_HEADERS, ...headers });
+  res.end(req.method === "HEAD" ? undefined : html);
 }
 const BLOG_CSS = `<style>
 .blog-head{margin:28px 0 26px}.blog-head h1{margin:8px 0 6px}
@@ -438,7 +463,7 @@ function sendBlogIndex(req, res) {
 }
 function sendPost(req, res, slug) {
   const p = store.postBySlug(slug);
-  if (!p || p.status !== "published") return sendPage(req, res, { status: 404, title: "Post not found", noindex: true, body: `<div class="wrap narrow"><h1>Post not found</h1><p class="muted"><a href="/blog">Back to the blog</a></p></div>` });
+  if (!p || p.status !== "published") return sendPage(req, res, { status: 404, title: "Post not found", noindex: true, body: `<div class="wrap narrow error-page"><img class="error-mascot" src="/img/mascot-sad.svg" alt="" width="112" height="112"><span class="eyebrow">Error 404</span><h1>Post not found</h1><p class="muted">This post doesn't exist (anymore).</p><div class="row error-actions"><a class="btn primary" href="/blog">Back to the blog</a></div></div>` });
   const url = `${appUrl(req)}/blog/${p.slug}`;
   sendPage(req, res, { title: p.title, description: comms.postExcerpt(p), canonical: url, extraHead: BLOG_CSS,
     og: { "og:type": "article", "og:url": url, "article:published_time": new Date(p.publishedAt).toISOString(), ...(p.cover ? { "og:image": p.cover.startsWith("/") ? appUrl(req) + p.cover : p.cover } : {}) },
@@ -786,6 +811,11 @@ async function handleOAuth(req, res, p, url, ip) {
   return json(res, 404, { error: "not_found" }, OAUTH_CORS);
 }
 
+// Wartungsmodus: was trotzdem durchkommt. Dateien für Kopf/Fuß und Fehlerseite, Anmelden (damit Admins reinkommen),
+// und alles für angemeldete Admins. Spiele, WebSockets und Uploads bleiben aus (Notschalter, siehe createModeration).
+const MAINTENANCE_OPEN = /^\/(?:style\.css|ui\.js|fonts\/.*|img\/.*|login|auth\/(?:login|verify|logout)|api\/me)$/;
+const maintenancePass = (req, p) => MAINTENANCE_OPEN.test(p) || isAdmin(viewer(req));
+
 // ---------- Routen ----------
 async function handle(req, res) {
   let url, p;
@@ -795,6 +825,12 @@ async function handle(req, res) {
   const ip = client.ip(req);
 
   if (p === "/health") { const h = health(); return json(res, h.ok ? 200 : 503, h); }
+  // Nur für test/fehlerseiten.js: löst einen echten Serverfehler aus (lokal und mit TEST_ERROR_ROUTE=1, nie in Produktion)
+  if (p === "/__test/error" && CONFIG.devMode && process.env.TEST_ERROR_ROUTE === "1") throw new Error("Testfehler");
+  if (CONFIG.maintenance && !maintenancePass(req, p)) {
+    if (wantsHtml(req)) return sendErrorPage(req, res, 503, { text: CONFIG.maintenanceMessage || undefined });
+    return json(res, 503, { error: CONFIG.maintenanceMessage || "We're doing some maintenance. Please try again in a few minutes.", maintenance: true }, { "retry-after": "120" });
+  }
 
   // Subdomain pro Spiel: meinspiel.<spiele-domain>/img/a.png wird intern zu /g/meinspiel/img/a.png
   const sub = subdomainOf(req);
@@ -812,8 +848,18 @@ async function handle(req, res) {
   // Hübsche Pfade für die Plattform-Seiten
   const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html", "/connect": "/connect.html", "/customize": "/customize.html", "/welcome": "/welcome.html", "/publish": "/publish.html", "/account": "/account.html" };
   if (req.method === "GET" && pages[p]) return serveStatic(req, res, pages[p]);
-  if (req.method === "GET" && /^\/games\/[a-z0-9-]+\/?$/.test(p)) return serveStatic(req, res, "/game-page.html");
-  if (req.method === "GET" && /^\/u\/[A-Za-z0-9_]{1,40}\/?$/.test(p)) return serveStatic(req, res, "/profile.html");
+  // Spielseite und Profil: gibt es sie nicht (oder sind sie nicht öffentlich), gleich die 404-Seite mit echtem Status
+  const gpm = req.method === "GET" && p.match(/^\/games\/([a-z0-9-]+)\/?$/);
+  if (gpm) {
+    const found = findGame(gpm[1]);
+    if (!found || !found.game || !pageVisible(found.game, viewer(req))) return sendErrorPage(req, res, 404, { title: "Game not found", text: "This game doesn't exist (anymore), or it isn't public. Maybe the link has a typo?" });
+    return serveStatic(req, res, "/game-page.html");
+  }
+  const upm = req.method === "GET" && p.match(/^\/u\/([A-Za-z0-9_]{1,40})\/?$/);
+  if (upm) {
+    if (!community.publicUser(store.userByHandle(upm[1]))) return sendErrorPage(req, res, 404, { title: "Profile not found", text: "There's nobody with this username. Maybe the link has a typo?" });
+    return serveStatic(req, res, "/profile.html");
+  }
   // Alte deutsche Pfade (frühere Links, Tests, Anleitung) leiten auf die englischen um
   const OLD = { "/entdecken": "/discover", "/melden": "/report", "/neu": "/new", "/anleitung.md": "/guide.md" };
   if (req.method === "GET" && OLD[p]) {
@@ -1246,15 +1292,17 @@ async function handle(req, res) {
     return res.end(req.method === "HEAD" ? undefined : data);
   }
 
-  if (req.method === "GET") return serveStatic(req, res, decodeURIComponent(p)); // p ist oben schon auf gültige Kodierung geprüft
-  res.writeHead(405); res.end();
+  if (req.method === "GET" || req.method === "HEAD") return serveStatic(req, res, decodeURIComponent(p)); // p ist oben schon auf gültige Kodierung geprüft
+  if (p.startsWith("/api/")) return fail(res, 404, "Unknown API path.");
+  res.writeHead(405, { allow: "GET, HEAD" }); res.end();
 }
 
 const server = http.createServer((req, res) => {
   handle(req, res).catch((e) => {
     if (!res.headersSent) {
       if (e instanceof GameError || e instanceof CommunityError) fail(res, e.status, e.message);
-      else fail(res, e.status || 500, e.status === 413 ? "Upload too large for your plan. See the limits in your dashboard." : "Server error.");
+      else if (!e.status && wantsHtml(req)) sendErrorPage(req, res, 500);
+      else fail(res, e.status || 500, e.status === 413 ? "Upload too large for your plan. See the limits in your dashboard." : "Something went wrong on our side. Please try again in a moment.");
     }
     if (!e.status) log.error("Server error", { err: e, method: req.method, path: (req.url || "").split("?")[0].slice(0, 200) });
   });

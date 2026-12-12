@@ -29,8 +29,13 @@
 {{FOOTER}}
 <script src="/ui.js"></script>
 <script>
-fetch("/api/discover").then((r) => r.json()).then(({ games }) => {
-  const grid = document.getElementById("grid");
+const grid = document.getElementById("grid");
+async function getJson(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw Object.assign(new Error("Couldn't load the games."), { status: r.status });
+  return r.json();
+}
+UI.load(grid, () => getJson("/api/discover").then(({ games }) => {
   if (!games.length) {
     grid.replaceChildren(UI.el("div", { class: "card empty-state", style: "grid-column: 1 / -1" },
       UI.el("img", { src: "/img/mascot.svg", alt: "" }), UI.el("h2", { textContent: "Nothing here yet" }),
@@ -40,8 +45,8 @@ fetch("/api/discover").then((r) => r.json()).then(({ games }) => {
   grid.replaceChildren(...games.map((g) => {
     const c = UI.gameCard(g);
     c.classList.add("g");
-    c.querySelector("strong").outerHTML = "<h3></h3>";
-    const h = c.querySelector("h3"); h.textContent = g.title; h.style.margin = "0"; h.style.fontSize = "17px";
+    c.querySelector("strong").outerHTML = "<h2></h2>";
+    const h = c.querySelector("h2"); h.textContent = g.title; h.style.margin = "0"; h.style.fontSize = "17px";
     // Boost (Pro) ist immer gekennzeichnet; PRO-Abzeichen neben dem Namen
     if (g.boosted) c.querySelector(".thumb").append(UI.el("span", { class: "pill boosted", title: "The creator boosted this game. Boosts rotate fairly and last 24 hours.", textContent: "Boosted" }));
     if (g.by) c.append(UI.el("div", { class: "faint small", style: "margin:2px 2px 0" }, `by ${g.by}`, g.pro ? UI.el("span", { class: "pro-badge", style: "margin-left:6px", title: "Pro creator", textContent: "Pro" }) : null,
@@ -49,7 +54,7 @@ fetch("/api/discover").then((r) => r.json()).then(({ games }) => {
     if (g.description) c.append(UI.el("p", { class: "muted small", style: "margin:4px 2px 0", textContent: g.description.length > 120 ? g.description.slice(0, 120) + "…" : g.description }));
     return c;
   }));
-});
+}), { title: "Couldn't load the games", loadingText: "Loading games…" });
 </script>
 </body>
 </html>

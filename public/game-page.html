@@ -107,6 +107,8 @@ const signInToast = (what) => UI.toast(`Sign in to ${what}. Playing works withou
 async function load() {
   try { G = await api(`/api/page/game/${addr}`); }
   catch (e) {
+    // Nur echtes "gibt es nicht" als Nicht-gefunden; Netz- oder Serverfehler mit "Try again"
+    if (e.status !== 404) { UI.loadError($("#gp"), { title: "Couldn't load this game", error: e, retry: () => location.reload() }); return; }
     $("#gp").replaceWith(UI.el("div", { class: "card empty-state", style: "margin-top:24px" }, UI.el("img", { src: "/img/mascot-sad.svg", alt: "" }),
       UI.el("h2", { textContent: "Game not found" }), UI.el("p", { textContent: "This game doesn't exist (anymore), or it isn't public." }), UI.el("a", { class: "btn primary", href: "/discover", textContent: "Discover games" })));
     $("#desc").remove(); $("#comments").remove(); return;

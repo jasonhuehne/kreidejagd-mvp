@@ -110,6 +110,38 @@
     catch { toast("Couldn't copy. Select the text and copy it yourself.", "err"); return false; }
   }
 
+  // ---------- Loading and error states for whole sections ----------
+  // loading(): three pixel blocks + text while data comes. loadError(): what went wrong + "Try again".
+  // load(node, fn): both together. fn fills the node; if it throws, the error card with retry appears.
+  function loading(node, text = "Loading…") {
+    if (!node) return;
+    node.setAttribute("aria-busy", "true");
+    node.replaceChildren(el("div", { class: "loading", role: "status" }, el("span", { class: "dots", "aria-hidden": "true" }, el("i"), el("i"), el("i")), el("span", { textContent: text })));
+  }
+  const offlineText = "You're offline. Check your internet connection and try again.";
+  function errorText(e) {
+    if (!navigator.onLine) return offlineText;
+    if (e && e.status >= 500) return e.status === 503 ? "We're doing some maintenance. Please try again in a few minutes." : "Something went wrong on our side. Please try again in a moment.";
+    if (!e || e.name === "TypeError" || !e.message) return "We couldn't reach the server. Please try again.";
+    return e.message;
+  }
+  function loadError(node, { title = "Couldn't load this", error, text, retry } = {}) {
+    if (!node) return;
+    node.removeAttribute("aria-busy");
+    const card = el("div", { class: "card empty-state load-error", role: "alert" },
+      el("img", { src: "/img/mascot-sad.svg", alt: "" }), el("h2", { textContent: title }), el("p", { textContent: text || errorText(error) }));
+    if (retry) card.append(el("button", { type: "button", class: "btn primary", textContent: "Try again", onclick: retry }));
+    node.replaceChildren(card);
+  }
+  async function load(node, fn, opts = {}) {
+    loading(node, opts.loadingText);
+    try { const r = await fn(); if (node) node.removeAttribute("aria-busy"); return r; }
+    catch (e) { loadError(node, { ...opts, error: e, retry: () => load(node, fn, opts) }); }
+  }
+  // Lost the connection: say so once, and again when it's back
+  addEventListener("offline", () => toast(offlineText, "err"));
+  addEventListener("online", () => toast("You're back online."));
+
   // Dialogs in our own look instead of the browser's confirm()/prompt()
   function dialog({ text, ok = "OK", cancel = "Cancel", danger = false, input = null }) {
     return new Promise((resolve) => {
@@ -137,6 +169,8 @@
       const on = a.dataset.nav === here || (a.dataset.nav === "/#pricing" && here === "/pricing");
       a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page");
     }
+    // Code blocks that scroll sideways must be reachable with the keyboard
+    for (const pre of document.querySelectorAll("main pre:not([tabindex])")) pre.tabIndex = 0;
     const head = document.querySelector("header.site");
     if (head) { const s = () => head.classList.toggle("scrolled", scrollY > 4); addEventListener("scroll", s, { passive: true }); s(); }
     me.then((u) => {
@@ -180,5 +214,5 @@
   const toastAfterReload = (text) => sessionStorage.setItem("ui-toast", text);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initHeader); else initHeader();
 
-  global.UI = { thumb, el, ago, plural, gameCard, avatar, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, me, toastAfterReload };
+  global.UI = { loading, loadError, load, errorText, thumb, el, ago, plural, gameCard, avatar, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, me, toastAfterReload };
 })(window);
