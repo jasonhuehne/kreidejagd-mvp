@@ -21,6 +21,7 @@
   select { width: 100%; font: inherit; padding: 7px 8px; border: 1.5px solid var(--line-strong); border-radius: 8px; background: var(--surface); }
   .stage { position: relative; aspect-ratio: 16 / 10; border-radius: 14px; overflow: hidden; border: 1.5px solid var(--line-strong);
            background: repeating-linear-gradient(45deg, #2c3a33 0 14px, #26332d 14px 28px); }
+  .stage iframe { position: absolute; left: 0; top: 0; width: 1280px; height: 800px; border: 0; transform-origin: 0 0; pointer-events: none; background: #fff; }
   .stage .fake { position: absolute; left: 24px; top: 20px; color: #cfe3d4; font: 700 15px/1.3 var(--font); opacity: .7; }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; }
   .note { font-size: 13px; color: var(--muted); margin-top: 10px; }
@@ -50,8 +51,8 @@
       </div>
     </form>
     <div>
-      <div class="stage" id="stage"><div class="fake">Your game</div></div>
-      <p class="note">Preview with example players and scores in a neutral look. In the game, the blocks use your game's font and colors.</p>
+      <div class="stage" id="stage"><div class="fake">Your game</div><iframe id="gameFrame" title="Your game (preview)" aria-hidden="true" tabindex="-1" sandbox="allow-scripts" hidden></iframe></div>
+      <p class="note" id="lookNote">Preview with example players and scores. The blocks take on your game's font and colors.</p>
     </div>
   </div>
 </div>
@@ -80,7 +81,7 @@ const OPTIONS = {
     ["show", "Show", "", [["manual", "When the game opens it (e.g. after a round)"], ["always", "Always on screen, in the corner"]]],
   ],
 };
-let block = "lobby", ui = {}, gameTitle = "Your game";
+let block = "lobby", ui = {}, gameTitle = "Your game", look = null;
 
 function current() {
   const c = {};
@@ -104,7 +105,7 @@ function render() {
     box.addEventListener("change", () => set(k, box.checked));
     return UI.el("label", { class: "opt switch" }, box, UI.el("span", {}, UI.el("strong", { textContent: label }), UI.el("small", { textContent: " " + hint, style: "display:block" })));
   }));
-  Multiplayer.preview($("#stage"), block, current(), { title: gameTitle });
+  Multiplayer.preview($("#stage"), block, current(), { title: gameTitle, theme: look });
 }
 document.querySelectorAll("[role=tab]").forEach(b => b.addEventListener("click", () => { block = b.dataset.block; render(); }));
 
@@ -124,6 +125,23 @@ async function save(value) {
     UI.toast(value ? "Saved. Players get the new settings the next time they open the game." : "Back to the default settings.");
   } catch (e) { say(e.message, true); UI.fail(value ? $("#save") : $("#reset"), e.message); }
 }
+// Das echte Spiel im Hintergrund der Vorschau: Es läuft ohne Verbindung (#__mp_look) und schickt seinen Look
+// (Schrift, Farben, Ecken), damit Lobby, Chat und Bestenliste hier so aussehen wie im Spiel.
+function showGame(g) {
+  const frame = $("#gameFrame"), stage = $("#stage");
+  if (!g.url || g.status !== "active") { $("#lookNote").textContent = "Your game isn't online right now, so the preview uses a neutral look. In the game, the blocks use your game's font and colors."; return; }
+  const fit = () => { frame.style.transform = `scale(${stage.clientWidth / 1280})`; };
+  new ResizeObserver(fit).observe(stage); fit();
+  addEventListener("message", (e) => {
+    if (e.source !== frame.contentWindow || !e.data || e.data.type !== "mp-look") return;
+    look = e.data.theme; render();
+    $("#lookNote").textContent = "Preview on your game's start screen with example players. The blocks use your game's font and colors, just like in the game.";
+  });
+  setTimeout(() => { if (!look) $("#lookNote").textContent = "We couldn't read your game's look, so the preview uses a neutral look. In the game, the blocks use your game's font and colors."; }, 8000);
+  frame.addEventListener("load", () => { stage.querySelector(".fake").hidden = true; });
+  frame.src = g.url.split("#")[0] + "#__mp_look";
+  frame.hidden = false;
+}
 $("#form").addEventListener("submit", (e) => { e.preventDefault(); save(ui); });
 $("#reset").addEventListener("click", () => save(null));
 
@@ -140,6 +158,7 @@ else api(`/api/games/${id}`).then((g) => {
   }
   block = used[0];
   ui = g.ui || {}; render();
+  showGame(g);
 }).catch((e) => say(e.message, true));
 </script>
 </body>

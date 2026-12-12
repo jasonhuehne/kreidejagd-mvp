@@ -111,6 +111,21 @@ const ok = (m) => console.log("✓", m);
     assert.equal(after.ui, null);
     ok("Konfigurator: nur Schalter, Vorschau mit Beispieldaten folgt den Schaltern, Zurücksetzen");
 
+    // Vorschau im Look des Spiels: Das Spiel läuft im Rahmen ohne Verbindung und schickt Schrift/Farben/Ecken
+    const sockets = []; cz.on("websocket", (w) => sockets.push(w.url()));
+    await cz.goto(`${B}/customize?game=${game.id}`);
+    await cz.waitForFunction(() => /start screen/.test(document.getElementById("lookNote").textContent), null, { timeout: 15000 });
+    const pv = await cz.evaluate(() => { const st = document.querySelector("#stage #__mp_lobby").style;
+      return { bg: st.getPropertyValue("--mp-bg"), ink: st.getPropertyValue("--mp-ink"), accent: st.getPropertyValue("--mp-accent"), radius: st.getPropertyValue("--mp-radius"), font: /Georgia/.test(st.getPropertyValue("--mp-font")) }; });
+    assert.deepEqual(pv, { bg: "rgb(16, 24, 32)", ink: "rgb(240, 230, 210)", accent: "rgb(255, 79, 154)", radius: "3px", font: true }, "Vorschau im Look des Spiels");
+    await cz.click("[data-block=leaderboard]");
+    assert.equal(await cz.evaluate(() => document.querySelector("#stage #__mp_lb").style.getPropertyValue("--mp-accent")), "rgb(255, 79, 154)");
+    const frame = cz.frames().find((f) => f.url().includes("#__mp_look"));
+    assert.ok(frame, "Spiel im Hintergrund");
+    assert.equal(await frame.evaluate(() => !!document.getElementById("__mp_lobby") || !!document.getElementById("__hostbar")), false, "im Rahmen keine eigene Lobby und keine Leiste");
+    assert.deepEqual(sockets, [], "Vorschau verbindet sich nicht mit dem Relay");
+    ok("Konfigurator: Vorschau läuft auf dem Startbildschirm des Spiels und übernimmt dessen Look, ohne Lobby beizutreten");
+
     // Nur genutzte Bausteine: Spiel ohne Bausteine hat kein Customize, Spiel nur mit Chat nur den Chat-Reiter
     const plain = await (await fetch(B + "/api/games?title=Plain", { method: "POST", headers: { ...H, "content-type": "text/html" }, body: "<!doctype html><title>Plain</title><p>solo</p>" })).json();
     const chatOnly = await (await fetch(B + "/api/games?title=Talk", { method: "POST", headers: { ...H, "content-type": "text/html" }, body: "<!doctype html><title>Talk</title><script>Multiplayer.join().then(r => Multiplayer.chatBox(r));</script>" })).json();

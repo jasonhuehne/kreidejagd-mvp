@@ -56,6 +56,7 @@
   const site = cfg.name || "Lobbly";
   let root = null;
   function showBar() {
+    if (location.hash === "#__mp_look" && global.parent !== global) return; // Vorschau im Konfigurator: ohne Leiste
     if (!document.body) { document.addEventListener("DOMContentLoaded", showBar, { once: true }); return; }
     if (document.getElementById("__hostbar")) return;
     const host = document.createElement("div");
