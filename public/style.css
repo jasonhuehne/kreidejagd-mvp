@@ -38,22 +38,28 @@ img.px, .px img { image-rendering: pixelated; }
 .skip:focus { left: 12px; }
 header.site { position: sticky; top: 0; z-index: 40; background: var(--bg); border-bottom: 1px solid transparent; transition: border-color .2s; }
 header.site.scrolled { border-bottom-color: var(--line); }
-nav.top { display: flex; align-items: center; gap: 22px; height: 66px; }
+nav.top { display: flex; align-items: center; gap: 12px; height: 66px; }
 nav.top .logo, footer.site .logo { display: inline-flex; align-items: center; gap: 10px; font: 700 20px/1 var(--display); letter-spacing: -.01em; text-decoration: none; color: var(--ink); }
 nav.top .logo img, footer.site .logo img { width: 24px; height: 24px; image-rendering: pixelated; }
-nav.top .links { display: flex; align-items: center; gap: 4px; margin-left: 10px; }
+nav.top .links { display: flex; align-items: center; gap: 2px; margin-left: 20px; }
 nav.top .spacer { flex: 1; }
-nav.top a.link { position: relative; text-decoration: none; color: var(--muted); font-size: 15px; font-weight: 500; padding: 8px 10px; border-radius: 8px; }
+/* Rechte Gruppe enger, damit der Kopf ruhig bleibt (Jason 2026-12-12); Name nur als Tooltip am Avatar */
+header.site a.who .name { display: none; }
+nav.top a.link { position: relative; white-space: nowrap; text-decoration: none; color: var(--muted); font-size: 15px; font-weight: 500; padding: 8px 10px; border-radius: 8px; }
 nav.top a.link:hover { color: var(--ink); background: var(--sunk); }
 nav.top a.link.on { color: var(--ink); }
 nav.top .links a.link.on::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -13px; height: 3px; background: var(--signal); }
-nav.top a.admin-tab { color: var(--warn); }
-nav.top a.admin-tab::before { content: ""; display: inline-block; width: 7px; height: 7px; background: var(--warn); margin-right: 7px; vertical-align: 1px; }
+nav.top a.admin-tab { display: inline-flex; align-items: center; gap: 6px; color: var(--warn); }
+nav.top a.admin-tab::before { content: ""; width: 6px; height: 6px; background: var(--warn); flex: none; }
 nav.top a.btn.on { box-shadow: 0 1px 0 var(--ink); transform: translateY(2px); }
 nav.top .who { color: var(--faint); font-size: 14px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 860px) { nav.top .who .name { display: none; } nav.top a.who { padding: 4px; } }
 @media (max-width: 720px) {
-  nav.top { height: auto; flex-wrap: wrap; gap: 8px 10px; padding: 12px 0 0; }
+  nav.top { height: auto; flex-wrap: wrap; gap: 8px 4px; padding: 12px 0 0; }
+  nav.top > .btn, nav.top > a.link { white-space: nowrap; padding-left: 10px; padding-right: 10px; }
+  nav.top .logo { margin-right: auto; }
+  nav.top .spacer { display: none; }
+  nav.top #logout { padding-left: 6px; padding-right: 6px; }
   nav.top .links { order: 10; width: 100%; margin: 0 -10px; overflow-x: auto; scrollbar-width: none; }
   nav.top .links a.link.on::after { bottom: 0; }
   nav.top a.link { font-size: 14.5px; }
@@ -249,15 +255,16 @@ h4.pro-on { display: inline-flex; align-items: center; gap: 6px; padding: 3px 6p
 .announce-link { font-weight: 600; color: var(--ink); }
 .gtag.jam { background: var(--signal); color: var(--ink); }
 /* Laufender Game Jam im Menü: eigener Name, bunt, nur solange er offen ist */
-nav.top .links a.jam-now { display: inline-flex; align-items: center; gap: 7px; margin: 0 4px; padding: 5px 12px; border-radius: 999px; font-weight: 700; color: #1c2420; white-space: nowrap;
+nav.top a.jam-now { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; padding: 4px 11px; border-radius: 999px; font: 700 13.5px/1.3 var(--font); color: #1c2420; text-decoration: none; white-space: nowrap;
   background: linear-gradient(90deg, #a9dc76, #ffd166, #ff8fab, #8ecdf7, #a9dc76); background-size: 300% 100%; animation: jamflow 6s linear infinite; box-shadow: 0 2px 0 #1c2420; border: 1.5px solid #1c2420; }
-nav.top .links a.jam-now[hidden] { display: none; }
-nav.top .links a.jam-now:hover { filter: saturate(1.25); transform: translateY(-1px); }
-nav.top .links a.jam-now.on::after { display: none; }
-.jam-dot { width: 8px; height: 8px; border-radius: 50%; background: #e63946; box-shadow: 0 0 0 0 rgba(230, 57, 70, .6); animation: jampulse 1.6s ease-out infinite; }
+nav.top a.jam-now[hidden] { display: none; }
+nav.top .links a.jam-now { margin: 0 6px 0 10px; flex: none; }
+nav.top a.jam-now .jam-name { overflow: hidden; text-overflow: ellipsis; }
+nav.top a.jam-now:hover { filter: saturate(1.25); transform: translateY(-1px); }
+.jam-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #e63946; box-shadow: 0 0 0 0 rgba(230, 57, 70, .6); animation: jampulse 1.6s ease-out infinite; }
 @keyframes jamflow { to { background-position: 300% 0; } }
 @keyframes jampulse { 0% { box-shadow: 0 0 0 0 rgba(230, 57, 70, .6); } 80%, 100% { box-shadow: 0 0 0 7px rgba(230, 57, 70, 0); } }
-@media (prefers-reduced-motion: reduce) { nav.top .links a.jam-now, .jam-dot { animation: none; } }
+@media (prefers-reduced-motion: reduce) { nav.top a.jam-now, .jam-dot { animation: none; } }
 @media (max-width: 720px) { .viewas { position: static; } }
 
 /* ---------- Plan comparison (plans.js) and usage meters ---------- */
