@@ -11,7 +11,7 @@ const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
 const ALL = ["qr", "make-own", "metrics", "store", "backup", "betrieb", "konto", "limits", "hosting", "moderation", "chat-upload", "multi-file", "security", "oauth", "bausteine", "leaderboard",
-  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten", "bezahlung", "privat", "kontoseite", "aufraeumen", "einspruch", "entwickler", "spielbearbeiten", "party"];
+  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten", "bezahlung", "privat", "kontoseite", "aufraeumen", "einspruch", "entwickler", "spielbearbeiten", "party", "jams"];
 const SLOW = ["ui", "spielseiten", "onboarding", "hosting", "demo-spiel"]; // langsamste zuletzt in der Liste = zuerst gestartet
 const SDK = ["party", "bausteine", "leaderboard", "configurator", "hosting", "demo-spiel", "vorlage", "wortfilter", "security", "multi-file", "privat", "qr", "make-own"];
 const DASHBOARD = ["ui", "hosting", "multi-file", "pro-vorteile", "address", "leaderboard", "onboarding", "privat", "kontoseite", "spielbearbeiten", "qr", "make-own"];
@@ -38,7 +38,7 @@ const RULES = [
   [/^public\/account\.html$/, ["ui", "onboarding", "admin-panel", "konto", "bezahlung", "kontoseite", "entwickler"]],
   [/^public\/(admin\.html|admin-more\.js)$/, ["admin-panel", "moderation", "ui", "backup", "konto", "aufraeumen", "einspruch", "metrics"]],
   [/^public\/connect\.html$/, ["oauth", "onboarding"]],
-  [/^public\/(customize|game-tools)\.js$|^public\/game-edit\.html$/, ["configurator", "spielbearbeiten", "spielseiten", "ui"]],
+  [/^public\/(customize|game-tools)\.js$|^public\/game-edit\.html$/, ["configurator", "spielbearbeiten", "spielseiten", "ui", "jams"]],
   [/^public\/(discover|game-page|profile)\.html$/, ["spielseiten", "pro-vorteile", "fehlerseiten", "kontoseite", "spielbearbeiten", "qr", "make-own"]],
   [/^public\/example-game\.html$/, ["hosting"]],
   [/^public\/(index|developers)\.html$/, ["ui", "onboarding", "fehlerseiten", "entwickler"]],
@@ -48,6 +48,7 @@ const RULES = [
   [/^public\/(new|publish)\.html$/, ["onboarding", "ui", "multi-file"]],
   [/^public\/report\.html$/, ["moderation"]],
   [/^public\/welcome\.html$/, ["onboarding"]],
+  [/^public\/jams\.js$/, ["jams"]],
   [/^public\/ui\.js$/, ["ui", "onboarding", "spielseiten", "admin-panel", "fehlerseiten", "qr"]],
 ];
 

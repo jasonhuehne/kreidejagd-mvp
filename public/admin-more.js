@@ -185,6 +185,75 @@
     } catch (err) { UI.fail(b, err.message); }
   });
 
+  // ---------- Game Jams und Ankündigungsleiste ----------
+  let jam_ = null;
+  const PHASE = { open: ["active", "Open"], upcoming: ["open", "Upcoming"], ended: ["closed", "Ended"] };
+  const localInput = (t) => { if (!t) return ""; const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+  async function loadJams() {
+    const d = await api("/api/admin/jams");
+    const a = d.announcement || {};
+    if (!$("#annText").closest(".form").contains(document.activeElement)) {
+      $("#annOn").checked = !!a.on; $("#annText").value = a.text || ""; $("#annLink").value = a.link || ""; $("#annLinkText").value = a.linkText || "";
+    }
+    $("#annNow").textContent = d.banner ? `Showing now: “${d.banner.text}”` : "Nothing is shown right now.";
+    $("#jamRows").replaceChildren(...(d.jams.length ? d.jams.map(j => h("tr", { "data-jam": j.slug },
+      h("td", {}, h("strong", {}, j.title), h("div", { class: "muted small mono" }, "/jams/" + j.slug)),
+      h("td", { class: "mono" }, j.tag),
+      h("td", { class: "small" }, when(j.startsAt), " – ", when(j.endsAt)),
+      h("td", {}, j.status === "published" ? pill(PHASE[j.phase][0], PHASE[j.phase][1]) : pill("open", "Draft")),
+      h("td", {}, String(j.entries), j.joined > j.entries ? h("span", { class: "muted small", title: "Joined but hidden right now (private, offline or blocked)" }, ` (+${j.joined - j.entries})`) : null),
+      h("td", {}, h("button", { class: "btn small act-edit", onclick: () => editJam(j) }, "Edit"),
+        j.status === "published" ? h("a", { class: "btn small", href: "/jams/" + j.slug, target: "_blank" }, "View") : null,
+        h("button", { class: "btn small ghost", onclick: async () => {
+          if (!await UI.confirm(`Delete the jam “${j.title}”? Games keep their tag, but the jam page is gone.`, { ok: "Delete jam", danger: true })) return;
+          act(async () => { await api(`/api/admin/jams/${j.id}`, { method: "DELETE" }); if (jam_ && jam_.id === j.id) $("#jamEditor").hidden = true; }, "Jam deleted");
+        } }, "Delete")),
+    )) : [h("tr", {}, h("td", { colspan: 6, class: "muted" }, "No jams yet. Create the first one."))]));
+  }
+  function editJam(j) {
+    jam_ = j || null;
+    $("#jamEditor").hidden = false;
+    $("#jamTitleH").textContent = j ? (j.status === "published" ? "Edit published jam" : "Edit draft jam") : "New jam";
+    $("#jamTitle").value = j ? j.title : ""; $("#jamTag").value = j ? j.tag : ""; $("#jamSlug").value = j ? j.slug : "";
+    $("#jamSlugHint").textContent = j ? j.slug : "…";
+    $("#jamStart").value = localInput(j && j.startsAt); $("#jamEnd").value = localInput(j && j.endsAt);
+    $("#jamSummary").value = j ? j.summary || "" : ""; $("#jamBody").value = j ? j.body || "" : ""; $("#jamBanner").checked = j ? j.banner !== false : true;
+    const pub = !!(j && j.status === "published");
+    $("#jamPublish").textContent = pub ? "Update" : "Publish"; $("#jamUnpublish").hidden = !pub; $("#jamPost").hidden = !j;
+    $("#jamView").hidden = !pub; if (pub) $("#jamView").href = "/jams/" + j.slug;
+    $("#jamTitle").focus();
+  }
+  const jamForm = (status) => ({ title: $("#jamTitle").value, tag: $("#jamTag").value, slug: $("#jamSlug").value || undefined,
+    startsAt: $("#jamStart").value ? new Date($("#jamStart").value).getTime() : null, endsAt: $("#jamEnd").value ? new Date($("#jamEnd").value).getTime() : null,
+    summary: $("#jamSummary").value, body: $("#jamBody").value, banner: $("#jamBanner").checked, ...(status ? { status } : {}) });
+  async function saveJam(status) {
+    const d = jam_ ? await post(`/api/admin/jams/${jam_.id}`, jamForm(status), "PUT") : await post("/api/admin/jams", jamForm(status));
+    editJam(d.jam); loadJams(); return d.jam;
+  }
+  $("#jamNew").addEventListener("click", () => editJam(null));
+  $("#jamClose").addEventListener("click", () => { $("#jamEditor").hidden = true; jam_ = null; });
+  $("#jamSave").addEventListener("click", async (e) => { const b = e.currentTarget; try { await saveJam(); UI.done(b); UI.toast("Jam saved"); } catch (err) { UI.fail(b, err.message); } });
+  $("#jamPublish").addEventListener("click", async (e) => { const b = e.currentTarget; try { const j = await saveJam("published"); UI.toast(`“${j.title}” is live on /jams/${j.slug}`); } catch (err) { UI.fail(b, err.message); } });
+  $("#jamUnpublish").addEventListener("click", async (e) => { const b = e.currentTarget; try { await saveJam("draft"); UI.toast("Jam is a draft again. Its page is offline."); } catch (err) { UI.fail(b, err.message); } });
+  $("#jamPost").addEventListener("click", async (e) => {
+    const b = e.currentTarget;
+    try {
+      await saveJam();
+      const d = await post(`/api/admin/jams/${jam_.id}/post`, {});
+      document.querySelector('#tabs button[data-tab="blog"]').click();
+      edit(d.post);
+      UI.toast("Blog draft created. Check it and publish.");
+    } catch (err) { UI.fail(b, err.message); }
+  });
+  $("#annSave").addEventListener("click", async (e) => {
+    const b = e.currentTarget;
+    try {
+      const d = await post("/api/admin/announcement", { on: $("#annOn").checked, text: $("#annText").value, link: $("#annLink").value, linkText: $("#annLinkText").value }, "PUT");
+      UI.done(b); UI.toast(d.announcement.on ? "Announcement is live" : "Announcement saved (off)"); loadJams();
+    } catch (err) { UI.fail(b, err.message); }
+  });
+
   loaders.mail = loadMail;
   loaders.blog = loadBlog;
+  loaders.jams = loadJams;
 })();

@@ -21,7 +21,8 @@ const { createOAuth, OAuthError } = require("./lib/oauth");
 const { createMailer, createSender } = require("./lib/mail");
 const { createAccount } = require("./lib/account");
 const { createLegal } = require("./lib/legal");
-const { createComms } = require("./lib/comms");
+const { createComms, slugify } = require("./lib/comms");
+const { createJams } = require("./lib/jams");
 const auditLog = require("./lib/audit");
 const markdown = require("./lib/markdown");
 const bundle = require("./lib/bundle");
@@ -132,6 +133,7 @@ function tellOwner(game, what, note = "") {
   }[what];
   if (T) comms.sendSystem(owner, { subject: T[0], body: T[1] }, base, "moderation").catch(() => {});
 }
+const jams = createJams({ store, audit: mod.audit, slugify, tagMaxChars: COMMUNITY.tagMaxChars }); // Game Jams über Tags (lib/jams.js)
 const comms = createComms({ store, sender: createSender({ siteName: CONFIG.siteName, log: (s) => log.always(s) }), siteName: CONFIG.siteName, audit: mod.audit, log });
 const legal = createLegal({ siteName: CONFIG.siteName, gamesOrigin: CONFIG.gamesOrigin });
 if (process.env.NODE_ENV === "production") {
@@ -247,6 +249,7 @@ const games = createGames({
   uploadsPaused: () => mod.settings().killSwitch,
   checkUpload: (draft, files) => ({ ...mod.checkUpload(draft, files), blocks: detectBlocks(files) }), // genutzte Bausteine bei jedem Upload neu erkennen
   afterSave: (g) => { if (mod.offlineReason(g)) relay.closeGame(g.id); covers.afterUpload(g); },
+  tagsChanged: (g, tags, vis) => jams.tagsChanged(g, tags, vis),
 });
 
 // Spielseiten: Profile, Likes, Kommentare (lib/community.js) und Titelbilder (lib/cover.js)
@@ -337,6 +340,7 @@ function gameView(g, req) {
     ...(g.status && g.status !== "active" ? { moderation: { by: g.statusBy === "scan" ? "scan" : g.statusBy === "reports" ? "reports" : "team", note: g.statusNote || "", at: g.statusAt || null,
       appeal: g.appeal && g.appeal.statusAt === g.statusAt ? { status: g.appeal.status, at: g.appeal.at, text: g.appeal.text, answer: g.appeal.answer || "" } : null,
       canAppeal: !(g.appeal && g.appeal.statusAt === g.statusAt) } } : {}),
+    jams: jams.ofGame(g).map(j => ({ slug: j.slug, title: j.title, tag: j.tag })),
     boosted: !!(g.boostedUntil && g.boostedUntil > Date.now()), boostedUntil: g.boostedUntil > Date.now() ? g.boostedUntil : null, pro: perks.isPro(store.userById(g.ownerId)),
     ...(g.warnings && g.warnings.length ? { warnings: g.warnings } : {}),
   };
@@ -350,7 +354,7 @@ function gamePage(g, req, me) {
   const mine = !!me && me.id === g.ownerId;
   return {
     id: v.id, title: v.title, description: v.description || "", tags: v.tags, visibility: v.visibility, url: v.url, page: v.page, cover: v.cover, type: v.type, typeReason: v.typeReason, status: v.status,
-    uses: v.blocks.map(b => BLOCK_LABELS[b] || b), views: v.views, live: v.live, createdAt: v.createdAt, updatedAt: v.updatedAt,
+    uses: v.blocks.map(b => BLOCK_LABELS[b] || b), jams: v.jams, views: v.views, live: v.live, createdAt: v.createdAt, updatedAt: v.updatedAt,
     by: owner && owner.handle && !owner.blocked ? owner.handle : null, pro: v.pro,
     ...community.likeInfo(g.id, me), comments: v.comments, commentsOff: v.commentsOff, ...(v.makeOwn ? { make: makeUrl(g, req) } : {}),
     viewer: me ? { signedIn: true, handle: me.handle || null, mine, admin: isAdmin(me), canComment: !v.commentsOff || mine || isAdmin(me) } : { signedIn: false },
@@ -556,6 +560,54 @@ function sendRss(req, res) {
   res.end(`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>${x(CONFIG.siteName)} blog</title><link>${x(base)}/blog</link><description>News and updates from ${x(CONFIG.siteName)}</description>${items}</channel></rss>`);
 }
 
+// ---------- Game Jams: öffentliche Seiten /jams und /jams/<slug> ----------
+const jamVisible = (g) => g.visibility === "public" && !mod.offlineReason(g) && !(store.userById(g.ownerId) || {}).blocked;
+const adminJam = (j) => ({ ...j, phase: jams.phase(j), entries: jams.entries(j, jamVisible).length, joined: Object.keys(jams.entriesRaw(j)).length });
+const JAM_CSS = `<style>
+.jam-head{margin:28px 0 22px}.jam-head h1{margin:8px 0 8px}.jam-when{display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:var(--muted)}
+.jam-phase{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:999px;background:var(--sunk);color:var(--muted)}
+.jam-phase.open{background:var(--signal);color:var(--ink)}.jam-phase.upcoming{background:var(--signal-soft);color:var(--ink)}
+.jam-list{display:grid;gap:14px;margin-bottom:28px}.jam-card{display:block;text-decoration:none;padding:20px 22px}.jam-card:hover{border-color:var(--line-strong);color:inherit}
+.jam-card h3{margin:6px 0 4px;font:700 22px/1.2 var(--display)}.jam-card p{margin:0;color:var(--muted)}
+.jam-join{padding:20px 22px;margin:0 0 24px}.jam-join ol{margin:8px 0 0;padding-left:20px}.jam-join li{margin:4px 0}
+.jam-tag{font-family:var(--mono);background:var(--signal-soft);padding:1px 8px;border-radius:999px;color:var(--ink)}
+.jam-body{font-size:17px;line-height:1.65;margin-bottom:28px}.jam-body h2,.jam-body h3{font:700 24px/1.25 var(--display);margin:28px 0 8px}
+h2.jam-sec{font:700 24px/1.25 var(--display);margin:30px 0 12px}
+</style>`;
+const jamTime = (t) => `<time datetime="${new Date(t).toISOString()}" data-local>${esc(jams.fmt(t))}</time>`;
+const PHASE_TEXT = { open: "Open now", upcoming: "Coming up", ended: "Ended" };
+function jamCard(j) {
+  const n = jams.entries(j, jamVisible).length;
+  return `<a class="card jam-card" href="/jams/${esc(j.slug)}"><span class="jam-phase ${jams.phase(j)}">${PHASE_TEXT[jams.phase(j)]}</span> <span class="post-date muted small">${jamTime(j.startsAt)} – ${jamTime(j.endsAt)}</span>
+<h3>${esc(j.title)}</h3><p>${esc(j.summary || "")}</p><p class="small" style="margin-top:6px">Tag <span class="jam-tag">${esc(j.tag)}</span> · ${n} ${n === 1 ? "entry" : "entries"}</p></a>`;
+}
+function sendJamIndex(req, res) {
+  const list = jams.listPublic();
+  const group = (ph, h) => { const l = list.filter(j => jams.phase(j) === ph); return l.length ? `<h2 class="jam-sec">${h}</h2><div class="jam-list">${l.map(jamCard).join("")}</div>` : ""; };
+  const body = list.length ? group("open", "Open now") + group("upcoming", "Coming up") + group("ended", "Past jams")
+    : `<div class="card empty-state"><img src="/img/mascot.svg" alt=""><h2>No jams yet</h2><p class="muted">The first game jam is coming. Follow the <a href="/blog">blog</a> to hear about it.</p></div>`;
+  sendPage(req, res, { title: "Game jams", description: `Make a game in a set time, tag it and join. Game jams on ${CONFIG.siteName}.`, canonical: `${appUrl(req)}/jams`, extraHead: JAM_CSS,
+    body: `<div class="wrap narrow"><div class="jam-head"><span class="eyebrow">Game jams</span><h1>Make a game, join the jam</h1><p class="muted">Every jam has a tag. Put your game online, add the tag while the jam is open, and you're in. No sign-up form.</p></div>${body}</div>` });
+}
+function sendJam(req, res, slug) {
+  const j = store.jamBySlug(slug);
+  if (!j || j.status !== "published") return sendErrorPage(req, res, 404);
+  const ph = jams.phase(j), post = j.postId && store.postById(j.postId);
+  const join = ph === "ended" ? `<div class="card jam-join"><strong>This jam has ended.</strong> Entries are closed. Thanks to everyone who joined!</div>`
+    : `<div class="card jam-join"><strong>How to join</strong><ol>
+<li>Make a game with your AI chat. <a href="/#ways">How it works</a></li>
+<li>Put it online and keep it <b>public</b>.</li>
+<li>${ph === "open" ? "Now, while the jam is open" : `Once the jam opens (${jamTime(j.startsAt)})`}, add the tag <span class="jam-tag">${esc(j.tag)}</span> to your game: <a href="/dashboard">Dashboard</a> › + Detailed info › Tags.</li></ol>
+<p class="muted small" style="margin:10px 0 0">The tag only works between ${jamTime(j.startsAt)} and ${jamTime(j.endsAt)}. Remove it and your game leaves the jam.</p></div>`;
+  const url = `${appUrl(req)}/jams/${j.slug}`;
+  sendPage(req, res, { title: j.title, description: j.summary || `Game jam on ${CONFIG.siteName}. Tag your game “${j.tag}” to join.`, canonical: url, extraHead: JAM_CSS + BLOG_CSS, og: { "og:url": url },
+    body: `<div class="wrap"><div class="jam-head"><a class="post-date" href="/jams">← All jams</a><span class="eyebrow" style="display:block;margin-top:10px">Game jam</span><h1>${esc(j.title)}</h1>
+<div class="jam-when"><span class="jam-phase ${ph}">${PHASE_TEXT[ph]}</span><span>${jamTime(j.startsAt)} – ${jamTime(j.endsAt)}</span></div>${j.summary ? `<p class="muted" style="font-size:18px;margin:12px 0 0">${esc(j.summary)}</p>` : ""}</div>
+${join}${j.body ? `<div class="jam-body">${markdown.render(j.body)}</div>` : ""}${post && post.status === "published" ? `<p><a href="/blog/${esc(post.slug)}">Read the announcement on the blog →</a></p>` : ""}
+<h2 class="jam-sec">Entries <span class="muted" id="jamCount"></span></h2><div class="ggrid" id="jamEntries" data-jam="${esc(j.slug)}"></div></div>
+<script src="/jams.js" defer></script>` });
+}
+
 // ---------- Admin-Bereich (nur Admins, nur mit Cookie) ----------
 function adminGame(g, req) {
   const owner = store.userById(g.ownerId);
@@ -741,6 +793,34 @@ async function handleAdmin(req, res, p, admin, url) {
       if (!pm[2] && req.method === "PUT") return json(res, 200, { post: comms.savePost(admin, await readJson(req), post) });
       if (!pm[2] && req.method === "DELETE") { comms.deletePost(admin, post); return json(res, 200, { ok: true }); }
       if (pm[2] && req.method === "POST") return json(res, 201, { campaign: comms.campaignFromPost(admin, post, appUrl(req)) });
+    }
+    // ----- Game Jams und Ankündigungsleiste -----
+    if (p === "/api/admin/jams" && req.method === "GET") return json(res, 200, { jams: store.allJams().map(adminJam), announcement: mod.settings().announcement || null, banner: jams.banner(mod.settings()) });
+    if (p === "/api/admin/jams" && req.method === "POST") return json(res, 201, { jam: adminJam(jams.save(admin, await readJson(req))) });
+    const jm = p.match(/^\/api\/admin\/jams\/(j_[a-f0-9]+)(\/post)?$/);
+    if (jm) {
+      const jam = store.jamById(jm[1]);
+      if (!jam) return fail(res, 404, "Jam not found.");
+      if (!jm[2] && req.method === "PUT") return json(res, 200, { jam: adminJam(jams.save(admin, await readJson(req), jam)) });
+      if (!jm[2] && req.method === "DELETE") { jams.remove(admin, jam); return json(res, 200, { ok: true }); }
+      if (jm[2] && req.method === "POST") {
+        // Blog-Entwurf zum Jam (Ankündigung); danach im Blog-Reiter prüfen und veröffentlichen
+        const base = appUrl(req);
+        const post = comms.savePost(admin, { title: `Game jam: ${jam.title}`, excerpt: jam.summary || `Make a game, tag it “${jam.tag}” and join the jam.`,
+          body: `${jam.summary ? jam.summary + "\n\n" : ""}**When:** ${jams.fmt(jam.startsAt)} to ${jams.fmt(jam.endsAt)}\n\n## How to join\n\n1. Make a game with your AI chat.\n2. Put it online and keep it public.\n3. While the jam is open, add the tag **${jam.tag}** to your game (Dashboard > + Detailed info > Tags). That's it, you're in.\n\n${jam.body ? "## Rules\n\n" + jam.body + "\n\n" : ""}[See the jam and all entries](${base}/jams/${jam.slug})` });
+        store.putJam({ ...store.jamById(jam.id), postId: post.id });
+        return json(res, 201, { post });
+      }
+    }
+    if (p === "/api/admin/announcement" && req.method === "PUT") {
+      const b = await readJson(req);
+      const link = String(b.link || "").trim().slice(0, 300);
+      if (link && !/^(https:\/\/|\/)/.test(link)) return fail(res, 400, "The link must start with https:// or /.");
+      const a = { on: !!b.on, text: String(b.text || "").trim().slice(0, jams.LIMITS.bannerMax), link, linkText: String(b.linkText || "").trim().slice(0, 40), at: Date.now() };
+      if (a.on && !a.text) return fail(res, 400, "Write the announcement text first.");
+      store.updateSettings({ announcement: a });
+      mod.audit(admin.email, a.on ? "announce-on" : "announce-off", "-", a.text);
+      return json(res, 200, { announcement: a, banner: jams.banner(mod.settings()) });
     }
   } catch (e) { if (e.status) return fail(res, e.status, e.message); throw e; }
   if (p === "/api/admin/notifications" && req.method === "GET") return json(res, 200, { notifications: store.notifications(100) });
@@ -995,6 +1075,20 @@ async function handle(req, res) {
   }
 
   // ----- Blog (öffentlich, serverseitig gerendert für Suchmaschinen und Link-Vorschauen) -----
+  const jr = p.match(/^\/jams(?:\/([a-z0-9-]{1,80}))?\/?$/);
+  if (jr && req.method === "GET") return jr[1] ? sendJam(req, res, jr[1]) : sendJamIndex(req, res);
+  if (p === "/api/jams" && req.method === "GET") return json(res, 200, { jams: jams.listPublic().map(j => jams.publicView(j)) });
+  const ja = p.match(/^\/api\/jams\/([a-z0-9-]{1,80})$/);
+  if (ja && req.method === "GET") {
+    const j = store.jamBySlug(ja[1]);
+    if (!j || j.status !== "published") return fail(res, 404, "Jam not found.");
+    return json(res, 200, { jam: jams.publicView(j), games: jams.entries(j, jamVisible).map(g => {
+      const v = gameView(g, req), owner = store.userById(g.ownerId);
+      return { id: v.id, title: v.title, description: v.description, tags: v.tags, jams: v.jams, url: v.url, page: v.page, cover: v.cover, likes: v.likes, type: v.type, views: v.views, live: v.live,
+        by: owner && owner.handle ? owner.handle : null, joinedAt: g.jamEntries[j.id] };
+    }) });
+  }
+  if (p === "/api/announcement" && req.method === "GET") return json(res, 200, { banner: jams.banner(mod.settings()) });
   if (p === "/blog/rss.xml" && req.method === "GET") return sendRss(req, res);
   const bm = p.match(/^\/blog(?:\/([a-z0-9-]{1,80}))?\/?$/);
   if (bm && req.method === "GET") return bm[1] ? sendPost(req, res, bm[1]) : sendBlogIndex(req, res);
@@ -1091,7 +1185,7 @@ async function handle(req, res) {
     const order = perks.discoverOrder(store.publicGames().filter(g => !mod.offlineReason(g)));
     return json(res, 200, { games: order.games.slice(0, 100).map(g => {
       const v = gameView(g, req), owner = store.userById(g.ownerId);
-      return { id: v.id, title: v.title, description: v.description, tags: v.tags, url: v.url, page: v.page, cover: v.cover, likes: v.likes, comments: v.comments,
+      return { id: v.id, title: v.title, description: v.description, tags: v.tags, jams: v.jams, url: v.url, page: v.page, cover: v.cover, likes: v.likes, comments: v.comments,
         type: v.type, by: owner && owner.handle && !owner.blocked ? owner.handle : null, views: v.views, live: v.live, updatedAt: v.updatedAt,
         pro: v.pro, ...(order.boosted.has(g.id) ? { boosted: true } : {}) };
     }).filter(g => { const o = store.userById(store.gameById(g.id).ownerId); return !(o && o.blocked); }) });

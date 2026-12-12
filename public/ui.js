@@ -35,13 +35,14 @@
     if (s < 86400) return `${Math.round(s / 3600)} h ago`; return new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" });
   }
   // Game card used on the landing page and on Discover: links to the game's page (cover, description, likes, comments)
+  const jamOf = (g, t) => (g.jams || []).find((j) => j.tag === t);
   function gameCard(g) {
     const live = g.live && g.live.players;
     return el("a", { class: "gcard", href: g.page || g.url },
       el("div", { class: "thumb" + (g.cover ? " shot" : "") }, el("img", { src: g.cover || thumb(g.id), alt: "", loading: "lazy" })),
       el("div", { class: "meta" },
         el("strong", { textContent: g.title }),
-        (g.tags && g.tags.length) || g.type ? el("span", { class: "gtags" }, ...typeTag(g), ...(g.tags || []).slice(0, 3).map((t) => el("span", { class: "gtag", textContent: t }))) : null,
+        (g.tags && g.tags.length) || g.type ? el("span", { class: "gtags" }, ...typeTag(g), ...(g.tags || []).slice(0, 3).map((t) => el("span", { class: "gtag" + (jamOf(g, t) ? " jam" : ""), title: jamOf(g, t) ? "Entry in the game jam “" + jamOf(g, t).title + "”" : undefined, textContent: t }))) : null,
         live ? el("span", { class: "pill live", textContent: `${live} playing` })
           : el("span", { class: "faint small", textContent: g.likes ? `♥ ${g.likes}` : plural(g.views || 0, "play", "plays") }),
       ),
@@ -251,6 +252,29 @@
     const head = document.querySelector("header.site");
     if (head) head.after(bar); else document.body.prepend(bar);
   }
+  // Ankündigungsleiste unter dem Header (Admin > Jams: eigene Ankündigung oder offener Jam); schließbar, bleibt zu bis zur nächsten
+  const BANNER_KEY = "ui-banner-closed";
+  function announcementBar() {
+    const head = document.querySelector("header.site");
+    if (!head || location.pathname.startsWith("/admin")) return;
+    fetch("/api/announcement").then((r) => (r.ok ? r.json() : {})).then(({ banner: b }) => {
+      if (!b || !b.text || localStorage.getItem(BANNER_KEY) === b.id || document.getElementById("announce")) return;
+      const close = el("button", { type: "button", class: "btn small ghost", "aria-label": "Close announcement", textContent: "✕" });
+      const bar = el("div", { class: "announce", id: "announce", role: "region", "aria-label": "Announcement" },
+        el("div", { class: "wrap row" }, el("span", { class: "announce-text", textContent: b.text }),
+          b.link ? el("a", { class: "announce-link", href: b.link, textContent: (b.linkText || "Learn more") + " →" }) : null, el("span", { class: "spacer" }), close));
+      close.onclick = () => { try { localStorage.setItem(BANNER_KEY, b.id); } catch { /* privat */ } bar.remove(); };
+      (document.getElementById("viewAs") || head).after(bar);
+    }).catch(() => {});
+  }
+  // Zeiten, die der Server in UTC schreibt, in der Ortszeit des Besuchers zeigen
+  function localTimes() {
+    for (const t of document.querySelectorAll("time[data-local]")) {
+      const d = new Date(t.getAttribute("datetime"));
+      if (!isNaN(d)) { t.title = t.textContent; t.textContent = d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }); }
+    }
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => { announcementBar(); localTimes(); }); else { announcementBar(); localTimes(); }
   const toastAfterReload = (text) => sessionStorage.setItem("ui-toast", text);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initHeader); else initHeader();
 

@@ -86,6 +86,7 @@
       <button data-tab="audit">Audit log</button>
       <button data-tab="mail">Mail</button>
       <button data-tab="blog">Blog</button>
+      <button data-tab="jams">Jams</button>
     </div>
 
     <section data-panel="overview">
@@ -249,6 +250,49 @@
         <div class="card"><h2>Preview</h2><div class="postprev" id="postPreview"></div></div>
       </div>
     </section>
+
+    <section data-panel="jams" hidden>
+      <div class="card" style="margin-bottom:18px">
+        <h2>Announcement bar</h2>
+        <p class="muted small">Shows under the header on every page (not in games). Visitors can close it. Without your own text, an open jam with “Show in the bar” is announced automatically (and an upcoming one 7 days before it starts).</p>
+        <div class="form">
+          <label class="qe-check"><input type="checkbox" id="annOn"> Show my own announcement</label>
+          <label>Text <span class="muted small">(max. 200 characters)</span><input type="text" id="annText" maxlength="200"></label>
+          <div class="cols"><label>Link <span class="muted small">(optional, https://… or /path)</span><input type="text" id="annLink" maxlength="300" placeholder="/jams"></label>
+          <label>Link text <input type="text" id="annLinkText" maxlength="40" placeholder="Learn more"></label></div>
+          <div class="row-btns"><button class="btn primary" id="annSave" type="button">Save</button></div>
+          <p class="muted small" id="annNow"></p>
+        </div>
+      </div>
+      <div class="filters"><button class="btn primary" id="jamNew" type="button">New jam</button><a class="btn small ghost" href="/jams" target="_blank">Open jams page</a></div>
+      <div class="card"><table><thead><tr><th>Jam</th><th>Tag</th><th>When</th><th>Status</th><th>Entries</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="jamRows"></tbody></table></div>
+      <div class="card" id="jamEditor" hidden style="margin-top:18px">
+        <h2 id="jamTitleH">New jam</h2>
+        <p class="muted small">Games join by getting the tag while the jam is open (start to end). Before and after, the tag is refused. Only public games can join. Times are in your local time.</p>
+        <div class="form">
+          <label>Title <input type="text" id="jamTitle" maxlength="80" placeholder="Winter Jam"></label>
+          <div class="cols">
+            <label>Tag <span class="muted small">(2–20 letters, numbers, spaces, hyphens)</span><input type="text" id="jamTag" maxlength="21" placeholder="winterjam"></label>
+            <label>Address <span class="muted small">/jams/<span id="jamSlugHint">…</span></span><input type="text" id="jamSlug" maxlength="60" placeholder="made from the title"></label>
+          </div>
+          <div class="cols">
+            <label>Starts <input type="datetime-local" id="jamStart"></label>
+            <label>Ends <input type="datetime-local" id="jamEnd"></label>
+          </div>
+          <label>Short summary <span class="muted small">(theme, one or two sentences)</span><input type="text" id="jamSummary" maxlength="300"></label>
+          <label>Rules and details <span class="muted small">(Markdown)</span><textarea id="jamBody" rows="10"></textarea></label>
+          <label class="qe-check"><input type="checkbox" id="jamBanner" checked> Show in the announcement bar while open</label>
+          <div class="row-btns">
+            <button class="btn" id="jamSave" type="button">Save</button>
+            <button class="btn primary" id="jamPublish" type="button">Publish</button>
+            <button class="btn" id="jamUnpublish" type="button" hidden>Unpublish</button>
+            <button class="btn" id="jamPost" type="button" hidden>Write blog post</button>
+            <a class="btn ghost" id="jamView" target="_blank" hidden>View</a>
+            <button class="btn ghost" id="jamClose" type="button">Close</button>
+          </div>
+        </div>
+      </div>
+    </section>
   </div>
 </div>
 </main>
@@ -283,7 +327,8 @@ const ACTIONS = { report: "Report", "auto-hide": "Taken offline automatically", 
   "account-create": "Account created", login: "Signed in", "api-key": "API key created", "oauth-connect": "AI app connected",
   "game-upload": "Game uploaded", "game-update": "New version", "game-title": "Title changed", "game-visibility": "Visibility changed", "game-address": "Address changed", "game-delete-own": "Game deleted by owner",
   "mail-direct": "Email sent", "mail-draft": "Mail drafted", "newsletter-send": "Newsletter sent", "mail-notice": "Service notice sent", subscribe: "Newsletter on", unsubscribe: "Newsletter off",
-  "post-create": "Post created", "post-edit": "Post edited", "post-publish": "Post published", "post-unpublish": "Post unpublished", "post-delete": "Post deleted" };
+  "post-create": "Post created", "post-edit": "Post edited", "post-publish": "Post published", "post-unpublish": "Post unpublished", "post-delete": "Post deleted",
+  "jam-create": "Jam created", "jam-edit": "Jam edited", "jam-publish": "Jam published", "jam-unpublish": "Jam unpublished", "jam-delete": "Jam deleted", "announce-on": "Announcement on", "announce-off": "Announcement off" };
 let reasons = {}, overview = null, tab = "overview";
 
 // Kleiner DOM-Helfer: Texte immer per textContent, damit Titel/Meldungen keinen Code einschleusen
@@ -639,7 +684,7 @@ const loaders = { overview: loadOverview, reports: loadReports, games: loadGames
 async function refresh(auto = false) {
   await loadOverview().catch(() => {});
   // Audit-Log nicht automatisch neu laden (sonst springt "Load more" zurück)
-  if (tab !== "overview" && !(auto && (tab === "audit" || tab === "mail" || tab === "blog"))) await loaders[tab]().catch((e) => console.warn(e));
+  if (tab !== "overview" && !(auto && (tab === "audit" || tab === "mail" || tab === "blog" || tab === "jams"))) await loaders[tab]().catch((e) => console.warn(e));
 }
 $("#tabs").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-tab]"); if (!b) return;

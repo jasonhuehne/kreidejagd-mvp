@@ -135,7 +135,9 @@ async function load() {
   const by = $("#by");
   by.replaceChildren(...(G.by ? [UI.avatar(G.by, 28), UI.el("span", {}, "by ", UI.el("a", { href: "/u/" + G.by, textContent: G.by })), G.pro ? UI.el("span", { class: "pro-badge", title: "Pro creator", textContent: "Pro" }) : null].filter(Boolean) : [UI.el("span", { textContent: "by a creator without a public profile" })]));
   $("#uses").replaceChildren(...G.uses.map((u) => UI.el("span", { class: "pill", textContent: u })));
-  $("#tags").replaceChildren(...UI.typeTag(G), ...(G.tags || []).map((t) => UI.el("span", { class: "gtag", textContent: t })));
+  // Jam-Tag führt zur Jam-Seite (Teilnahme an einem Game Jam)
+  $("#tags").replaceChildren(...UI.typeTag(G), ...(G.tags || []).map((t) => { const j = (G.jams || []).find((x) => x.tag === t);
+    return j ? UI.el("a", { class: "gtag jam", href: "/jams/" + j.slug, title: "Entry in the game jam “" + j.title + "”", textContent: t + " · jam entry" }) : UI.el("span", { class: "gtag", textContent: t }); }));
   $("#play").href = G.url;
   $("#make").hidden = !G.make; if (G.make) $("#make").href = G.make;
   $("#reportGame").href = "/report?game=" + G.id;
