@@ -40,9 +40,6 @@
   .data-row > div { flex: 1; min-width: 240px; }
   .data-row + .data-row { border-top: 1px solid var(--line, #e3e6e1); padding-top: 14px; margin-top: 10px; }
   .sub-h { font-size: 15px; margin: 18px 0 8px; }
-  .accents { display: flex; gap: 8px; flex-wrap: wrap; }
-  .accents button { width: 34px; height: 34px; border-radius: 9px; border: 2px solid transparent; cursor: pointer; box-shadow: inset 0 0 0 3px var(--surface); }
-  .accents button[aria-pressed="true"] { border-color: var(--ink); }
   .pgames { list-style: none; margin: 0; padding: 0; }
   .pgames li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line, #e3e6e1); flex-wrap: wrap; }
   .pgames li:last-child { border-bottom: 0; }
@@ -52,6 +49,11 @@
   .kv { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 10px 16px; align-items: center; margin: 0; }
   .kv dt { color: var(--muted); font-size: 14px; }
   .kv dd { margin: 0; overflow-wrap: anywhere; }
+  .kv input, .kv textarea { width: 100%; max-width: 420px; }
+  .kv .help { display: block; color: var(--muted); font-size: 13px; margin-top: 3px; }
+  .prof-head { display: flex; gap: 14px; align-items: center; margin-bottom: 16px; }
+  .prof-head .avatar { width: 48px; height: 48px; border-radius: 10px; image-rendering: pixelated; }
+  .edit-row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
   .usage { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px 28px; }
   .usage .top { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; margin-bottom: 6px; }
   .usage .hint { color: var(--muted); font-size: 13px; margin-top: 4px; }
@@ -77,29 +79,15 @@
   </div>
 
   <div class="acc">
-    <nav aria-label="Account sections"><a href="#profile">Profile</a><a href="#account">Account</a><a href="#plan">Plan &amp; billing</a><a href="#usage">Usage</a><a href="#email">Emails</a><a href="#devices">Devices</a><a href="#data">Your data</a></nav>
+    <nav aria-label="Account sections"><a href="#profile">Profile &amp; account</a><a href="#plan">Plan &amp; billing</a><a href="#usage">Usage</a><a href="#email">Emails</a><a href="#devices">Devices</a><a href="#data">Your data</a></nav>
     <div>
       <section id="profile">
-        <div class="sh"><h2>Public profile</h2></div>
-        <div class="card profile-card" id="profCard"><p class="muted">Loading…</p></div>
+        <div class="sh"><h2>Profile &amp; account</h2><span class="spacer"></span><button class="btn small" type="button" id="editBtn" hidden>Edit</button></div>
+        <div class="card" style="padding:18px 22px" id="profCard"><p class="muted">Loading…</p></div>
         <div class="card" style="padding:18px 22px;margin-top:12px" id="profLook" hidden>
-          <h3 class="sub-h" style="margin-top:0">Profile color</h3>
-          <div class="accents" id="accents" role="group" aria-label="Profile color"></div>
-          <h3 class="sub-h">Games on your profile</h3>
+          <h3 class="sub-h" style="margin-top:0">Games on your profile</h3>
           <p class="small muted" style="margin:0 0 6px">Only public games can show up. Hide the ones you don't want there, and pin one to the top.</p>
           <ul class="pgames" id="pgames"></ul>
-        </div>
-      </section>
-
-      <section id="account">
-        <div class="sh"><h2>Account</h2></div>
-        <div class="card" style="padding:18px 22px">
-          <dl class="kv">
-            <dt>Email</dt><dd id="accEmailRow"><strong id="emailAddr"></strong> <span class="muted small">Only you see this address.</span></dd>
-            <dt>Member since</dt><dd id="since">–</dd>
-            <dt>Account ID</dt><dd><span class="mono small" id="accId"></span> <span class="muted small">Give this to support if you need help.</span></dd>
-          </dl>
-          <div id="emailChange" style="margin-top:14px"></div>
         </div>
       </section>
 
@@ -175,37 +163,75 @@ async function api(path, opts = {}) {
   return d;
 }
 
-// Öffentliches Profil: Benutzername (Profil-Link /u/<name>) und kurzer Text; die E-Mail bleibt privat
+// Profil & Account: eine Ansicht mit allen Daten. "Edit" schaltet in den Bearbeitungszustand, "Save" speichert alles
+// und zeigt wieder die Ansicht (Jason 2026-12-12). Einzige Stelle, an der man Profil und E-Mail ändert.
+let editing = false;
 function renderProfile(me) {
-  const card = $("#profCard");
-  const name = UI.el("input", { type: "text", id: "profHandle", value: me.handle || "", maxLength: 20, placeholder: "Pick a username, e.g. pixel_fox", autocomplete: "off", "aria-label": "Username" });
-  const bio = UI.el("input", { type: "text", id: "profBio", value: me.bio || "", maxLength: 200, placeholder: "A few words about you (optional, no links)", "aria-label": "About you" });
-  const save = UI.el("button", { class: "btn primary small", type: "submit", textContent: "Save" });
-  const form = UI.el("form", {}, name, bio, save);
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    try { const r = await UI.run(save, () => api("/api/profile", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ handle: name.value.trim(), bio: bio.value }) }), { toast: "Profile saved" });
-      me.handle = r.handle; me.bio = r.bio; renderProfile(me); renderLook(me); UI.flash(card);
-      // Von einer Spielseite hergekommen (Benutzername zum Kommentieren): zurück dorthin
-      const back = new URLSearchParams(location.search).get("back");
-      if (back && /^\/[^/\\]/.test(back)) { UI.toastAfterReload("Username saved. You can comment now!"); location.href = back; }
-    } catch {}
-  });
+  const card = $("#profCard"), btn = $("#editBtn");
   const link = $("#profLink");
   link.hidden = !me.handle; if (me.handle) link.href = "/u/" + me.handle;
   $("#accName").textContent = me.handle || "Your account";
   $("#accAvatar").replaceChildren(me.handle ? UI.avatar(me.handle, 56) : UI.el("img", { src: "/img/mascot-wave.svg", alt: "", width: 56, height: 56 }));
-  card.replaceChildren(me.handle ? UI.avatar(me.handle, 48) : UI.el("img", { class: "avatar", src: "/img/mascot.svg", alt: "", width: 48, height: 48 }),
-    UI.el("div", { style: "flex:1;min-width:240px" },
-      UI.el("p", { class: "small muted", style: "margin:0 0 8px", textContent: me.handle ? "Others see this name on your games and comments. Your email always stays private." : "You need a username to comment and like. It also shows as the creator on your game pages." }), form));
+  // Ohne Benutzername gleich bearbeiten (Kommentieren, Liken und das Profil brauchen ihn)
+  if (!me.handle && !editing && !me._askedName) { me._askedName = true; editing = true; }
+  btn.hidden = editing;
+  const mailLocked = me.test || me.adminEmail;
+  const dd = (...k) => UI.el("dd", {}, ...k);
+  const help = (t) => UI.el("span", { class: "help", textContent: t });
+  if (!editing) {
+    card.replaceChildren(
+      UI.el("dl", { class: "kv" },
+        UI.el("dt", { textContent: "Username" }), dd(me.handle ? UI.el("strong", { textContent: me.handle }) : UI.el("span", { class: "muted", textContent: "Not set yet" }), help("Shown on your games, comments and your profile page.")),
+        UI.el("dt", { textContent: "About you" }), dd(me.bio ? UI.el("span", { textContent: me.bio }) : UI.el("span", { class: "muted", textContent: "Nothing yet" })),
+        UI.el("dt", { textContent: "Email" }), dd(UI.el("span", { id: "emailAddr", textContent: me.email }), me.pendingEmail ? help(`Waiting for you to confirm ${me.pendingEmail}. Check that inbox.`) : help("Only you see this. You sign in with it.")),
+        UI.el("dt", { textContent: "Member since" }), dd(UI.el("span", { id: "since", textContent: me.createdAt ? longDay(me.createdAt) : "–" })),
+        UI.el("dt", { textContent: "Account ID" }), dd(UI.el("span", { class: "mono small", id: "accId", textContent: me.id || "" }), help("Give this to support if you need help."))));
+    return;
+  }
+  const name = UI.el("input", { type: "text", id: "profHandle", value: me.handle || "", maxLength: 20, placeholder: "e.g. pixel_fox", autocomplete: "off" });
+  const bio = UI.el("textarea", { id: "profBio", rows: 2, maxLength: 200, placeholder: "A few words about you (optional, no links)" });
+  bio.value = me.bio || "";
+  const mail = UI.el("input", { type: "email", id: "profEmail", value: me.email, autocomplete: "email", disabled: !!mailLocked });
+  const save = UI.el("button", { class: "btn primary small", type: "submit", textContent: "Save" });
+  const cancel = UI.el("button", { class: "btn small ghost", type: "button", textContent: "Cancel", hidden: !me.handle, onclick: () => { editing = false; renderProfile(me); } });
+  const form = UI.el("form", {},
+    UI.el("dl", { class: "kv" },
+      UI.el("dt", {}, UI.el("label", { htmlFor: "profHandle", textContent: "Username" })), dd(name, help("3 to 20 characters: letters, numbers and _. Also your profile link.")),
+      UI.el("dt", {}, UI.el("label", { htmlFor: "profBio", textContent: "About you" })), dd(bio),
+      UI.el("dt", {}, UI.el("label", { htmlFor: "profEmail", textContent: "Email" })), dd(mail, help(mailLocked ? (me.test ? "Test accounts have no real email address." : "Admin account: the operator sets this address.") : "A new address only counts after you click the link we send there.")),
+      UI.el("dt", { textContent: "Member since" }), dd(me.createdAt ? longDay(me.createdAt) : "–"),
+      UI.el("dt", { textContent: "Account ID" }), dd(UI.el("span", { class: "mono small", textContent: me.id || "" }))),
+    UI.el("div", { class: "edit-row" }, cancel, save));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const newMail = mail.value.trim().toLowerCase();
+    try {
+      await UI.run(save, async () => {
+        if (name.value.trim() !== (me.handle || "") || bio.value !== (me.bio || "")) {
+          const r = await api("/api/profile", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ handle: name.value.trim(), bio: bio.value }) });
+          me.handle = r.handle; me.bio = r.bio;
+        }
+        if (!mailLocked && newMail && newMail !== me.email) {
+          const r = await api("/api/me/email-change", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: newMail }) });
+          me.pendingEmail = r.sentTo;
+        }
+      }, { done: "Saved" });
+      editing = false; renderProfile(me); renderLook(me); UI.flash(card);
+      UI.toast(me.pendingEmail === newMail && newMail !== me.email ? `Saved. We sent a confirmation link to ${newMail}.` : "Saved");
+      // Von einer Spielseite hergekommen (Benutzername zum Kommentieren): zurück dorthin
+      const back = new URLSearchParams(location.search).get("back");
+      if (back && /^\/[^/\\]/.test(back) && me.handle) { UI.toastAfterReload("Username saved. You can comment now!"); location.href = back; }
+    } catch {}
+  });
+  card.replaceChildren(form);
+  name.focus();
 }
+$("#editBtn").addEventListener("click", () => { editing = true; renderProfile(window.ME); });
 
-
-// Profil-Darstellung: Farbe und welche öffentlichen Spiele das Profil zeigt (Reihenfolge: angeheftetes zuerst)
-const ACCENTS = { green: "#3bb36b", blue: "#3d7be0", violet: "#8a5cd6", orange: "#e08a2e", pink: "#d65c9a", slate: "#5f6a63" };
+// Welche öffentlichen Spiele das Profil zeigt (angeheftetes zuerst)
 async function saveLook(me, patch, msg) {
   try { const r = await api("/api/profile", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(patch) });
-    Object.assign(me, { accent: r.accent, hiddenGames: r.hiddenGames, pinnedGame: r.pinnedGame }); UI.toast(msg); }
+    Object.assign(me, { hiddenGames: r.hiddenGames, pinnedGame: r.pinnedGame }); UI.toast(msg); }
   catch (e) { UI.fail(null, e.message); }
   renderLook(me);
 }
@@ -213,9 +239,6 @@ function renderLook(me) {
   const box = $("#profLook");
   box.hidden = !me.handle; // erst mit Benutzername gibt es ein öffentliches Profil
   if (!me.handle) return;
-  $("#accents").replaceChildren(...Object.entries(ACCENTS).map(([name, hex]) => UI.el("button", { type: "button", title: name[0].toUpperCase() + name.slice(1),
-    "aria-label": name, "aria-pressed": String((me.accent || "green") === name), style: `background:${hex}`,
-    onclick: () => saveLook(me, { accent: name }, "Profile color saved") })));
   const list = (me.games || []).filter(g => g.visibility === "public");
   const hidden = new Set(me.hiddenGames || []);
   $("#pgames").replaceChildren(...(list.length ? list.map(g => {
@@ -228,32 +251,6 @@ function renderLook(me) {
     if (me.pinnedGame === g.id) kids.push(UI.el("button", { class: "btn small ghost", type: "button", textContent: "Unpin", onclick: () => saveLook(me, { pinnedGame: null }, "Unpinned") }));
     return UI.el("li", {}, ...kids);
   }) : [UI.el("li", { class: "muted small", textContent: "No public games yet. Make a game public in your dashboard to show it here." })]));
-}
-
-// Account: E-Mail ändern (Bestätigung per Link an die neue Adresse), Mitglied seit, Account-ID
-function renderAccount(me) {
-  $("#emailAddr").textContent = me.email;
-  $("#since").textContent = me.createdAt ? longDay(me.createdAt) : "–";
-  $("#accId").textContent = me.id || "";
-  const box = $("#emailChange");
-  if (me.test || me.adminEmail) { box.replaceChildren(UI.el("p", { class: "muted small", style: "margin:0", textContent: me.test ? "Test accounts have no real email address." : "This is a platform admin account. Its email is set by the operator." })); return; }
-  const start = UI.el("button", { class: "btn small", type: "button", textContent: "Change email" });
-  start.addEventListener("click", () => {
-    const input = UI.el("input", { type: "email", placeholder: "new@example.com", autocomplete: "email", "aria-label": "New email address", style: "flex:1;min-width:220px" });
-    const send = UI.el("button", { class: "btn small primary", type: "submit", textContent: "Send confirmation link" });
-    const form = UI.el("form", { style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center" }, input, send,
-      UI.el("button", { class: "btn small ghost", type: "button", textContent: "Cancel", onclick: () => renderAccount(me) }));
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      try {
-        const r = await UI.run(send, () => api("/api/me/email-change", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: input.value.trim() }) }), { done: "Sent" });
-        box.replaceChildren(UI.el("p", { class: "small", style: "margin:0", textContent: `We sent a link to ${r.sentTo}. Click it within 15 minutes to switch. Until then you keep using ${me.email}.` }));
-      } catch {}
-    });
-    box.replaceChildren(UI.el("p", { class: "muted small", style: "margin:0 0 8px", textContent: "We send a link to the new address. Your email only changes when you click it. You then sign in with the new address." }), form);
-    input.focus();
-  });
-  box.replaceChildren(start);
 }
 
 // Nutzung gegen die Grenzen des Plans (früher im Dashboard; nur hier, nicht doppelt)
@@ -290,7 +287,7 @@ async function load() {
   const [me, mine] = await Promise.all([api("/api/me"), api("/api/games")]);
   me.games = mine.games || [];
   $("#accEmail").textContent = me.handle ? "Your profile, plan and settings in one place" : "Pick a username so others can see who made your games.";
-  renderAccount(me);
+  window.ME = me;
   renderUsage(me);
   renderLook(me);
   renderProfile(me);
@@ -380,7 +377,7 @@ $("#signOutOthers").addEventListener("click", async (e) => {
 // Account löschen: zur Sicherheit die eigene E-Mail-Adresse eintippen
 $("#deleteBtn").addEventListener("click", async (e) => {
   const btn = e.currentTarget;
-  const typed = await UI.ask(`This deletes your account, all your games (with their links, likes, comments and leaderboards) and your comments. It can't be undone. Tip: download your data first. Type your email address (${$("#emailAddr").textContent}) to confirm.`, { placeholder: "you@example.com", ok: "Delete account" });
+  const typed = await UI.ask(`This deletes your account, all your games (with their links, likes, comments and leaderboards) and your comments. It can't be undone. Tip: download your data first. Type your email address (${window.ME.email}) to confirm.`, { placeholder: "you@example.com", ok: "Delete account" });
   if (typed == null) return;
   try {
     await UI.run(btn, () => api("/api/me/delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: typed }) }), { done: "Deleted" });

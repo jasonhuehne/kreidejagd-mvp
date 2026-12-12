@@ -75,18 +75,16 @@ async function startServer(dataDir) {
     // ---------- Profil-Darstellung ----------
     const up = async (title) => (await (await fetch(B + "/api/games", { method: "POST", headers: { ...nh, "content-type": "text/html" }, body: `<!doctype html><title>${title}</title><p>${title}</p>` })).json()).id;
     const g1 = await up("One"), g2 = await up("Two"), g3 = await up("Three");
-    r = await post(nh, "/api/profile", { accent: "neon" }, "PUT"); assert.equal(r.status, 400);
-    r = await post(nh, "/api/profile", { accent: "violet", hiddenGames: [g2, "fremd"], pinnedGame: g3 }, "PUT");
+    r = await post(nh, "/api/profile", { hiddenGames: [g2, "fremd"], pinnedGame: g3 }, "PUT");
     assert.equal(r.status, 200);
     const look = await r.json();
-    assert.deepEqual(look.hiddenGames, [g2], "fremde IDs fliegen raus"); assert.equal(look.pinnedGame, g3); assert.equal(look.accent, "violet");
+    assert.deepEqual(look.hiddenGames, [g2], "fremde IDs fliegen raus"); assert.equal(look.pinnedGame, g3); assert.equal(look.accent, undefined, "keine Profilfarbe (Jason)");
     const prof = await (await fetch(B + "/api/page/user/anna_games")).json();
-    assert.equal(prof.accent, "violet");
     assert.deepEqual(prof.games.map(g => g.id), [g3, g1], "ausgeblendet weg, angeheftet zuerst");
     assert.equal(prof.games[0].pinned, true);
     const bh = await login("ben@example.com");
     r = await post(bh, "/api/profile", { handle: "ben_b", pinnedGame: g1 }, "PUT"); assert.equal(r.status, 404, "fremdes Spiel anheften");
-    ok("Profil-Darstellung: Farbe aus fester Liste, Spiele ausblenden und anheften, nur eigene Spiele");
+    ok("Profil-Darstellung: Spiele ausblenden und anheften, nur eigene Spiele");
 
     // ---------- Oberfläche ----------
     const { chromium } = require("playwright");
@@ -98,16 +96,28 @@ async function startServer(dataDir) {
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(B + "/account");
     await page.waitForSelector("#usageBox .m");
+    // Ansicht: alle Daten oben, keine Eingabefelder, bis man "Edit" drückt
     assert.equal(await page.textContent("#emailAddr"), "anna.new@example.com");
+    assert.match(await page.textContent("#profCard"), /anna_games[\s\S]*Member since[\s\S]*Account ID/);
+    assert.equal(await page.locator("#profCard input, #profCard textarea").count(), 0, "Ansicht ohne Felder");
     assert.match(await page.textContent("#usageBox"), /Games\s*3 of/);
-    assert.equal(await page.locator("#accents button").count(), 6);
-    assert.equal(await page.getAttribute("#accents button[aria-label=violet]", "aria-pressed"), "true");
+    assert.equal(await page.locator("#accents").count(), 0, "keine Profilfarbe");
     assert.equal(await page.locator("#pgames li").count(), 3);
-    for (const id of ["profile", "account", "plan", "usage", "email", "devices", "data"]) assert.ok(await page.locator("section#" + id).count(), id);
-    await page.click("#emailChange button");
-    await page.fill("#emailChange input", "third@example.com");
-    await page.click("#emailChange button[type=submit]");
-    await page.waitForFunction(() => /We sent a link to third@example.com/.test(document.querySelector("#emailChange").textContent));
+    for (const id of ["profile", "plan", "usage", "email", "devices", "data"]) assert.ok(await page.locator("section#" + id).count(), id);
+    // Bearbeiten: Zustandswechsel, Speichern, wieder Ansicht
+    await page.click("#editBtn");
+    assert.equal(await page.isHidden("#editBtn"), true);
+    await page.fill("#profBio", "I make quiz games");
+    await page.fill("#profEmail", "third@example.com");
+    await page.click("#profCard button[type=submit]");
+    await page.waitForFunction(() => !document.querySelector("#profCard form"));
+    assert.match(await page.textContent("#profCard"), /I make quiz games[\s\S]*Waiting for you to confirm third@example.com/);
+    assert.equal(await page.isVisible("#editBtn"), true);
+    // Abbrechen verwirft Änderungen
+    await page.click("#editBtn");
+    await page.fill("#profBio", "nope");
+    await page.click("#profCard button:has-text('Cancel')");
+    assert.match(await page.textContent("#profCard"), /I make quiz games/);
     await page.goto(B + "/dashboard");
     await page.waitForSelector("#games .game");
     assert.equal(await page.locator("#mGames, #mStorage").count(), 0, "Nutzung nicht doppelt im Dashboard");
