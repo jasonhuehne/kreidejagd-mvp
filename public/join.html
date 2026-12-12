@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Join a game – {{SITE_NAME}}</title>
+<link rel="icon" href="/img/mark.svg">
+<link rel="stylesheet" href="/style.css">
+<style>
+  .box { max-width: 440px; margin: 40px auto 0; text-align: center; padding: 36px 32px; }
+  .box img.m { width: 80px; height: 80px; image-rendering: pixelated; }
+  .box h1 { font-size: 30px; margin: 14px 0 8px; }
+  #code { width: 100%; margin-top: 22px; font: 600 34px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .35em;
+    text-align: center; text-transform: uppercase; padding: 14px 10px 14px calc(10px + .35em); }
+  .box .btn { width: 100%; margin-top: 14px; }
+  #msg .notice { text-align: left; margin-top: 16px; }
+</style>
+</head>
+<body>
+{{HEADER}}
+<main class="page" id="main">
+<div class="wrap">
+  <form class="card box" id="f" action="/join" method="get">
+    <img class="m" src="/img/mascot-wave.svg" alt="">
+    <h1>Join a game</h1>
+    <p class="muted" style="margin:0">Type the code shown on the game screen.</p>
+    <label for="code" class="sr-only">Room code</label>
+    <input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" placeholder="ABCDE" required>
+    <button class="btn primary big" type="submit">Join</button>
+    <div id="msg" role="status"></div>
+  </form>
+</div>
+</main>
+{{FOOTER}}
+<script src="/ui.js"></script>
+<script>
+  const qs = new URLSearchParams(location.search);
+  const input = document.getElementById("code"), msg = document.getElementById("msg");
+  // Codes never contain I, L, O, 0 or 1 (easy to mix up), so those can't be typed
+  const clean = (v) => v.toUpperCase().replace(/[^ABCDEFGHJKMNPQRSTUVWXYZ23456789]/g, "").slice(0, 5);
+  if (qs.get("code")) input.value = clean(qs.get("code"));
+  if (qs.get("missing")) msg.replaceChildren(UI.el("div", { class: "notice err", textContent: "No open game with this code. Check the code on the screen, or ask the host to open a new room." }));
+  else if (input.value.length === 5) location.replace("/join/" + input.value);
+  input.addEventListener("input", () => { input.value = clean(input.value); });
+  document.getElementById("f").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const c = clean(input.value);
+    if (c.length !== 5) { msg.replaceChildren(UI.el("div", { class: "notice err", textContent: "Codes have 5 letters or numbers." })); return; }
+    location.href = "/join/" + c;
+  });
+  if (!qs.get("missing")) input.focus();
+</script>
+</body>
+</html>

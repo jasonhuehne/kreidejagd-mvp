@@ -58,12 +58,16 @@ The platform offers building blocks. **Use only the ones this game needs**; each
 | **Chat** | players should talk (word games, social games) | `room.chat.send`, `room.chat.onMessage`, or `Multiplayer.chatBox(room)` |
 | **Moderation** | any game with chat or strangers | `room.kick(peer)`, `room.mute(peer)` (host only) |
 | **Leaderboard** | scores worth keeping between sessions (high scores, best times) | `Multiplayer.leaderboard(board)`, `Multiplayer.leaderboardBox(board)` |
+| **Screen + phones** | one shared screen (TV, laptop) shows the game, everyone plays on their phone (party style) | `Multiplayer.join({ as: "screen" })`, `room.isScreen`, `room.players()`, `room.code`, `room.joinPage`, `room.qrUrl` |
+| **Timers** | answer time, drawing time, countdowns the same for everyone | `room.startTimer(name, s)`, `room.timeLeft(name)`, `room.onTimer(fn)`, `room.now()` |
+| **Secret info** | roles (spy, impostor), hidden words, cards in hand | `room.setSecret(peer, data)` (host), `room.secret`, `room.onSecret(fn)` |
+| **Submissions & votes** | everyone answers/draws/votes, nobody sees the others until the reveal | `room.submit(key, v)`, `room.vote(key, choice)`, `room.waitingFor(key)`, `room.reveal(key)`, `room.tally(key)` |
 
-A reaction game needs only the core. A quiz needs host + shared state + lobby. Don't add chat to a game that doesn't need it.
+A reaction game needs only the core. A quiz needs host + shared state + lobby. A party game on a TV with phones as controllers needs screen + host + shared state, usually also timers and submissions. Don't add chat to a game that doesn't need it.
 
 Names and titles are checked for insults on the server (player names, leaderboard names, the game title, the own address); harmless words pass. Don't put insults into a game's `<title>` or default names, or the upload is refused.
 
-{{SITE_NAME}} reads the game's code on every upload to see which blocks it uses. Shared state, chat and the leaderboard only work for games whose HTML/JS files contain the calls (`setState`/`onState`, `chatBox`/`room.chat.send`, `Multiplayer.leaderboard`/`leaderboardBox`), and the dashboard offers "Customize" only for the ready-made views the game uses. So write these calls out plainly, don't build their names from strings, and when you add a block later, upload the new version.
+{{SITE_NAME}} reads the game's code on every upload to see which blocks it uses. Shared state, chat, the leaderboard, secret info and submissions only work for games whose HTML/JS files contain the calls (`setState`/`onState`, `chatBox`/`room.chat.send`, `Multiplayer.leaderboard`/`leaderboardBox`, `setSecret`/`onSecret`, `room.submit("key", …)`/`vote`/`onSubmit`/`waitingFor`; timers count as shared state), and the dashboard offers "Customize" only for the ready-made views the game uses. So write these calls out plainly, don't build their names from strings, and when you add a block later, upload the new version.
 
 ### Getting the room
 
@@ -119,6 +123,78 @@ The lobby shows the room code, an invite link, the players with names, a name fi
 | `room.onError(e => …)` | Errors from the server, e.g. `{ code: "name_not_allowed" }` when a player picks an insulting name (the name stays as it was; the ready-made lobby shows a hint). |
 | `room.chat.send(text)` / `room.chat.onMessage(m => …)` / `room.chat.messages()` | Chat. `m = { id, from, name, text, at }`, or `{ system: true, text }` for notices like "you are muted". Links are removed and insults are replaced with `***` on the server. New players see the last messages. |
 | `Multiplayer.chatBox(room)` | Ready-made small chat window (bottom left, collapsible, with a "report" link per message). The platform also shows a small bar in the bottom right corner. Keep about 120 px free at the bottom of the page (e.g. `padding-bottom`) so neither covers a button on a phone. |
+
+### Party games: one screen, phones as controllers (on {{SITE_NAME}} only)
+
+The big screen opens the room with `as: "screen"`. It is **not a player** (not in `room.players()`, doesn't count towards the player limit, may join a locked room) and becomes the **host**. Players open {{BASE_URL}}/join on their phone and type the 5-letter code, or scan the QR code, and land in the same room as normal players.
+
+```js
+// Phones that come from the join page or QR code have ?room= in the link. Everyone else picks on the start screen:
+// "Show on this screen" (TV/laptop) or "Play on this device".
+const viaCode = new URLSearchParams(location.search).has("room");
+const asScreen = !viaCode && await askShowOrPlay();       // your own start screen with two big buttons
+const room = await Multiplayer.join(asScreen ? { as: "screen" } : {});
+if (room.isScreen) {
+  codeEl.textContent = room.code;                          // e.g. "KXQPA"
+  urlEl.textContent = room.joinPage.replace(/^https?:\/\//, ""); // the platform's join page
+  qrImg.src = room.qrUrl;                                  // QR code image that opens the room directly (or qrBox.innerHTML = room.qrSvg())
+  room.onPeers(() => renderPlayers(room.players()));       // players only, without screens
+} else {
+  Multiplayer.keepAwake();                                 // phone screen stays on while the page is visible
+  showController();
+}
+```
+
+Or use the ready-made lobby on the screen: `Multiplayer.lobby({ as: "screen", title: "Quiz Night", minPlayers: 3 })` shows the join page, code and QR code instead of the invite button; the screen presses Start. Phones use `Multiplayer.lobby({ title: "Quiz Night" })` or their own view. A second screen is allowed ({{MAX_SCREENS}} per room on the free plan), e.g. a reloaded TV. Without a screen the same game works as before: the first player is host.
+
+Phone helpers: `Multiplayer.keepAwake()` (screen stays on; returns a function to stop, or `false` if the browser can't) and `Multiplayer.vibrate(80)` (does nothing on iPhones).
+
+### Timers and server time
+
+`room.now()` is the server clock in ms, the same on every device. Timers live in the shared state, so everyone sees the same countdown, late joiners too, and a new host can continue it:
+
+```js
+if (room.isHost) room.startTimer("answer", 30);           // 30 seconds for everyone
+setInterval(() => timerEl.textContent = Math.ceil(room.timeLeft("answer") / 1000), 200);
+room.onTimer((name) => { if (name === "answer" && room.isHost) revealAnswers(); }); // fires on every device once per run
+room.pauseTimer("answer"); room.resumeTimer("answer"); room.stopTimer("answer");
+room.timer("answer");                                      // { left, duration, paused, running } or null
+```
+
+Timers appear in `room.state` as keys starting with `$timer:`; ignore those when you loop over the state. Never use `Date.now()` for shared deadlines.
+
+### Secret info per player
+
+The host gives each player data that only that player receives (roles, a secret word, cards in hand). It survives a short reconnect. Up to {{SECRET_KB}} KB per player.
+
+```js
+// host
+for (const p of room.players()) room.setSecret(p.peer, { role: p.peer === spyId ? "spy" : "crew", word: p.peer === spyId ? null : word });
+// every player
+room.onSecret((s) => showRole(s));   // also room.secret
+```
+
+Never put secrets into `room.state`, presence or broadcast messages: everyone can read those.
+
+### Submissions and votes
+
+For "everyone answers, then reveal": the **host** (the screen) sees every value immediately, the submitter sees their own, everyone else only sees **that** someone submitted. `reveal` shows all values to everyone.
+
+```js
+// player (phone)
+room.submit("answer", textInput.value);      // again = change your answer; null = withdraw
+room.vote("best", somePeerId);               // same as submit, for votes
+// host / screen
+room.onSubmit((key, from, value) => {
+  showWaiting(room.waitingFor(key));         // ids of players who haven't submitted yet
+  if (room.allSubmitted(key)) room.reveal(key);
+});
+room.onReveal((key, all) => showAnswers(all)); // { peerId: value } for everyone
+room.tally("best");                          // [{ choice, count, voters }], most votes first
+room.clearSubmissions("answer");             // host: next round (without a key: all)
+```
+
+`room.submissions(key)` returns `{ peerId: value }`, with `true` for values you can't see yet. Only players can submit (not screens). Up to {{SUBMIT_KEYS}} keys at once per room and {{SUBMIT_KB}} KB per value: reuse keys like `"answer"` and clear them each round. After `reveal`, a key is closed until the host clears it. Submissions, secrets and the screen role are lost after a server update (rare): then the host starts the round again.
 
 ### Leaderboard (on {{SITE_NAME}} only, works without a room)
 
@@ -185,13 +261,14 @@ When the host changes (`onHost`), the new host continues from `room.state`; noth
 
 ## Limits (the server enforces them)
 
-{{MAX_PLAYERS}} players per room. Messages up to {{MAX_MESSAGE_KB}} KB, about {{MSGS_PER_SECOND}} per second per player (more are dropped). Presence up to {{MAX_PRESENCE_KB}} KB, shared state up to {{STATE_KB}} KB, chat lines up to {{CHAT_CHARS}} characters and {{CHAT_PER_SECOND}} per second. Rooms without any message for {{IDLE_MIN}} minutes close. Design for these numbers; never work around them by sending more often.
+{{MAX_PLAYERS}} players per room (screens don't count, up to {{MAX_SCREENS}} per room). Messages up to {{MAX_MESSAGE_KB}} KB, about {{MSGS_PER_SECOND}} per second per player (more are dropped). Presence up to {{MAX_PRESENCE_KB}} KB, shared state up to {{STATE_KB}} KB, chat lines up to {{CHAT_CHARS}} characters and {{CHAT_PER_SECOND}} per second. Rooms without any message for {{IDLE_MIN}} minutes close. Design for these numbers; never work around them by sending more often.
 
 ## Checklist before publishing
 
 - Opens without errors when there is no room (single player or "invite friends to start").
 - Works with 2 players in two browser tabs with the same link, and with a third player who joins mid-game.
 - Host leaving does not freeze the game.
+- Screen + phones: try it with one tab as screen and two phone-sized tabs that join with the code.
 - Uses only the building blocks it needs (no chat in a game that doesn't need one).
 - Clear title in `<title>`, short `<meta name="description" content="…">` (shown on the game's page and on Discover; max 500 characters, no links, no rude words). The start screen should look good without other players: {{SITE_NAME}} takes a screenshot of it as the game's cover picture.
 - Works on phones: responsive layout, touch input, no hover-only controls.

@@ -28,6 +28,26 @@
  *   room.me.name / room.setName("Lea")             // Spielername (gefiltert), peers() enthält name
  *   room.chat.send("hi") / room.chat.messages() / room.chat.onMessage(m => …)  // m = { id, from, name, text, at }
  *
+ * Party-Bausteine (Bildschirm + Handys, Timer, Geheimes, Abgaben):
+ *   const room = await Multiplayer.join({ as: "screen" })  // Fernseher/Laptop: zählt nicht als Spieler, wird Host
+ *   room.role / room.isScreen                      // "player" | "screen"
+ *   room.players()                                 // nur Spieler (ohne Bildschirme), inkl. dir selbst (me: true)
+ *   room.code / room.joinPage / room.joinUrl       // Code + Beitrittsseite fürs Handy
+ *   room.qrUrl / room.qrSvg()                      // QR-Code zu joinUrl: als Bild-Adresse (<img src>) oder als <svg>-Text
+ *   room.now()                                     // Serverzeit in ms, für alle gleich
+ *   room.startTimer("answer", 30) / pauseTimer / resumeTimer / stopTimer
+ *   room.timeLeft("answer")  // ms · room.onTimer((name) => …) wenn ein Timer abläuft
+ *   room.setSecret(peerId, { role: "spy" })        // nur Host: nur dieser Spieler bekommt die Daten
+ *   room.secret / room.onSecret(d => …)            // eigene geheime Daten
+ *   room.submit("answer", "Paris")                 // Abgabe: Host sieht den Wert, andere nur DASS abgegeben wurde
+ *   room.vote("best", peerId)                      // Stimme (= submit)
+ *   room.submissions("answer")                     // { peerId: wert } (Host / nach reveal) bzw. { peerId: true }
+ *   room.waitingFor("answer") / room.allSubmitted("answer")
+ *   room.onSubmit((key, from, value) => …) / room.reveal("answer") / room.onReveal((key, all) => …)
+ *   room.tally("best")                             // [{ choice, count, voters }] meiste Stimmen zuerst
+ *   room.clearSubmissions("answer")                // nur Host; ohne Schlüssel: alle
+ *   Multiplayer.keepAwake() / Multiplayer.vibrate(200)  // Handy als Controller: Bildschirm bleibt an, kurze Vibration
+ *
  * Bestenliste (dauerhaft, pro Spiel, ohne Account; pro Name zählt der Bestwert):
  *   const lb = Multiplayer.leaderboard("main", { order: "desc" })   // "asc" z. B. für Zeiten
  *   await lb.submit(1234, { name: "Lea" })        // -> { rank, best, improved }
@@ -84,6 +104,11 @@
     presence_too_large: (m) => `Presence was dropped: larger than ${m.max} bytes.`,
     state_too_large: (m) => `The shared state change was rejected: state would be larger than ${m.max} bytes.`,
     not_used: (m) => `The ${m.block} block isn't enabled for this game, because its code doesn't call it. Upload a version that uses it.`,
+    secret_too_large: (m) => `room.setSecret was rejected: more than ${m.max} bytes for one player.`,
+    submit_too_large: (m) => `room.submit was rejected: a value may have at most ${m.max} bytes.`,
+    too_many_keys: (m) => `room.submit was rejected: at most ${m.max} different submission keys per room. Call room.clearSubmissions(key) when a round is over.`,
+    submit_closed: (m) => `room.submit("${m.key}") was rejected: this round was already revealed. The host calls room.clearSubmissions("${m.key}") to start a new one.`,
+    not_player: "Screens can't submit or vote; only players can.",
     name_not_allowed: "That name was rejected by the word filter.",
   };
   function devHint(code, m = {}) {
@@ -111,7 +136,9 @@
     if (roomId) roomId = String(roomId).trim().toUpperCase(); // Codes gelten ohne Groß-/Kleinschreibung
     // Ohne Raum im Link landen alle in der Standard-Lobby des Spiels ("MAIN"). Eine weitere Lobby mit eigenem Code
     // gibt es nur auf Wunsch (join({ newRoom: true })), begrenzt durch die Anzahl Lobbys pro Spiel (Plan).
-    if (!roomId && opts.newRoom) {
+    const asScreen = opts.as === "screen";
+    // Ein Bildschirm macht ohne Code im Link seinen eigenen Raum auf (wie beim Fernseher-Partyspiel)
+    if (!roomId && (opts.newRoom || asScreen)) {
       roomId = randomRoomId();
       url.searchParams.set("room", roomId);
       try { history.replaceState(null, "", url); } catch { /* manche Sandboxen erlauben das nicht */ }
@@ -121,7 +148,7 @@
     const game = opts.game || global.MULTIPLAYER_GAME; // vom Hosting gesetzt: Räume gehören zu diesem Spiel
     let myName = opts.name || loadName();
     const accessKey = opts.key || global.MULTIPLAYER_KEY; // private Spiele: geheimer Schlüssel aus dem Link (vom Hosting gesetzt)
-    const baseUrl = `${server}?room=${encodeURIComponent(roomId)}${game ? `&game=${encodeURIComponent(game)}` : ""}${accessKey ? `&key=${encodeURIComponent(accessKey)}` : ""}`;
+    const baseUrl = `${server}?room=${encodeURIComponent(roomId)}${game ? `&game=${encodeURIComponent(game)}` : ""}${accessKey ? `&key=${encodeURIComponent(accessKey)}` : ""}${asScreen ? "&as=screen" : ""}`;
 
     return new Promise((resolve, reject) => {
       const peers = new Map();            // peerId -> { peer, presence }
@@ -131,6 +158,10 @@
       const stateListeners = new Set(), hostListeners = new Set(), lobbyListeners = new Set();
       let state = {}, host = null, lobby = { maxPlayers: 16, locked: false, started: false };
       let chatLog = [], muted = new Set(), singleRoom = false;
+      let role = asScreen ? "screen" : "player", joinCode = null, clockOffset = 0, bestRtt = Infinity, secret = null;
+      const subs = new Map();             // key -> { revealed, d: { peerId: wert }, hidden: Set(peerId) } (hidden = abgegeben, Wert verdeckt)
+      const secretListeners = new Set(), submitListeners = new Set(), revealListeners = new Set(), timerListeners = new Set();
+      const timerFired = new Map(), timerTimeouts = new Map(); // name -> Ende, für das onTimer schon kam / lokaler Wecker
       const chatListeners = new Set(), errorListeners = new Set();
       let namePrev = null;
       let ws = null;
@@ -169,7 +200,7 @@
       }
 
       function list() {
-        return [...peers.values()].map(p => ({ peer: p.peer, name: p.name, presence: p.presence, ...(muted.has(p.peer) ? { muted: true } : {}) }));
+        return [...peers.values()].map(p => ({ peer: p.peer, name: p.name, presence: p.presence, role: p.role || "player", ...(muted.has(p.peer) ? { muted: true } : {}) }));
       }
       function emitPeers() {
         const l = list();
@@ -185,7 +216,40 @@
         for (const [k, v] of Object.entries(changes)) { if (v === null) delete next[k]; else next[k] = v; }
         state = Object.freeze(next);
         emit(stateListeners, state, changes, from);
+        armTimers();
       }
+      // ----- Timer: liegen im Raumzustand unter "$timer:<name>" ({ ends } in Serverzeit oder { left, paused }) -----
+      const TIMER = "$timer:";
+      const serverNow = () => Date.now() + clockOffset;
+      function timerLeft(name) {
+        const t = state[TIMER + name];
+        if (!t || typeof t !== "object") return 0;
+        if (t.paused) return Math.max(0, t.left || 0);
+        return Math.max(0, (t.ends || 0) - serverNow());
+      }
+      // Jeder Spieler stellt sich einen eigenen Wecker; onTimer kommt pro Timer-Lauf genau einmal
+      function armTimers() {
+        for (const [, h] of timerTimeouts) clearTimeout(h);
+        timerTimeouts.clear();
+        for (const [k, t] of Object.entries(state)) {
+          if (!k.startsWith(TIMER) || !t || t.paused || !t.ends) continue;
+          const name = k.slice(TIMER.length);
+          if (timerFired.get(name) === t.ends) continue;
+          timerTimeouts.set(name, setTimeout(function ring() {
+            const cur = state[TIMER + name];
+            if (!cur || cur.paused || cur.ends !== t.ends) return;
+            const left = cur.ends - serverNow();
+            if (left > 5) { timerTimeouts.set(name, setTimeout(ring, left)); return; } // Uhr wurde nachjustiert
+            timerFired.set(name, t.ends);
+            emit(timerListeners, name);
+          }, Math.max(0, t.ends - serverNow())));
+        }
+      }
+      // ----- Abgaben -----
+      function subOf(key) { let s = subs.get(key); if (!s) { s = { revealed: false, d: {}, hidden: new Set() }; subs.set(key, s); } return s; }
+      const subFrom = (v) => ({ revealed: !!v.revealed, d: { ...(v.d || {}) }, hidden: new Set(v.hidden || []) });
+      const hasSub = (s, id) => !!s && (Object.prototype.hasOwnProperty.call(s.d, id) || s.hidden.has(id));
+      const playerIds = () => [...(me && role === "player" ? [me.id] : []), ...[...peers.values()].filter(p => (p.role || "player") === "player").map(p => p.peer)];
       function setHost(id) { if (id !== host) { host = id; emit(hostListeners, host); } }
       function rawSend(obj) {
         if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
@@ -194,7 +258,7 @@
 
       const room = {
         get id() { return roomId; },
-        get code() { return roomId; },
+        get code() { return joinCode || roomId; },
         get singleRoom() { return singleRoom; }, // Spiel hat nur einen Raum: kein Code nötig, der Link reicht
         get me() { return me; },
         // "connected", "reconnecting" (Verbindung kurz weg, wird automatisch wiederhergestellt) oder "closed"
@@ -218,6 +282,49 @@
         onStatus(fn) { statusListeners.add(fn); return () => statusListeners.delete(fn); },
         send(type, data, to) { rawSend({ t: "msg", type, d: data ?? null, ...(to ? { to } : {}) }); },
         // ---- gemeinsamer Raumzustand ----
+        get role() { return role; },
+        get isScreen() { return role === "screen"; },
+        players() {
+          const mine = me && role === "player" ? [{ peer: me.id, name: me.name, presence: lastPresence === undefined ? null : lastPresence, role, me: true }] : [];
+          return [...mine, ...list().filter(p => p.role === "player")];
+        },
+        // Beitritt am Handy: Beitrittsseite der Plattform + Code, oder direkt per Link/QR-Code
+        get joinPage() { return `${(global.HOST_INFO && global.HOST_INFO.app) || location.origin}/join`; },
+        get joinUrl() { return `${room.joinPage}/${room.code}`; },
+        get qrUrl() { return `${room.joinUrl}.svg`; },
+        qrSvg() { return global.QR ? global.QR.svg(room.joinUrl, { title: "QR code to join" }) : ""; }, // QR-Code als <svg>-Text
+        now() { return serverNow(); },
+        startTimer(name, seconds) { const ms = Math.max(0, Number(seconds) || 0) * 1000; room.setState({ [TIMER + name]: { ends: Math.round(serverNow() + ms), duration: ms } }); },
+        pauseTimer(name) { const t = state[TIMER + name]; if (t && !t.paused) room.setState({ [TIMER + name]: { paused: true, left: timerLeft(name), duration: t.duration } }); },
+        resumeTimer(name) { const t = state[TIMER + name]; if (t && t.paused) room.setState({ [TIMER + name]: { ends: Math.round(serverNow() + (t.left || 0)), duration: t.duration } }); },
+        stopTimer(name) { room.setState({ [TIMER + name]: null }); },
+        timeLeft(name) { return timerLeft(name); },
+        timer(name) { const t = state[TIMER + name]; return t ? { left: timerLeft(name), duration: t.duration || 0, paused: !!t.paused, running: !t.paused && timerLeft(name) > 0 } : null; },
+        onTimer(fn) { timerListeners.add(fn); return () => timerListeners.delete(fn); },
+        setSecret(peerId, data) { rawSend({ t: "secret", peer: peerId, d: data ?? null }); },
+        get secret() { return secret; },
+        onSecret(fn) { secretListeners.add(fn); return () => secretListeners.delete(fn); },
+        submit(key, value) { rawSend({ t: "submit", key: String(key), d: value ?? null }); },
+        vote(key, choice) { room.submit(key, choice); },
+        submissions(key) { const s = subs.get(key); if (!s) return {}; const out = { ...s.d }; for (const id of s.hidden) out[id] = true; return out; },
+        submitted(key, peerId) { return hasSub(subs.get(key), peerId || (me && me.id)); },
+        isRevealed(key) { const s = subs.get(key); return !!s && s.revealed; },
+        waitingFor(key) { const s = subs.get(key); return playerIds().filter(id => !hasSub(s, id)); },
+        allSubmitted(key) { return playerIds().length > 0 && room.waitingFor(key).length === 0; },
+        onSubmit(fn) { submitListeners.add(fn); return () => submitListeners.delete(fn); },
+        reveal(key) { rawSend({ t: "reveal", key: String(key) }); },
+        onReveal(fn) { revealListeners.add(fn); return () => revealListeners.delete(fn); },
+        clearSubmissions(key) { rawSend({ t: "clear", ...(key !== undefined ? { key: String(key) } : {}) }); },
+        tally(key) {
+          const s = subs.get(key), out = new Map();
+          if (!s) return [];
+          for (const [voter, v] of Object.entries(s.d)) {
+            const k = typeof v === "object" ? JSON.stringify(v) : String(v);
+            const e = out.get(k) || { choice: v, count: 0, voters: [] };
+            e.count++; e.voters.push(voter); out.set(k, e);
+          }
+          return [...out.values()].sort((a, b) => b.count - a.count);
+        },
         get state() { return state; },
         setState(changes) {
           if (!changes || typeof changes !== "object" || Array.isArray(changes)) throw new TypeError("setState erwartet ein Objekt");
@@ -294,11 +401,17 @@
               else me.name = m.name;
               applyRate(m.rate, (m.peers || []).length + 1);
               myKey = m.key;
+              if (m.role) role = m.role;
+              joinCode = m.code || null;
+              if (typeof m.now === "number") { clockOffset = m.now - Date.now(); bestRtt = Infinity; syncClock(sock); }
+              secret = m.secret === undefined ? null : m.secret;
+              subs.clear();
+              for (const [k, v] of Object.entries(m.subs || {})) subs.set(k, subFrom(v));
               singleRoom = !!m.singleRoom;
               if (m.room) roomId = m.room; // der Server kann einen anderen Raum zuweisen (z. B. ein Raum pro Spiel)
               attempt = 0; offlineSince = 0;
               peers.clear();
-              for (const p of m.peers) peers.set(p.peer, { peer: p.peer, name: p.name, presence: p.presence });
+              for (const p of m.peers) peers.set(p.peer, { peer: p.peer, name: p.name, presence: p.presence, role: p.role || "player" });
               chatLog = Array.isArray(m.chat) ? m.chat.slice() : [];
               muted = new Set(m.muted || []);
               // Server-Stand gewinnt (auch nach einem Abbruch)
@@ -326,8 +439,40 @@
               emit(stateListeners, state, null, null);
               emit(hostListeners, host);
               emit(lobbyListeners, lobby);
+              emit(secretListeners, secret);
+              armTimers();
               break;
             }
+            case "time":
+              // Uhr nachstellen: die Antwort mit der kürzesten Laufzeit ist am genauesten
+              if (typeof m.c === "number" && typeof m.now === "number") {
+                const rtt = Date.now() - m.c;
+                if (rtt >= 0 && rtt < bestRtt) { bestRtt = rtt; clockOffset = m.now + rtt / 2 - Date.now(); armTimers(); }
+              }
+              break;
+            case "secret":
+              secret = m.d === undefined ? null : m.d;
+              emit(secretListeners, secret);
+              break;
+            case "submit": {
+              const s = subOf(m.key);
+              delete s.d[m.from]; s.hidden.delete(m.from);
+              if (m.hidden) s.hidden.add(m.from); else if (m.d !== null && m.d !== undefined) s.d[m.from] = m.d;
+              emit(submitListeners, m.key, m.from, m.hidden || m.d === null ? undefined : m.d);
+              break;
+            }
+            case "subs": // als neuer Host: alle verdeckten Abgaben
+              for (const [k, v] of Object.entries(m.d || {})) subs.set(k, subFrom(v));
+              break;
+            case "reveal": {
+              const s = subOf(m.key);
+              s.revealed = true; s.d = { ...(m.d || {}) }; s.hidden.clear();
+              emit(revealListeners, m.key, { ...s.d });
+              break;
+            }
+            case "clear":
+              if (m.key === undefined) subs.clear(); else subs.delete(m.key);
+              break;
             case "state":
               // eigene Änderung kommt als Bestätigung zurück; erneut anwenden hält alle in gleicher Reihenfolge
               if (m.d && typeof m.d === "object") applyState(m.d, m.from);
@@ -365,7 +510,7 @@
               emit(errorListeners, { code: m.code, max: m.max });
               break;
             case "join":
-              peers.set(m.peer, { peer: m.peer, name: m.name, presence: null });
+              peers.set(m.peer, { peer: m.peer, name: m.name, presence: null, role: m.role || "player" });
               applyRate();
               emitPeers();
               break;
@@ -414,6 +559,11 @@
           if (restart && attempt < 2) attempt = 2;
           scheduleRetry();
         };
+      }
+
+      // Serverzeit: drei kurze Messungen nach dem Verbinden, die schnellste zählt
+      function syncClock(sock) {
+        [0, 400, 1200].forEach((d) => setTimeout(() => { if (ws === sock && sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify({ t: "time", c: Date.now() })); }, d));
       }
 
       function scheduleRetry(now) {
@@ -727,7 +877,8 @@
     function render() {
       if (room.lobby.started) { overlay.style.display = "none"; return; }
       overlay.style.display = "";
-      const players = [{ peer: room.me.id, name: room.me.name, me: true }, ...room.peers()];
+      // Bildschirme (as: "screen") sind keine Spieler und stehen nicht in der Liste
+      const players = [...(room.isScreen ? [] : [{ peer: room.me.id, name: room.me.name, me: true }]), ...room.peers().filter(p => p.role !== "screen")];
       const n = players.length, max = room.lobby.maxPlayers;
       const linkBtn = el("button", { type: "button", className: "grow", part: "button invite", on: { click: () => copy(room.inviteLink(), linkBtn, "Copy invite link") } }, "Copy invite link");
       const linkOnly = room.singleRoom || room.code === "MAIN" || ui.invite === "link"; // Dashboard: nur Link statt Code
@@ -750,11 +901,18 @@
           : el("span", {}, room.lobby.locked ? "🔒 Room locked" : ""),
         room.singleRoom || ui.newLobby === false ? el("span", {}) : el("span", {},
           el("button", { type: "button", className: "ghost", part: "button new-lobby", on: { click: () => { location.href = newRoomUrl(); } } }, "New lobby"),
-          ui.invite === "link" ? null : el("button", { type: "button", className: "ghost", part: "button join-code", on: { click: () => {
+          ui.invite === "link" || room.isScreen ? null : el("button", { type: "button", className: "ghost", part: "button join-code", on: { click: () => {
             const code = window.prompt ? window.prompt("Room code") : ""; if (code && code.trim()) location.href = newRoomUrl(code);
           } } }, "Join with a code")));
+      // Auf dem Bildschirm: Beitritt am Handy über die Beitrittsseite der Plattform, mit Code und QR-Code
+      const screenInvite = room.isScreen && el("div", { className: "invite", part: "screen-join" },
+        window.QR ? el("div", { className: "qr", part: "qr", role: "img", "aria-label": "QR code to join", style: "width:120px;margin:0;flex:none", innerHTML: room.qrSvg() }) : null,
+        el("div", { style: "min-width:0" },
+          el("p", { style: "margin:0 0 10px;line-height:1.4" }, "Open ", el("b", {}, room.joinPage.replace(/^https?:\/\//, "")), " and type the code, or scan the QR code."),
+          el("div", { className: "tiles", "aria-label": "Room code " + room.code, part: "code" }, ...[...room.code].map(ch => el("span", { className: "tile" }, ch)))));
       card.replaceChildren(head(), el("div", { className: "body" },
-        el("div", {}, el("p", { className: "label" }, linkOnly ? "Invite friends" : "Room code"), invite, qrBox),
+        screenInvite ? el("div", {}, el("p", { className: "label" }, "Join with your phone"), screenInvite)
+          : el("div", {}, el("p", { className: "label" }, linkOnly ? "Invite friends" : "Room code"), invite, qrBox),
         el("div", { className: "sec" }, el("p", { className: "label" }, `Players · ${n}${max < 99 ? " / " + max : ""}`), list,
           hint ? el("p", { className: "msg", role: "alert", part: "notice", style: "margin-top:8px" }, hint) : null),
         el("div", { className: "sec" }, action), foot));
@@ -933,5 +1091,19 @@
     global.addEventListener("message", (e) => { if (e.source === global.parent && e.data && e.data.type === "mp-look-request") send(); });
   }
 
-  global.Multiplayer = { join, lobby, chatBox, leaderboard, leaderboardBox, preview, UI_DEFAULTS };
+  // ---------- Handy als Controller ----------
+  // Bildschirm bleibt an (Wake Lock), solange die Seite sichtbar ist. Gibt eine Funktion zum Beenden zurück; false, wenn der Browser es nicht kann.
+  async function keepAwake() {
+    if (!global.navigator || !navigator.wakeLock) return false;
+    let lock = null, on = true;
+    const get = async () => { try { if (on && document.visibilityState === "visible") lock = await navigator.wakeLock.request("screen"); } catch { /* nicht erlaubt */ } };
+    const vis = () => { if (document.visibilityState === "visible" && (!lock || lock.released)) get(); };
+    document.addEventListener("visibilitychange", vis);
+    await get();
+    return () => { on = false; document.removeEventListener("visibilitychange", vis); if (lock) lock.release().catch(() => {}); };
+  }
+  // Kurze Vibration (z. B. "du bist dran"). iPhones können das im Browser nicht: dann passiert nichts.
+  function vibrate(pattern = 80) { try { return !!(global.navigator && navigator.vibrate && navigator.vibrate(pattern)); } catch { return false; } }
+
+  global.Multiplayer = { join, lobby, chatBox, leaderboard, leaderboardBox, preview, keepAwake, vibrate, UI_DEFAULTS };
 })(window);
