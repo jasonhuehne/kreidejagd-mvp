@@ -90,9 +90,14 @@ const old = (p) => { const t = new Date(Date.now() - 3600 * 1000); fs.utimesSync
     s2.flush();
     fs.mkdirSync(path.join(dataDir, "games", "ghost2", "v1"), { recursive: true }); fs.writeFileSync(path.join(dataDir, "games", "ghost2", "v1", "index.html"), "x");
     await new Promise(r => setTimeout(r, 100));
-    const port = require("./port")();
-    srv = spawn(process.execPath, ["server.js"], { cwd: path.join(__dirname, ".."), env: { ...process.env, NODE_ENV: "", PORT: String(port), DATA_DIR: dataDir, QUIET: "1" }, stdio: ["ignore", "pipe", "pipe"] });
-    await new Promise((res, rej) => { srv.stdout.on("data", (x) => String(x).includes("running") && res()); srv.on("exit", rej); });
+    let port;
+    for (let i = 0; ; i++) { // zufälliger Port kann belegt sein: dann mit neuem Port noch einmal
+      port = require("./port")();
+      srv = spawn(process.execPath, ["server.js"], { cwd: path.join(__dirname, ".."), env: { ...process.env, NODE_ENV: "", PORT: String(port), DATA_DIR: dataDir, QUIET: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+      const up = await new Promise((res) => { srv.stdout.on("data", (x) => String(x).includes("running") && res(true)); srv.on("exit", () => res(false)); });
+      if (up) break;
+      if (i >= 3) throw new Error("Server startet nicht");
+    }
     const B = `http://localhost:${port}`, J = { "x-requested-with": "app", "content-type": "application/json" };
     const login = async (email) => {
       const { devLink } = await (await fetch(B + "/auth/login", { method: "POST", headers: J, body: JSON.stringify({ email }) })).json();

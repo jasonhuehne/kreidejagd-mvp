@@ -114,6 +114,8 @@
                 <option value="flag">Flag only</option>
                 <option value="off">Off</option>
               </select>
+              <label for="emailAdmins">Email admins about reports, offline games, held uploads and appeals<br><span class="muted small">Goes to ADMIN_EMAILS, at most 10 an hour each</span></label>
+              <input type="checkbox" id="emailAdmins" style="justify-self:start">
               <label for="words" style="grid-column:1/-1">Custom terms to flag on upload <span class="muted small">(one per line)</span></label>
               <textarea id="words"></textarea>
             </div>
@@ -346,7 +348,7 @@ async function loadOverview() {
 
   if (document.activeElement.closest(".set") == null) {
     $("#notifyAt").value = s.notifyAt; $("#autoHideAt").value = s.autoHideAt;
-    for (const k of ["minSignedIn", "reporterMinAgeHours", "ignoreAfterDismissed", "protectDaysAfterReview"]) $("#" + k).value = s[k]; $("#scanMode").value = s.scanMode;
+    for (const k of ["minSignedIn", "reporterMinAgeHours", "ignoreAfterDismissed", "protectDaysAfterReview"]) $("#" + k).value = s[k]; $("#scanMode").value = s.scanMode; $("#emailAdmins").checked = s.emailAdmins !== false;
     $("#words").value = (s.blockedWords || []).join("\n");
   }
   $("#origins").textContent = overview.origins.separate
@@ -411,7 +413,7 @@ $("#killBtn").addEventListener("click", () => {
 });
 $("#saveSettings").addEventListener("click", (e) => { const b = e.currentTarget; act(async () => {
   await post("/api/admin/settings", { notifyAt: $("#notifyAt").value, autoHideAt: $("#autoHideAt").value,
-    minSignedIn: $("#minSignedIn").value, reporterMinAgeHours: $("#reporterMinAgeHours").value, ignoreAfterDismissed: $("#ignoreAfterDismissed").value, protectDaysAfterReview: $("#protectDaysAfterReview").value, scanMode: $("#scanMode").value, blockedWords: $("#words").value }, "PUT");
+    minSignedIn: $("#minSignedIn").value, reporterMinAgeHours: $("#reporterMinAgeHours").value, ignoreAfterDismissed: $("#ignoreAfterDismissed").value, protectDaysAfterReview: $("#protectDaysAfterReview").value, scanMode: $("#scanMode").value, emailAdmins: $("#emailAdmins").checked, blockedWords: $("#words").value }, "PUT");
   UI.done(b);
 }, "Rules saved"); });
 $("#markRead").addEventListener("click", () => act(() => post("/api/admin/notifications/read", {}), "All notifications marked as read"));
@@ -439,7 +441,7 @@ function gameButtons(g) {
   if (g.url) out.push(h("a", { class: "btn small", href: g.url, target: "_blank", rel: "noopener" }, "Open"));
   out.push(h("a", { class: "btn small", href: `/api/admin/games/${g.id}/source`, target: "_blank", rel: "noopener" }, "Source"));
   if (g.status !== "blocked") out.push(h("button", { class: "btn small danger act-block", onclick: async () => {
-    const note = await UI.ask(`Block “${g.title}”. Reason (for the audit log):`, { ok: "Block game", placeholder: "e.g. phishing" }); if (note === null) return;
+    const note = await UI.ask(`Block “${g.title}”. Reason (the creator gets it by email, and it's in the audit log):`, { ok: "Block game", placeholder: "e.g. phishing" }); if (note === null) return;
     act(() => post(`/api/admin/games/${g.id}`, { action: "block", note }), `“${g.title}” blocked`);
   } }, "Block"));
   if (g.address) out.push(h("button", { class: "btn small", title: "Back to the random link. The name stays reserved for this game; links with it stop working.", onclick: async () => {
@@ -450,7 +452,16 @@ function gameButtons(g) {
     if (!await UI.confirm(`Release ${g.oldAddresses.join(", ")}? Others can then take these names.`, { ok: "Release names", danger: true })) return;
     act(() => post(`/api/admin/games/${g.id}`, { action: "release-address" }), "Old names released");
   } }, "Release old names"));
-  if (g.status !== "active") out.push(h("button", { class: "btn small act-approve", onclick: () => act(() => post(`/api/admin/games/${g.id}`, { action: "approve" }), `“${g.title}” approved and online`) }, "Approve"));
+  const appeal = g.appeal && g.appeal.status === "open";
+  if (appeal && g.status === "blocked") out.push(h("button", { class: "btn small danger act-decline", onclick: async () => {
+    const note = await UI.ask(`Decline the appeal for “${g.title}”. Answer for the creator (sent by email):`, { ok: "Decline appeal", multiline: true }); if (note === null) return;
+    act(() => post(`/api/admin/games/${g.id}`, { action: "block", note }), "Appeal declined");
+  } }, "Decline appeal"));
+  if (g.status !== "active") out.push(h("button", { class: "btn small act-approve", onclick: async () => {
+    const note = appeal ? await UI.ask(`Accept the appeal: “${g.title}” goes online again. Note for the creator (optional, sent by email):`, { ok: "Accept and approve", multiline: true }) : "";
+    if (note === null) return;
+    act(() => post(`/api/admin/games/${g.id}`, { action: "approve", note }), `“${g.title}” approved and online`);
+  } }, appeal ? "Accept appeal" : "Approve"));
   return out;
 }
 
@@ -458,7 +469,7 @@ function gameButtons(g) {
 async function loadGames() {
   const { games } = await api("/api/admin/games");
   const f = $("#gameFilter").value, q = $("#gameSearch").value.trim().toLowerCase();
-  const list = games.filter(g => (f === "all" || (f === "attention" ? (g.status !== "active" || g.reportsOpen || (g.scan && g.scan.level !== "none" && g.scan.level !== "low")) : g.status === f))
+  const list = games.filter(g => (f === "all" || (f === "attention" ? (g.status !== "active" || g.reportsOpen || (g.appeal && g.appeal.status === "open") || (g.scan && g.scan.level !== "none" && g.scan.level !== "low")) : g.status === f))
     && (!q || [g.title, g.id, g.ownerEmail, g.address || ""].some(x => x.toLowerCase().includes(q))));
   markSort("games");
   $("#games").replaceChildren(...(list.length ? sortList("games", list).map(g => h("tr", { "data-game": g.id },
@@ -468,7 +479,9 @@ async function loadGames() {
           h("span", { class: "muted" }, ` ${Math.max(1, Math.round(f.bytes / 1024))} KB`)))) : null,
       g.scan && g.scan.unchecked ? h("div", { class: "muted small" }, `${g.scan.unchecked} images/sounds not checked`) : null),
     h("td", { class: "small" }, h("button", { class: "linkish", onclick: () => history_("user", g.ownerId) }, g.ownerEmail), g.ownerBlocked ? h("div", {}, pill("blocked", "Account blocked")) : null),
-    h("td", {}, pill(g.status), g.statusBy ? h("div", { class: "muted small" }, "by " + (BY[g.statusBy] || g.statusBy)) : null, g.statusNote ? h("div", { class: "small" }, g.statusNote) : null),
+    h("td", {}, pill(g.status), g.statusBy ? h("div", { class: "muted small" }, "by " + (BY[g.statusBy] || g.statusBy)) : null, g.statusNote ? h("div", { class: "small" }, g.statusNote) : null,
+      g.appeal && g.appeal.status === "open" ? h("div", { class: "small appeal", style: "margin-top:4px;padding:6px 8px;border-left:3px solid var(--warn);background:var(--warn-soft)" }, h("strong", {}, "Appeal: "), g.appeal.text, h("div", { class: "muted small" }, "Approve = accept, Block = decline. Your note goes to the creator.")) :
+      g.appeal ? h("div", { class: "muted small" }, `Appeal ${g.appeal.status}`) : null),
     h("td", {}, g.scan && g.scan.findings.length ? g.scan.findings.map(x => h("div", { class: "find " + x.level }, x.label)) : h("span", { class: "muted small" }, g.scan ? "clean" : "–")),
     h("td", {}, g.reportsOpen ? h("strong", {}, `${g.reportsOpen} open`) : h("span", { class: "muted" }, "0"), g.reportsTotal > g.reportsOpen ? h("div", { class: "muted small" }, `${g.reportsTotal} total`) : null),
     h("td", {}, g.views, g.live.players ? h("div", { class: "small", style: "color:var(--ok)" }, `${g.live.players} live`) : null),
