@@ -52,15 +52,21 @@ async function startServer(dataDir) {
     ok("Make your own im Spiel (HOST_INFO) und auf der Spielseite");
 
     // ---------- Ausblenden nur mit Pro ----------
-    let r = await call(otto, "PATCH", `/api/games/${og.id}`, { hideMakeYourOwn: true });
+    let r = await call(otto, "PATCH", `/api/games/${og.id}`, { hideBanner: true });
     assert.equal(r.status, 403, "Free darf nicht ausblenden");
-    r = await call(pia, "PATCH", `/api/games/${pg.id}`, { hideMakeYourOwn: true });
+    r = await call(pia, "PATCH", `/api/games/${pg.id}`, { hideBanner: true });
     assert.equal(r.status, 200);
-    assert.equal((await r.json()).makeOwn, false);
-    assert.equal((await hostInfo(pg)).make, undefined, "im Spiel weg");
+    const pv = await r.json();
+    assert.equal(pv.makeOwn, false); assert.equal(pv.banner, false); assert.equal(pv.hideBanner, true);
+    const hi = await hostInfo(pg);
+    assert.equal(hi.make, undefined, "im Spiel weg"); assert.equal(hi.page, undefined, "Like weg"); assert.equal(hi.banner, false);
+    assert.ok(hi.report, "Report bleibt");
+    assert.equal((await hostInfo(og)).banner, undefined, "Free: Banner da");
     assert.equal((await (await fetch(B + `/api/page/game/${pg.id}`)).json()).make, undefined, "auf der Spielseite weg");
-    assert.equal((await call(otto, "PATCH", `/api/games/${og.id}`, { hideMakeYourOwn: false })).status, 200, "Einblenden geht immer");
-    ok("Ausblenden: Free 403, Pro blendet im Spiel und auf der Seite aus");
+    assert.equal((await call(otto, "PATCH", `/api/games/${og.id}`, { hideBanner: false })).status, 200, "Einblenden geht immer");
+    // alter Feldname geht weiter (gleiche Bedeutung)
+    assert.equal((await call(otto, "PATCH", `/api/games/${og.id}`, { hideMakeYourOwn: true })).status, 403);
+    ok("Banner ausblenden: Free 403, Pro blendet im Spiel (Hosted with, Make your own, Like) und auf der Seite aus, Report bleibt");
 
     // ---------- /api/make: privat verrät keinen Link ----------
     const priv = await upload(pia, "Secret Game", "private");
@@ -103,17 +109,28 @@ async function startServer(dataDir) {
     // ---------- Edit-Seite: Free ausgegraut mit Pro-Schloss, Pro schaltet ----------
     const op = await (await ctxFor(otto)).newPage(); op.on("pageerror", (e) => errors.push(e.message));
     await op.goto(B + `/games/${og.id}/edit`);
-    await op.waitForSelector("#makeown #makeOwn");
-    assert.ok(await op.isDisabled("#makeOwn") && await op.isChecked("#makeOwn"), "Free: an und gesperrt");
-    assert.ok(await op.isVisible("#makeown .pro-lock"), "Pro-Schloss");
+    await op.waitForSelector("#banner #bannerOn");
+    assert.ok(await op.isDisabled("#bannerOn") && await op.isChecked("#bannerOn"), "Free: an und gesperrt");
+    assert.match(await op.textContent("#banner .pro-lock"), /Remove Hostjam banner/, "Pro-Schloss");
     const pp = await (await ctxFor(pia)).newPage(); pp.on("pageerror", (e) => errors.push(e.message));
     await pp.goto(B + `/games/${pg.id}/edit`);
-    await pp.waitForSelector("#makeown #makeOwn");
-    assert.ok(await pp.isEnabled("#makeOwn") && !(await pp.isChecked("#makeOwn")), "Pro: aus, schaltbar");
-    await pp.check("#makeOwn");
+    await pp.waitForSelector("#banner #bannerOn");
+    assert.ok(await pp.isEnabled("#bannerOn") && !(await pp.isChecked("#bannerOn")), "Pro: aus, schaltbar");
+    await pp.check("#bannerOn");
     await pp.waitForFunction(() => /is shown/.test(document.getElementById("toasts").textContent));
     assert.equal((await (await fetch(B + `/api/page/game/${pg.id}`)).json()).make, `${B}/make?game=${pg.id}`);
     ok("Edit-Seite: Free ausgegraut mit Pro-Schloss, Pro schaltet ein/aus");
+
+    // ---------- Banner im Spiel: groß bei Free, ausgeblendet nur noch Report ----------
+    const shadowText = (pg2) => pg2.evaluate(() => { const r = document.getElementById("__hostbar").shadowRoot; return { cls: r.querySelector(".bar").className, brand: !r.querySelector(".brand").hidden, text: r.querySelector(".bar").innerText }; });
+    const gpFree = await anon.context().newPage(); await gpFree.goto(og.url); await gpFree.waitForSelector("#__hostbar");
+    let bar = await shadowText(gpFree);
+    assert.match(bar.cls, /banner/); assert.ok(bar.brand); assert.match(bar.text, /Hosted with Hostjam/);
+    await call(pia, "PATCH", `/api/games/${pg.id}`, { hideBanner: true });
+    const gpPro = await anon.context().newPage(); await gpPro.goto(pg.url); await gpPro.waitForSelector("#__hostbar");
+    bar = await shadowText(gpPro);
+    assert.doesNotMatch(bar.cls, /banner/); assert.ok(!bar.brand); assert.doesNotMatch(bar.text, /Hosted with|Make your own|Like/); assert.match(bar.text, /Report/);
+    ok("Spiel: Free großer Banner, Pro ausgeblendet = nur Report");
 
     assert.deepEqual(errors, [], "keine Skriptfehler");
     console.log("\nAlle Make-your-own-Tests bestanden.");

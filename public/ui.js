@@ -292,5 +292,41 @@
   const toastAfterReload = (text) => sessionStorage.setItem("ui-toast", text);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initHeader); else initHeader();
 
-  global.UI = { lamp, typeTag, loading, loadError, load, errorText, thumb, el, ago, plural, gameCard, avatar, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, qrDialog, me, toastAfterReload };
+
+  // Seitenleiste mit Sprungmarken (Kontoseite, Edit-Seite): markiert den Abschnitt, der gerade oben steht.
+  // Nach einem Klick bleibt genau der angeklickte Punkt markiert, bis das Scrollen fertig ist und der Nutzer
+  // selbst weiterscrollt (Jason 2026-12-12: vorher sprang die Markierung auf den Punkt darüber).
+  function sectionNav(nav, { offset = 90 } = {}) {
+    if (!nav) return { refresh() {} };
+    let held = null, frame = 0, releaseAt = 0;
+    const links = () => [...nav.querySelectorAll("a[href^='#']")];
+    const set = (cur) => { for (const a of links()) { const on = a === cur; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); } };
+    const mark = () => {
+      const ls = links(); if (!ls.length) return;
+      if (held) return set(held);
+      const line = offset + Math.min(innerHeight * 0.25, 160);
+      let cur = ls[0];
+      for (const a of ls) { const s = document.querySelector(a.hash); if (s && s.getBoundingClientRect().top <= line) cur = a; }
+      if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) cur = ls[ls.length - 1];
+      set(cur);
+    };
+    const release = () => { if (held && Date.now() >= releaseAt) { held = null; } };
+    addEventListener("scroll", () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; mark(); }); }, { passive: true });
+    // Scrollen fertig: Markierung bleibt; erst das nächste Scrollen des Nutzers (Rad, Touch, Tasten) gibt sie frei
+    addEventListener("scrollend", () => { releaseAt = Date.now(); }, { passive: true });
+    for (const ev of ["wheel", "touchstart", "mousedown", "keydown"]) addEventListener(ev, (e) => { if (ev === "keydown" && !/^(Arrow|Page|Home|End| )/.test(e.key)) return; releaseAt = 0; release(); }, { passive: true });
+    nav.addEventListener("click", (e) => {
+      const a = e.target.closest("a[href^='#']"); if (!a) return;
+      const t = document.querySelector(a.hash); if (!t) return;
+      e.preventDefault();
+      held = a; releaseAt = Infinity; set(a);
+      t.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+      history.replaceState(null, "", a.hash);
+      if (!("onscrollend" in window)) setTimeout(() => { releaseAt = Date.now(); }, 900);
+    });
+    mark();
+    return { refresh: mark, select: (hash) => { const a = links().find(l => l.hash === hash); if (a) { held = a; releaseAt = Date.now() + 900; set(a); } } };
+  }
+
+  global.UI = { sectionNav, lamp, typeTag, loading, loadError, load, errorText, thumb, el, ago, plural, gameCard, avatar, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, qrDialog, me, toastAfterReload };
 })(window);

@@ -106,6 +106,14 @@ async function startServer(dataDir) {
     assert.equal(await page.locator("#pgames, #planTable").count(), 0, "keine Profil-Spieleliste, keine Vorteils-Tabelle");
     for (const id of ["profile", "plan", "email", "devices", "data"]) assert.ok(await page.locator("section#" + id).count(), id);
     assert.equal(await page.locator("section#plan #usage").count(), 1, "Plan und Nutzung zusammen");
+    // Seitenleiste: Klick markiert genau den angeklickten Punkt, auch nach dem Scrollen (Jason 2026-12-12)
+    for (const name of ["Emails", "Devices", "Plan & usage", "Emails"]) {
+      await page.click(`.acc nav a:text-is("${name}")`);
+      await page.waitForTimeout(1100);
+      assert.equal(await page.textContent(".acc nav a.on"), name, "markiert: " + name);
+      assert.equal(await page.getAttribute(".acc nav a.on", "aria-current"), "true");
+    }
+    await page.evaluate(() => scrollTo(0, 0));
     // Hinweise stehen rechts neben dem Wert (gleiche Zeile)
     const pos = await page.evaluate(() => { const dd = document.querySelector("#emailAddr").closest("dd"), h = dd.nextElementSibling;
       const a = dd.getBoundingClientRect(), b = h.getBoundingClientRect(); return { right: b.left >= a.right, sameRow: Math.abs(a.top - b.top) < 2 }; });

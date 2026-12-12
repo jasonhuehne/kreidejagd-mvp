@@ -74,7 +74,16 @@
         a:hover { background:rgba(28,36,32,.07); }
         .report, .page { color:#5f6a63; }
         .make { font-weight:600; }
-        @media (max-width: 480px) { .brand span { display:none; } }
+        /* Banner (Free, bzw. solange nicht ausgeblendet; Jason 2026-12-12): größer, voll deckend, Marke in Signalgrün */
+        .bar.banner { font-size:14px; gap:4px; padding:5px; border-radius:12px; opacity:1; background:#fff; border:1.5px solid #1c2420; box-shadow:0 3px 0 #1c2420, 0 6px 18px rgba(0,0,0,.14); }
+        .bar.banner a { padding:7px 10px; border-radius:8px; }
+        .bar.banner .brand { background:#a9dc76; font-weight:700; padding:7px 12px; }
+        .bar.banner .brand:hover { background:#b6e486; }
+        .bar.banner .brand svg { width:18px; height:18px; }
+        .bar.banner button { font-size:14px; padding:7px 12px; border-radius:8px; }
+        .bar.banner .status { padding:7px 10px; }
+        .brand[hidden], .make[hidden], .page[hidden] { display:none; }
+        @media (max-width: 480px) { .brand .long { display:none; } .bar.banner { font-size:13px; } .bar.banner a { padding:6px 8px; } }
         .status { padding:5px 8px; color:#8a5a00; font-weight:600; }
         .status[hidden] { display:none; }
         svg { image-rendering:pixelated; flex:none; }
@@ -96,7 +105,7 @@
         <input readonly>
       </div>
       <div class="bar">
-        <a class="brand" target="_blank" rel="noopener"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" shape-rendering="crispEdges" width="14" height="14" aria-hidden="true"><rect x="1" y="0" width="2" height="1" fill="#1f2a22"/><rect x="5" y="0" width="2" height="1" fill="#1f2a22"/><rect x="0" y="1" width="1" height="1" fill="#1f2a22"/><rect x="1" y="1" width="2" height="1" fill="#a9dc76"/><rect x="3" y="1" width="2" height="1" fill="#1f2a22"/><rect x="5" y="1" width="2" height="1" fill="#a9dc76"/><rect x="7" y="1" width="1" height="1" fill="#1f2a22"/><rect x="1" y="2" width="2" height="1" fill="#1f2a22"/><rect x="3" y="2" width="2" height="1" fill="#a9dc76"/><rect x="5" y="2" width="2" height="1" fill="#1f2a22"/><rect x="3" y="3" width="2" height="1" fill="#1f2a22"/><rect x="0" y="4" width="8" height="1" fill="#1f2a22"/><rect x="0" y="5" width="1" height="1" fill="#1f2a22"/><rect x="1" y="5" width="1" height="1" fill="#a9dc76"/><rect x="2" y="5" width="1" height="1" fill="#ffffff"/><rect x="3" y="5" width="2" height="1" fill="#a9dc76"/><rect x="5" y="5" width="1" height="1" fill="#ffffff"/><rect x="6" y="5" width="1" height="1" fill="#a9dc76"/><rect x="7" y="5" width="1" height="1" fill="#1f2a22"/><rect x="0" y="6" width="1" height="1" fill="#1f2a22"/><rect x="1" y="6" width="6" height="1" fill="#a9dc76"/><rect x="7" y="6" width="1" height="1" fill="#1f2a22"/><rect x="0" y="7" width="8" height="1" fill="#1f2a22"/></svg><span></span></a>
+        <a class="brand" target="_blank" rel="noopener"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" shape-rendering="crispEdges" width="14" height="14" aria-hidden="true"><rect x="1" y="0" width="2" height="1" fill="#1f2a22"/><rect x="5" y="0" width="2" height="1" fill="#1f2a22"/><rect x="0" y="1" width="1" height="1" fill="#1f2a22"/><rect x="1" y="1" width="2" height="1" fill="#a9dc76"/><rect x="3" y="1" width="2" height="1" fill="#1f2a22"/><rect x="5" y="1" width="2" height="1" fill="#a9dc76"/><rect x="7" y="1" width="1" height="1" fill="#1f2a22"/><rect x="1" y="2" width="2" height="1" fill="#1f2a22"/><rect x="3" y="2" width="2" height="1" fill="#a9dc76"/><rect x="5" y="2" width="2" height="1" fill="#1f2a22"/><rect x="3" y="3" width="2" height="1" fill="#1f2a22"/><rect x="0" y="4" width="8" height="1" fill="#1f2a22"/><rect x="0" y="5" width="1" height="1" fill="#1f2a22"/><rect x="1" y="5" width="1" height="1" fill="#a9dc76"/><rect x="2" y="5" width="1" height="1" fill="#ffffff"/><rect x="3" y="5" width="2" height="1" fill="#a9dc76"/><rect x="5" y="5" width="1" height="1" fill="#ffffff"/><rect x="6" y="5" width="1" height="1" fill="#a9dc76"/><rect x="7" y="5" width="1" height="1" fill="#1f2a22"/><rect x="0" y="6" width="1" height="1" fill="#1f2a22"/><rect x="1" y="6" width="6" height="1" fill="#a9dc76"/><rect x="7" y="6" width="1" height="1" fill="#1f2a22"/><rect x="0" y="7" width="8" height="1" fill="#1f2a22"/></svg><span><span class="long">Hosted with </span><b class="name"></b></span></a>
         <span class="status" role="status" hidden></span>
         <a class="make" target="_blank" rel="noopener" hidden>✦ Make your own</a>
         <a class="page" target="_blank" rel="noopener" hidden>♥ Like</a>
@@ -104,7 +113,9 @@
         <button type="button" hidden>Invite players</button>
       </div>`;
     const brand = root.querySelector(".brand");
-    brand.querySelector("span").textContent = "Hosted with " + site;
+    brand.querySelector(".name").textContent = site;
+    // Pro hat den Banner für dieses Spiel ausgeblendet: nur noch Report (und Einladen/Verbindungsstatus) in der kleinen Leiste
+    if (cfg.banner === false) brand.hidden = true; else root.querySelector(".bar").classList.add("banner");
     brand.href = (cfg.app || "") + "/" + (global.MULTIPLAYER_GAME ? "?ref=" + encodeURIComponent(global.MULTIPLAYER_GAME) : "");
     root.querySelector(".report").href = cfg.report || "/report";
     if (cfg.make) { const mk = root.querySelector(".make"); mk.href = cfg.make; mk.hidden = false; mk.title = "Build a game like this with your AI"; }

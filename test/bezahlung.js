@@ -81,17 +81,29 @@ function fakeStripe() {
   };
 }
 
+// Startet den Server. Ist der zufällige Port schon belegt (EADDRINUSE), neuer Versuch mit anderem Port;
+// jeder andere Abbruch wird mit der Server-Ausgabe gemeldet (in CI sonst nicht sichtbar).
 function start(env = {}) {
-  const port = require("./port")();
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "billing-test-"));
-  const srv = spawn(process.execPath, ["server.js"], { cwd: ROOT, env: { ...process.env, NODE_ENV: "", PORT: String(port), DATA_DIR: dataDir, QUIET: "1", ...env }, stdio: ["ignore", "pipe", "pipe"] });
-  let out = "";
-  srv.stdout.on("data", (d) => { out += d; }); srv.stderr.on("data", (d) => { out += d; });
-  const ready = new Promise((res, rej) => {
-    srv.stdout.on("data", () => out.includes("running") && res());
-    srv.on("exit", (code) => rej(Object.assign(new Error("exit " + code), { code, out: () => out })));
-  });
-  return { base: `http://localhost:${port}`, srv, ready, out: () => out };
+  const s = { out: () => "" };
+  const once = () => {
+    const port = require("./port")();
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "billing-test-"));
+    const srv = spawn(process.execPath, ["server.js"], { cwd: ROOT, env: { ...process.env, NODE_ENV: "", PORT: String(port), DATA_DIR: dataDir, QUIET: "1", ...env }, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    srv.stdout.on("data", (d) => { out += d; }); srv.stderr.on("data", (d) => { out += d; });
+    Object.assign(s, { base: `http://localhost:${port}`, srv, out: () => out });
+    return new Promise((res, rej) => {
+      srv.stdout.on("data", () => out.includes("running") && res());
+      srv.on("exit", (code) => rej(Object.assign(new Error(`exit ${code}\n${out.slice(-2000)}`), { code, out: () => out })));
+    });
+  };
+  s.ready = (async () => {
+    for (let i = 0; ; i++) {
+      try { return await once(); }
+      catch (e) { if (i >= 3 || !/EADDRINUSE/.test(e.out())) throw e; }
+    }
+  })();
+  return s;
 }
 
 async function helpers(B) {

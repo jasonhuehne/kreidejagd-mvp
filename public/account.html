@@ -14,9 +14,7 @@
   .hello .spacer { flex: 1; }
   .back { font-size: 14px; color: var(--muted); text-decoration: none; }
   .acc { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 32px; align-items: start; }
-  .acc nav { position: sticky; top: 90px; display: grid; gap: 2px; }
-  .acc nav a { text-decoration: none; color: var(--muted); font-weight: 500; padding: 8px 12px; border-radius: 8px; }
-  .acc nav a:hover, .acc nav a.on { color: var(--ink); background: var(--sunk); }
+  .acc nav { position: sticky; top: 90px; }
   section { margin-bottom: 40px; scroll-margin-top: 90px; }
   .sh { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
   .sh h2 { margin: 0; font-size: 22px; }
@@ -83,7 +81,7 @@
   </div>
 
   <div class="acc">
-    <nav aria-label="Account sections"><a href="#profile">Profile &amp; account</a><a href="#plan">Plan &amp; usage</a><a href="#email">Emails</a><a href="#devices">Devices</a><a href="#data">Your data</a></nav>
+    <nav class="side-nav" aria-label="Account sections"><a href="#profile">Profile &amp; account</a><a href="#plan">Plan &amp; usage</a><a href="#email">Emails</a><a href="#devices">Devices</a><a href="#data">Your data</a></nav>
     <div>
       <section id="profile">
         <div class="sh"><h2>Profile &amp; account</h2><span class="spacer"></span><button class="btn small" type="button" id="editBtn" hidden>Edit</button></div>
@@ -362,9 +360,7 @@ $("#deleteBtn").addEventListener("click", async (e) => {
 });
 
 // Seitenleiste: aktuellen Abschnitt markieren
-const links = [...document.querySelectorAll(".acc nav a")];
-const mark = () => { let cur = links[0]; for (const a of links) if (document.querySelector(a.hash).getBoundingClientRect().top < 140) cur = a; links.forEach(a => a.classList.toggle("on", a === cur)); };
-addEventListener("scroll", mark, { passive: true }); mark();
+UI.sectionNav(document.querySelector(".acc nav"));
 
 // Newsletter an/aus (Zustimmung, standardmäßig aus)
 (async () => {

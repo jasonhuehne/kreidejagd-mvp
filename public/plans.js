@@ -20,11 +20,10 @@
       ["Scores per leaderboard", num(p.free.leaderboardEntries), num(p.pro.leaderboardEntries)],
       ["Own address (my-game.…)", yes(p.free.customAddress), yes(p.pro.customAddress)],
       ["Private games (secret link)", yes(p.free.privateGames), yes(p.pro.privateGames)],
-      ["Without “Hosted with” footer", "–", "✓"],
       ["Boost a game on Discover (24 h, move it any time)", yes(p.free.boost), yes(p.pro.boost)],
       ["Stats per game (30 days)", yes(p.free.stats), yes(p.pro.stats)],
       ["PRO badge on your profile and games", yes(p.free.badge), yes(p.pro.badge)],
-      ["Hide “Make your own” in your games", yes(p.free.hideMakeYourOwn), yes(p.pro.hideMakeYourOwn)],
+      ["Remove the Hostjam banner from your games", yes(p.free.hideBanner), yes(p.pro.hideBanner)],
     ];
   }
 

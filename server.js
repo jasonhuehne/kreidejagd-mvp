@@ -321,7 +321,11 @@ function limitsOfGame(g) {
 
 // "Make your own": Knopf im Spiel und auf der Spielseite, der Spieler zu einem eigenen Spiel führt.
 // Ausblenden ist ein Pro-Vorteil; fällt Pro weg, erscheint er wieder.
-function showMakeOwn(g) { return !(g && g.hideMakeYourOwn && perks.perksOf(store.userById(g.ownerId)).hideMakeYourOwn); }
+// Hostjam-Banner im Spiel (Jason 2026-12-12): Pro kann ihn pro Spiel ausblenden. Dann fehlen "Hosted with", "Make your own"
+// und "Like"; "Report" (und Einladen/Verbindungsstatus) bleibt immer. Ältere Spiele haben noch hideMakeYourOwn (gleiche Bedeutung).
+const bannerOff = (g) => !!(g && (g.hideBanner || g.hideMakeYourOwn));
+function showBanner(g) { return !(bannerOff(g) && perks.perksOf(store.userById(g.ownerId)).hideBanner); }
+const showMakeOwn = showBanner;
 function makeUrl(g, req) { return `${appUrl(req)}/make?game=${g.id}`; }
 
 function gameView(g, req) {
@@ -334,7 +338,7 @@ function gameView(g, req) {
     leaderboards: store.leaderboardNames(g.id).length,
     blocks, type: kindOf(g).type, typeReason: kindOf(g).reason, limits: limitsOfGame(g), ui: uiForBlocks(sanitizeUi(g.ui), blocks),
     page: pageUrl(g, req), cover: coverUrl(g), coverSource: g.cover ? g.cover.source : null, descriptionCustom: !!g.descriptionCustom,
-    commentsOff: !!g.commentsOff, hideMakeYourOwn: !!g.hideMakeYourOwn, makeOwn: showMakeOwn(g), likes: Object.keys(store.likesOf(g.id)).length,
+    commentsOff: !!g.commentsOff, hideBanner: bannerOff(g), banner: showBanner(g), makeOwn: showMakeOwn(g), likes: Object.keys(store.likesOf(g.id)).length,
     comments: store.commentsForGame(g.id).filter(c => c.status === "visible").length,
     status: g.status || "active", statusBy: g.statusBy || null,
     ...(g.status && g.status !== "active" ? { moderation: { by: g.statusBy === "scan" ? "scan" : g.statusBy === "reports" ? "reports" : "team", note: g.statusNote || "", at: g.statusAt || null,
@@ -430,7 +434,7 @@ async function readGameInput(req, user) {
 function injectRuntime(html, gameId, req) {
   const g = store.gameById(gameId);
   // ui: Aussehen der fertigen SDK-Ansichten aus dem Baustein-Konfigurator (gilt sofort, ohne neuen Upload)
-  const site = { name: CONFIG.siteName, app: appUrl(req), report: `${appUrl(req)}/report?game=${gameId}`, ...(g && g.visibility === "public" ? { page: pageUrl(g, req) } : {}), ...(g && showMakeOwn(g) ? { make: makeUrl(g, req) } : {}), ...(g && uiForBlocks(sanitizeUi(g.ui), blocksOf(g)) ? { ui: uiForBlocks(sanitizeUi(g.ui), blocksOf(g)) } : {}) };
+  const site = { name: CONFIG.siteName, app: appUrl(req), report: `${appUrl(req)}/report?game=${gameId}`, ...(g && g.visibility === "public" && showBanner(g) ? { page: pageUrl(g, req) } : {}), ...(g && showMakeOwn(g) ? { make: makeUrl(g, req) } : {}), ...(g && !showBanner(g) ? { banner: false } : {}), ...(g && uiForBlocks(sanitizeUi(g.ui), blocksOf(g)) ? { ui: uiForBlocks(sanitizeUi(g.ui), blocksOf(g)) } : {}) };
   const key = g && g.visibility === "private" && g.accessKey ? `window.MULTIPLAYER_KEY=${JSON.stringify(g.accessKey)};` : "";
   const tags = `<script>window.MULTIPLAYER_GAME=${JSON.stringify(gameId)};${key}window.HOST_INFO=${JSON.stringify(site).replace(/</g, "\\u003c")};</script>` +
     `<script src="/qr.js"></script><script src="/multiplayer.js"></script><script src="/host.js"></script>`;
@@ -1555,9 +1559,10 @@ async function handle(req, res) {
           store.updateGame(game.id, { ui: b.ui === null ? null : uiForBlocks(sanitizeUi(b.ui), blocksOf(game)) });
         }
         if (b.commentsOff !== undefined) store.updateGame(game.id, { commentsOff: !!b.commentsOff });
-        if (b.hideMakeYourOwn !== undefined) {
-          if (b.hideMakeYourOwn && !perks.perksOf(user).hideMakeYourOwn) return fail(res, 403, "Hiding “Make your own” is part of Pro.");
-          store.updateGame(game.id, { hideMakeYourOwn: !!b.hideMakeYourOwn });
+        const hide = b.hideBanner !== undefined ? b.hideBanner : b.hideMakeYourOwn; // hideMakeYourOwn: alter Name, gleiche Bedeutung
+        if (hide !== undefined) {
+          if (hide && !perks.perksOf(user).hideBanner) return fail(res, 403, "Removing the Hostjam banner is part of Pro.");
+          store.updateGame(game.id, { hideBanner: !!hide, hideMakeYourOwn: undefined });
         }
         if (b.title === undefined && b.visibility === undefined && b.description === undefined && b.tags === undefined) return json(res, 200, gameView(store.gameById(game.id), req));
         return json(res, 200, gameView(games.update(user, game.id, { title: b.title, visibility: b.visibility, description: b.description, tags: b.tags }), req));

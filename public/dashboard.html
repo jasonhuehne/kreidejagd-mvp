@@ -65,11 +65,24 @@
   details.menu { position: relative; }
   details.menu > summary { list-style: none; width: 34px; padding-left: 0; padding-right: 0; justify-content: center; }
   details.menu > summary::-webkit-details-marker { display: none; }
-  details.menu .pop { position: absolute; right: 0; top: calc(100% + 6px); background: var(--surface); border: 1.5px solid var(--ink); border-radius: 10px; padding: 6px; display: grid; min-width: 190px; z-index: 10; box-shadow: 0 4px 0 var(--ink); }
-  details.menu .pop > *, details.menu .pop .boostslot > * { text-align: left; justify-content: flex-start; border: 0; box-shadow: none; width: 100%; }
-  details.menu .pop .pro-lock { background: none; padding: 8px 10px; font-size: 14px; white-space: nowrap; }
-  details.menu .pop .pro-lock .pro-badge { margin-left: auto; }
-  details.menu .pop .menunote { padding: 6px 10px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  /* Menü-Einträge (Jason 2026-12-12): alle gleich hoch, gleich eingerückt, Hover und Tastaturfokus deutlich sichtbar */
+  details.menu .pop { position: absolute; right: 0; top: calc(100% + 6px); background: var(--surface); border: 1.5px solid var(--ink); border-radius: 10px; padding: 5px; display: grid; gap: 1px; min-width: 200px; z-index: 10; box-shadow: 0 4px 0 var(--ink); }
+  details.menu .pop .boostslot { display: contents; }
+  details.menu .pop .btn, details.menu .pop .pro-lock, details.menu .pop .menunote {
+    display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; min-height: 36px; margin: 0; padding: 0 10px;
+    font: 600 14px/1 var(--font); text-align: left; justify-content: flex-start; white-space: nowrap;
+    color: var(--ink); background: transparent; border: 0; border-radius: 6px; box-shadow: none; transform: none; cursor: pointer; }
+  details.menu .pop .btn:hover, details.menu .pop .pro-lock:hover { background: #e4e3da; color: var(--ink); }
+  details.menu .pop .btn:focus-visible, details.menu .pop .pro-lock:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; background: #e4e3da; }
+  details.menu .pop .btn.danger { color: var(--danger); }
+  details.menu .pop .btn.danger:hover, details.menu .pop .btn.danger:focus-visible { background: var(--danger-soft); color: var(--danger); }
+  details.menu .pop .pro-lock { color: var(--muted); }
+  details.menu .pop .pro-lock .lock { order: 2; }
+  details.menu .pop .pro-badge { margin-left: auto; order: 3; }
+  details.menu .pop .btn.pro-on { background: transparent; }
+  details.menu .pop .btn.pro-on:hover { background: var(--signal-soft); }
+  details.menu .pop .menunote { cursor: default; font-weight: 500; font-size: 13px; color: var(--muted); }
+  details.menu .pop .sep { height: 1px; background: var(--line); margin: 3px 4px; }
   /* + Detailed info: Anzeige, dazu Name/Beschreibung/Tags mit Save */
   .game > details.more { grid-column: 1 / -1; margin-top: -8px; }
   @media (min-width: 1081px) { .game > details.more { margin-top: -18px; } .game > details.more > summary { margin-left: 132px; } }
@@ -100,8 +113,6 @@
   .mini { height: 4px; background: var(--sunk); margin-top: 4px; } .mini i { display: block; height: 100%; background: var(--signal-deep); max-width: 100%; }
   .mini.warn i { background: var(--warn); }
   .game .actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: center; }
-  .boostslot:empty { display: none; }
-  .boostslot { display: grid; border-bottom: 1px solid var(--line); margin-bottom: 4px; padding-bottom: 4px; }
   .boostnote { padding: 6px 10px; font-size: 13px; color: var(--muted); }
   /* Stats: Graph */
   .chart svg { width: 100%; height: auto; display: block; overflow: visible; }
@@ -213,8 +224,10 @@
         <summary class="btn small" aria-label="More actions" title="More actions">⋯</summary>
         <div class="pop" role="menu">
           <span class="boostslot"></span>
+          <span class="sep boostsep" role="separator"></span>
           <button class="btn small qr" type="button" role="menuitem">QR code</button>
           <a class="btn small edit" role="menuitem">Edit</a>
+          <span class="sep" role="separator"></span>
           <button class="btn small danger del" type="button" role="menuitem">Delete</button>
         </div>
       </details>
@@ -416,10 +429,20 @@ function renderGame(g) {
   $(".qr", el).addEventListener("click", () => { $("details.menu", el).open = false; UI.qrDialog({ url: g.url, title: g.title }); });
   $(".tags", el).append(...UI.typeTag(g), ...(g.tags || []).map(x => { const j = (g.jams || []).find(j => j.tag === x); return UI.el("span", { class: "gtag" + (j ? " jam" : ""), title: j ? `Entry in the game jam “${j.title}”` : undefined, textContent: x }); }));
   // Kontextmenü ⋯: Boost, Edit, Delete; schließt bei Klick daneben
-  const b = GameTools.boost(g, ctx, { menu: true }); if (b) $(".boostslot", el).replaceChildren(b); else $(".boostslot", el).remove();
+  const b = GameTools.boost(g, ctx, { menu: true }); if (b) $(".boostslot", el).replaceChildren(b); else { $(".boostslot", el).remove(); $(".boostsep", el).remove(); }
   const menu = $("details.menu", el);
   document.addEventListener("click", (e) => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
-  menu.addEventListener("keydown", (e) => { if (e.key === "Escape") { menu.open = false; menu.querySelector("summary").focus(); } });
+  // Tastatur: Pfeile wandern durch die Einträge, Esc schließt
+  const items = () => [...menu.querySelectorAll(".pop button, .pop a")];
+  menu.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { menu.open = false; menu.querySelector("summary").focus(); return; }
+    if (!/^Arrow(Down|Up)$/.test(e.key)) return;
+    e.preventDefault(); if (!menu.open) menu.open = true;
+    const list = items(), i = list.indexOf(document.activeElement);
+    const d = e.key === "ArrowDown" ? 1 : -1;
+    const next = i < 0 ? (d > 0 ? 0 : list.length - 1) : (i + d + list.length) % list.length;
+    if (list[next]) list[next].focus();
+  });
   // + Detailed info: Angaben zum Spiel, dazu Name, Sichtbarkeit, Beschreibung und Tags direkt ändern (Save)
   const more = $("details.more", el);
   more.addEventListener("toggle", () => {
