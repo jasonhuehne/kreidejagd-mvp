@@ -122,7 +122,7 @@
 </div>
 </main>
 {{FOOTER}}
-<script src="/ui.js"></script>
+<script src="/qr.js"></script><script src="/ui.js"></script>
 <script src="/upload.js"></script>
 <script src="/plans.js"></script>
 <script src="/multiplayer.js"></script>
@@ -188,6 +188,17 @@ function renderSections() {
   sec("customize", "Customize", "How the ready-made lobby, chat and leaderboard in your game behave. They take on your game's font and colors by themselves.",
 czBox);
   Customize.mount(czBox, G, { api });
+  // "Make your own": für alle an, ausblenden nur mit Pro (Free sieht den Schalter ausgegraut mit Pro-Schloss)
+  const canHide = !!(limits.perks || {}).hideMakeYourOwn;
+  const mkBox = UI.el("input", { type: "checkbox", id: "makeOwn", checked: !G.hideMakeYourOwn || !canHide, disabled: !canHide });
+  mkBox.addEventListener("change", async () => {
+    try { G = await api(`/api/games/${G.id}`, { method: "PATCH", body: JSON.stringify({ hideMakeYourOwn: !mkBox.checked }) }); UI.toast(mkBox.checked ? "“Make your own” is shown" : "“Make your own” is hidden"); }
+    catch (e) { mkBox.checked = !mkBox.checked; UI.fail(null, e.message); }
+  });
+  sec("makeown", "Make your own", "A small “Make your own” button in your game and on its page helps players build their own game with their AI.",
+    UI.el("div", { class: "card linkrow" + (canHide ? "" : " is-locked") },
+      UI.el("label", { class: "linkrow", style: "flex:1;cursor:" + (canHide ? "pointer" : "default") + (canHide ? "" : ";opacity:.6") }, mkBox, UI.el("span", { textContent: "Show “Make your own” in this game and on its page" })),
+      canHide ? null : UI.proLock("Hide it", "Turn off the “Make your own” button in your games.")));
   // Dateien & Versionen
   const replace = UI.el("label", { class: "btn small primary", title: "Choose an HTML file or a ZIP, or drop a folder here" }, "Upload new version", UI.el("input", { type: "file", id: "replace", accept: ".html,.htm,.zip,text/html,application/zip", hidden: true }));
   replace.querySelector("input").addEventListener("change", (e) => { newVersion([...e.target.files].map(f => ({ path: f.name, file: f }))); e.target.value = ""; });

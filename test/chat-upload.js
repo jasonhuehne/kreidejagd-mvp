@@ -80,8 +80,12 @@ const textOf = (r) => r.content.map(c => c.text).join("\n");
     assert.ok(!served.includes("```"), "Codeblock-Zeichen wurden nicht entfernt");
     ok("publish_game: " + game.url);
 
-    const art = await client.callTool({ name: "publish_game", arguments: { html: ARTIFACT, title: "Example Game aus dem Chat" } });
+    const art = await client.callTool({ name: "publish_game", arguments: { html: ARTIFACT, title: "Example Game aus dem Chat", description: "Catch stars with friends.", tags: ["Party", "#stars"] } });
     assert.equal(art.structuredContent.visibility, "public");
+    assert.deepEqual(art.structuredContent.tags, ["party", "stars"], "Tags von der KI");
+    const tagged = await client.callTool({ name: "update_game", arguments: { game_id: art.structuredContent.id, tags: ["arcade"] } });
+    assert.deepEqual(tagged.structuredContent.tags, ["arcade"]);
+    assert.ok((await client.callTool({ name: "publish_game", arguments: { html: ARTIFACT, tags: ["x!"] } })).isError, "ungültige Tags abgelehnt");
     const list = await client.callTool({ name: "list_my_games", arguments: {} });
     assert.equal(list.structuredContent.games.length, 2);
     ok("list_my_games: 2 Spiele");

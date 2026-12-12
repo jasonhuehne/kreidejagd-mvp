@@ -73,6 +73,8 @@
         a { color:#1c2420; text-decoration:none; display:inline-flex; align-items:center; gap:6px; padding:5px 8px; border-radius:7px; }
         a:hover { background:rgba(28,36,32,.07); }
         .report, .page { color:#5f6a63; }
+        .make { font-weight:600; }
+        @media (max-width: 480px) { .brand span { display:none; } }
         .status { padding:5px 8px; color:#8a5a00; font-weight:600; }
         .status[hidden] { display:none; }
         svg { image-rendering:pixelated; flex:none; }
@@ -84,37 +86,45 @@
         .pop.open { display:block; }
         input { width:100%; box-sizing:border-box; font:12px ui-monospace, monospace; padding:7px; border:1px solid #cfcdc2; border-radius:6px; }
         p { margin:0 0 8px; }
+        .qr { width:180px; margin:0 auto 8px; }
+        .qr[hidden] { display:none; }
+        .qr svg { display:block; width:100%; height:auto; image-rendering:pixelated; }
       </style>
       <div class="pop" role="dialog" aria-label="Invite link">
-        <p>Send this link to the people you want to play with:</p>
+        <p>Scan with a phone or send this link to the people you want to play with:</p>
+        <div class="qr" hidden></div>
         <input readonly>
       </div>
       <div class="bar">
         <a class="brand" target="_blank" rel="noopener"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" shape-rendering="crispEdges" width="14" height="14" aria-hidden="true"><rect x="1" y="0" width="2" height="1" fill="#1f2a22"/><rect x="5" y="0" width="2" height="1" fill="#1f2a22"/><rect x="0" y="1" width="1" height="1" fill="#1f2a22"/><rect x="1" y="1" width="2" height="1" fill="#a9dc76"/><rect x="3" y="1" width="2" height="1" fill="#1f2a22"/><rect x="5" y="1" width="2" height="1" fill="#a9dc76"/><rect x="7" y="1" width="1" height="1" fill="#1f2a22"/><rect x="1" y="2" width="2" height="1" fill="#1f2a22"/><rect x="3" y="2" width="2" height="1" fill="#a9dc76"/><rect x="5" y="2" width="2" height="1" fill="#1f2a22"/><rect x="3" y="3" width="2" height="1" fill="#1f2a22"/><rect x="0" y="4" width="8" height="1" fill="#1f2a22"/><rect x="0" y="5" width="1" height="1" fill="#1f2a22"/><rect x="1" y="5" width="1" height="1" fill="#a9dc76"/><rect x="2" y="5" width="1" height="1" fill="#ffffff"/><rect x="3" y="5" width="2" height="1" fill="#a9dc76"/><rect x="5" y="5" width="1" height="1" fill="#ffffff"/><rect x="6" y="5" width="1" height="1" fill="#a9dc76"/><rect x="7" y="5" width="1" height="1" fill="#1f2a22"/><rect x="0" y="6" width="1" height="1" fill="#1f2a22"/><rect x="1" y="6" width="6" height="1" fill="#a9dc76"/><rect x="7" y="6" width="1" height="1" fill="#1f2a22"/><rect x="0" y="7" width="8" height="1" fill="#1f2a22"/></svg><span></span></a>
         <span class="status" role="status" hidden></span>
+        <a class="make" target="_blank" rel="noopener" hidden>✦ Make your own</a>
         <a class="page" target="_blank" rel="noopener" hidden>♥ Like</a>
         <a class="report" target="_blank" rel="noopener">Report</a>
         <button type="button" hidden>Invite players</button>
       </div>`;
     const brand = root.querySelector(".brand");
     brand.querySelector("span").textContent = "Hosted with " + site;
-    brand.href = (cfg.app || "") + "/";
+    brand.href = (cfg.app || "") + "/" + (global.MULTIPLAYER_GAME ? "?ref=" + encodeURIComponent(global.MULTIPLAYER_GAME) : "");
     root.querySelector(".report").href = cfg.report || "/report";
+    if (cfg.make) { const mk = root.querySelector(".make"); mk.href = cfg.make; mk.hidden = false; mk.title = "Build a game like this with your AI"; }
     if (cfg.page) { const pg = root.querySelector(".page"); pg.href = cfg.page; pg.hidden = false; pg.title = "Like this game and read the comments"; }
     const btn = root.querySelector("button"), pop = root.querySelector(".pop"), input = root.querySelector("input");
+    // Einladen: Popup mit QR-Code (vom Handy scannen) und Link; der Link landet nach Möglichkeit gleich in der Zwischenablage
     btn.addEventListener("click", async () => {
+      if (pop.classList.contains("open")) { pop.classList.remove("open"); return; }
       const link = joined ? joined.inviteLink() : location.href;
       input.value = link;
+      const qr = root.querySelector(".qr");
+      if (global.QR) { try { qr.innerHTML = global.QR.svg(link, { title: "QR code to join" }); qr.hidden = false; } catch { qr.hidden = true; } }
+      pop.classList.add("open");
       try {
         await navigator.clipboard.writeText(link);
         btn.textContent = "Link copied!";
         setTimeout(() => { btn.textContent = "Invite players"; }, 1600);
-      } catch {
-        // In der Sandbox ist die Zwischenablage oft gesperrt: Link zum Markieren anzeigen
-        pop.classList.toggle("open");
-        input.focus(); input.select();
-      }
+      } catch { input.focus(); input.select(); } // in der Sandbox ist die Zwischenablage oft gesperrt: Link zum Markieren
     });
+    document.addEventListener("pointerdown", (e) => { if (!e.composedPath().includes(host)) pop.classList.remove("open"); });
     document.body.appendChild(host);
     if (joined) btn.hidden = false;
   }

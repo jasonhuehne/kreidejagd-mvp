@@ -213,6 +213,7 @@
         <summary class="btn small" aria-label="More actions" title="More actions">⋯</summary>
         <div class="pop" role="menu">
           <span class="boostslot"></span>
+          <button class="btn small qr" type="button" role="menuitem">QR code</button>
           <a class="btn small edit" role="menuitem">Edit</a>
           <button class="btn small danger del" type="button" role="menuitem">Delete</button>
         </div>
@@ -222,7 +223,7 @@
   </div>
 </template>
 
-<script src="/ui.js"></script>
+<script src="/qr.js"></script><script src="/ui.js"></script>
 <script src="/upload.js"></script>
 <script src="/plans.js"></script>
 <script src="/game-tools.js"></script>
@@ -368,7 +369,8 @@ async function loadGames() {
     shape = "";
     list.replaceChildren(UI.el("div", { class: "card empty-state" }, UI.el("img", { src: "/img/mascot-wave.svg", alt: "" }),
       UI.el("h2", { textContent: "No games yet" }), UI.el("p", { textContent: "Connect your AI, then say “put it online” in your chat." }),
-      UI.el("a", { class: "btn primary", href: "/publish", textContent: "Put a game online" })));
+      UI.el("div", { class: "linkrow", style: "justify-content:center" }, UI.el("a", { class: "btn primary", href: "/publish", textContent: "Put a game online" }),
+        UI.el("a", { class: "btn", href: "/make", textContent: "Make your own: get a prompt" }))));
     return;
   }
   const next = JSON.stringify([limits.boostNextAt, games.map(g => [g.id, g.title, g.visibility, g.status, g.updatedAt, g.address, g.bytes, g.cover, g.description, g.tags, g.boostedUntil, g.moderation])]);
@@ -411,6 +413,7 @@ function renderGame(g) {
   $(".th", el).classList.toggle("shot", !!g.cover);
   $(".copy", el).addEventListener("click", (e) => UI.copy(g.url, e.currentTarget, "Link"));
   $(".edit", el).href = editUrl;
+  $(".qr", el).addEventListener("click", () => { $("details.menu", el).open = false; UI.qrDialog({ url: g.url, title: g.title }); });
   $(".tags", el).append(...UI.typeTag(g), ...(g.tags || []).map(x => UI.el("span", { class: "gtag", textContent: x })));
   // Kontextmenü ⋯: Boost, Edit, Delete; schließt bei Klick daneben
   const b = GameTools.boost(g, ctx, { menu: true }); if (b) $(".boostslot", el).replaceChildren(b); else $(".boostslot", el).remove();

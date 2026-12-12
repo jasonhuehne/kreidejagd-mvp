@@ -9,13 +9,14 @@ const path = require("path");
 const { createStore } = require("./lib/store");
 const { createAuth, createDevMailer, token: randomToken } = require("./lib/auth");
 const { attachRelay, cleanText, isOffensive } = require("./lib/relay");
-const qrcode = require("qrcode-generator");
+const QR = require("./public/qr.js");
 const { createLeaderboards } = require("./lib/leaderboard");
 const { sanitizeUi } = require("./lib/ui-config");
 const { detectBlocks, classifyGame, uiForBlocks, views: viewsOf } = require("./lib/blocks");
 const { createModeration, REPORT_REASONS } = require("./lib/moderation");
 const { createGames, GameError } = require("./lib/games");
 const { createMcpHandler } = require("./lib/mcp");
+const { createMetrics } = require("./lib/metrics");
 const { createOAuth, OAuthError } = require("./lib/oauth");
 const { createMailer, createSender } = require("./lib/mail");
 const { createAccount } = require("./lib/account");
@@ -91,6 +92,7 @@ const removePidFile = writePidFile(CONFIG.dataDir);
 const store = createStore(CONFIG.dataDir, { onError: (err) => log.error("Datenbank: Schreiben fehlgeschlagen, versuche erneut", { err }) });
 const mailer = createMailer({ devMailer: createDevMailer(), siteName: CONFIG.siteName, devMode: CONFIG.devMode, log: (s) => log.warn(s) });
 const oauth = createOAuth({ store, siteName: CONFIG.siteName });
+const metrics = createMetrics({ store }); // Kennzahlen für Beta/Investoren (Admin > Overview)
 const auth = createAuth({ store, mailer, secureCookies: !CONFIG.devMode, firstUserAdmin: CONFIG.devMode });
 const client = createClientInfo(CONFIG.trustProxy);
 const mod = createModeration({ store, log, killSwitchEnv: CONFIG.killSwitch || CONFIG.maintenance, onNotify: (...a) => onModNotify(...a) }); // onModNotify weiter unten (braucht comms)
@@ -314,6 +316,11 @@ function limitsOfGame(g) {
     msgsPerSecond: l.relay.msgsPerSecond, maxMessageBytes: l.relay.maxMessageBytes, stateBytes: l.state.maxBytes } : {}), leaderboards: l.leaderboard.maxBoards };
 }
 
+// "Make your own": Knopf im Spiel und auf der Spielseite, der Spieler zu einem eigenen Spiel führt.
+// Ausblenden ist ein Pro-Vorteil; fällt Pro weg, erscheint er wieder.
+function showMakeOwn(g) { return !(g && g.hideMakeYourOwn && perks.perksOf(store.userById(g.ownerId)).hideMakeYourOwn); }
+function makeUrl(g, req) { return `${appUrl(req)}/make?game=${g.id}`; }
+
 function gameView(g, req) {
   const blocks = blocksOf(g);
   return {
@@ -324,7 +331,7 @@ function gameView(g, req) {
     leaderboards: store.leaderboardNames(g.id).length,
     blocks, type: kindOf(g).type, typeReason: kindOf(g).reason, limits: limitsOfGame(g), ui: uiForBlocks(sanitizeUi(g.ui), blocks),
     page: pageUrl(g, req), cover: coverUrl(g), coverSource: g.cover ? g.cover.source : null, descriptionCustom: !!g.descriptionCustom,
-    commentsOff: !!g.commentsOff, likes: Object.keys(store.likesOf(g.id)).length,
+    commentsOff: !!g.commentsOff, hideMakeYourOwn: !!g.hideMakeYourOwn, makeOwn: showMakeOwn(g), likes: Object.keys(store.likesOf(g.id)).length,
     comments: store.commentsForGame(g.id).filter(c => c.status === "visible").length,
     status: g.status || "active", statusBy: g.statusBy || null,
     ...(g.status && g.status !== "active" ? { moderation: { by: g.statusBy === "scan" ? "scan" : g.statusBy === "reports" ? "reports" : "team", note: g.statusNote || "", at: g.statusAt || null,
@@ -345,7 +352,7 @@ function gamePage(g, req, me) {
     id: v.id, title: v.title, description: v.description || "", tags: v.tags, visibility: v.visibility, url: v.url, page: v.page, cover: v.cover, type: v.type, typeReason: v.typeReason, status: v.status,
     uses: v.blocks.map(b => BLOCK_LABELS[b] || b), views: v.views, live: v.live, createdAt: v.createdAt, updatedAt: v.updatedAt,
     by: owner && owner.handle && !owner.blocked ? owner.handle : null, pro: v.pro,
-    ...community.likeInfo(g.id, me), comments: v.comments, commentsOff: v.commentsOff,
+    ...community.likeInfo(g.id, me), comments: v.comments, commentsOff: v.commentsOff, ...(v.makeOwn ? { make: makeUrl(g, req) } : {}),
     viewer: me ? { signedIn: true, handle: me.handle || null, mine, admin: isAdmin(me), canComment: !v.commentsOff || mine || isAdmin(me) } : { signedIn: false },
     ...(mine || (me && isAdmin(me)) ? { notice: g.visibility === "private" ? "private" : g.visibility !== "public" ? "unlisted" : (mod.offlineReason(g) || null) } : {}),
     limits: { commentMaxChars: COMMUNITY.commentMaxChars },
@@ -419,10 +426,10 @@ async function readGameInput(req, user) {
 function injectRuntime(html, gameId, req) {
   const g = store.gameById(gameId);
   // ui: Aussehen der fertigen SDK-Ansichten aus dem Baustein-Konfigurator (gilt sofort, ohne neuen Upload)
-  const site = { name: CONFIG.siteName, app: appUrl(req), report: `${appUrl(req)}/report?game=${gameId}`, ...(g && g.visibility === "public" ? { page: pageUrl(g, req) } : {}), ...(g && uiForBlocks(sanitizeUi(g.ui), blocksOf(g)) ? { ui: uiForBlocks(sanitizeUi(g.ui), blocksOf(g)) } : {}) };
+  const site = { name: CONFIG.siteName, app: appUrl(req), report: `${appUrl(req)}/report?game=${gameId}`, ...(g && g.visibility === "public" ? { page: pageUrl(g, req) } : {}), ...(g && showMakeOwn(g) ? { make: makeUrl(g, req) } : {}), ...(g && uiForBlocks(sanitizeUi(g.ui), blocksOf(g)) ? { ui: uiForBlocks(sanitizeUi(g.ui), blocksOf(g)) } : {}) };
   const key = g && g.visibility === "private" && g.accessKey ? `window.MULTIPLAYER_KEY=${JSON.stringify(g.accessKey)};` : "";
   const tags = `<script>window.MULTIPLAYER_GAME=${JSON.stringify(gameId)};${key}window.HOST_INFO=${JSON.stringify(site).replace(/</g, "\\u003c")};</script>` +
-    `<script src="/multiplayer.js"></script><script src="/host.js"></script>`;
+    `<script src="/qr.js"></script><script src="/multiplayer.js"></script><script src="/host.js"></script>`;
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + tags);
   if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => m + "<head>" + tags + "</head>");
   return tags + html;
@@ -566,6 +573,7 @@ async function handleAdmin(req, res, p, admin, url) {
   const actor = admin.email;
   const s = mod.settings();
 
+  if (p === "/api/admin/metrics" && req.method === "GET") return json(res, 200, metrics.summary());
   if (p === "/api/admin/overview" && req.method === "GET") {
     const games = store.allGames();
     return json(res, 200, {
@@ -930,18 +938,18 @@ async function handle(req, res) {
   // Subdomain pro Spiel: meinspiel.<spiele-domain>/img/a.png wird intern zu /g/meinspiel/img/a.png
   const sub = subdomainOf(req);
   if (sub === "") { res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }); return res.end("Game not found."); }
-  if (sub && !(/^\/g\//.test(p) || p === "/multiplayer.js" || p === "/host.js")) p = `/g/${sub}${p}`;
+  if (sub && !(/^\/g\//.test(p) || p === "/multiplayer.js" || p === "/host.js" || p === "/qr.js")) p = `/g/${sub}${p}`;
 
   // Getrennte Domains: Der Spiele-Host liefert nur Spiele und SDK aus, nie Login, Dashboard oder Admin.
   if (GAMES_HOST) {
     const onGamesHost = req.headers.host === GAMES_HOST || !!sub;
-    const gamePath = /^\/g\//.test(p) || p === "/multiplayer.js" || p === "/host.js";
+    const gamePath = /^\/g\//.test(p) || p === "/multiplayer.js" || p === "/host.js" || p === "/qr.js";
     if (onGamesHost && !gamePath) { res.writeHead(p === "/" ? 302 : 404, p === "/" ? { location: appUrl(req) + "/" } : {}); return res.end(); }
     if (!onGamesHost && /^\/g\//.test(p)) { res.writeHead(301, { location: CONFIG.gamesOrigin + req.url }); return res.end(); }
   }
 
   // Hübsche Pfade für die Plattform-Seiten
-  const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html", "/connect": "/connect.html", "/welcome": "/welcome.html", "/publish": "/publish.html", "/account": "/account.html" };
+  const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html", "/connect": "/connect.html", "/welcome": "/welcome.html", "/publish": "/publish.html", "/account": "/account.html", "/make": "/make.html" };
   if (req.method === "GET" && pages[p]) return serveStatic(req, res, pages[p]);
   // Spielseite und Profil: gibt es sie nicht (oder sind sie nicht öffentlich), gleich die 404-Seite mit echtem Status
   // Edit-Seite eines eigenen Spiels: alle Optionen an einem Ort (Jason 2026-12-12). Nur für den Ersteller.
@@ -1013,12 +1021,13 @@ async function handle(req, res) {
     // Nur JSON (wie unsere Login-Seite es schickt): ein Formular einer fremden Seite kann das nicht und löst keine Mails aus
     if (!/^application\/json\b/i.test(String(req.headers["content-type"] || ""))) return fail(res, 415, "Send JSON.");
     if (!allow("login:" + ip, SERVER_LIMITS.loginsPer10Min, 10 * 60 * 1000)) return fail(res, 429, "Too many attempts. Please try again in a few minutes.");
-    const { email, next } = await readJson(req);
+    const { email, next, ref } = await readJson(req);
     const e = auth.normalizeEmail(email);
     if (!e) return fail(res, 400, "Please enter a valid email address.");
     if (e.endsWith("@test.invalid")) return fail(res, 400, "Test accounts can't sign in by email. Open them from the admin panel.");
     let link;
-    try { link = await auth.requestLogin(e, appUrl(req), safeNext(next)); }
+    const refGame = typeof ref === "string" && /^[a-z0-9-]{3,40}$/.test(ref) && findGame(ref) ? findGame(ref).game.id : null; // über welches Spiel jemand kam
+    try { link = await auth.requestLogin(e, appUrl(req), safeNext(next), refGame); }
     catch (err) { log.error("Mailversand fehlgeschlagen", { err: { message: err.message } }); return fail(res, 502, "We couldn't send the email right now. Please try again in a minute."); }
     return json(res, 200, { ok: true, ...(CONFIG.devMode ? { devLink: link } : {}) });
   }
@@ -1032,13 +1041,8 @@ async function handle(req, res) {
   if (jm) {
     const code = jm[1].toUpperCase();
     if (jm[2]) { // QR-Code: nur die Adresse der Beitrittsseite, keine Daten aus dem Raum
-      const qr = qrcode(0, "M");
-      qr.addData(`${appUrl(req)}/join/${code}`); qr.make();
-      const n = qr.getModuleCount(), q = 2; // 2 Module Rand
-      let d = "";
-      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) d += `M${x + q} ${y + q}h1v1h-1z`;
       res.writeHead(200, { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400", "access-control-allow-origin": "*", "x-content-type-options": "nosniff" });
-      return res.end(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 2 * q} ${n + 2 * q}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path fill="#000" d="${d}"/></svg>`);
+      return res.end(QR.svg(`${appUrl(req)}/join/${code}`, { title: "QR code to join" }));
     }
     if (!allow(`join:${client.ip(req)}`, 30, 60 * 1000)) return sendErrorPage(req, res, 429, { title: "Slow down", text: "Too many codes tried. Wait a minute and try again." });
     const hit = relay.findCode(code), game = hit && store.gameById(hit.gameId);
@@ -1163,6 +1167,16 @@ async function handle(req, res) {
   }
 
   // ----- Melden (ohne Account) -----
+  // Seite "Make your own": was für ein Spiel als Vorbild dient (Beschreibung nur bei öffentlichen Spielen)
+  const mk = req.method === "GET" && p.match(/^\/api\/make\/([a-z0-9-]+)$/);
+  if (mk) {
+    const found = findGame(mk[1]), game = found && found.game;
+    if (!game || mod.offlineReason(game)) return fail(res, 404, "This game doesn't exist (anymore).");
+    const pub = game.visibility === "public";
+    metrics.madeOwnView();
+    return json(res, 200, { id: game.id, title: game.title, type: kindOf(game).type, uses: blocksOf(game).map(b => BLOCK_LABELS[b] || b),
+      description: pub ? game.description || "" : "", tags: pub ? game.tags || [] : [], url: pub ? gameUrl(game, req) : null, page: pub ? pageUrl(game, req) : null });
+  }
   const rm = p.match(/^\/api\/report\/([a-z0-9-]+)$/);
   if (rm) {
     const found = findGame(rm[1]), game = found && found.game;
@@ -1191,6 +1205,7 @@ async function handle(req, res) {
     if (who.via === "cookie" && req.method !== "GET" && req.headers["x-requested-with"] !== "app") return fail(res, 403, "Request rejected.");
     const user = who.user;
     if (user.blocked) return fail(res, 403, "Your account is blocked.");
+    metrics.seen(user);
 
     if (p.startsWith("/api/admin/")) {
       if (!isAdmin(user) || who.via !== "cookie") return fail(res, 403, "Admins only.");
@@ -1335,7 +1350,7 @@ async function handle(req, res) {
     }
     if (p === "/api/games" && req.method === "POST") {
       const input = await readGameInput(req, user);
-      const game = games.publish(user, input, { title: url.searchParams.get("title") || input.title, visibility: url.searchParams.get("visibility") || input.visibility, address: url.searchParams.get("address") || input.address || undefined });
+      const game = games.publish(user, input, { title: url.searchParams.get("title") || input.title, visibility: url.searchParams.get("visibility") || input.visibility, address: url.searchParams.get("address") || input.address || undefined, via: who.via === "cookie" ? "dashboard" : "api" });
       return json(res, 201, gameView(game, req));
     }
     // Bestenlisten eines eigenen Spiels ansehen und zurücksetzen
@@ -1413,6 +1428,10 @@ async function handle(req, res) {
           store.updateGame(game.id, { ui: b.ui === null ? null : uiForBlocks(sanitizeUi(b.ui), blocksOf(game)) });
         }
         if (b.commentsOff !== undefined) store.updateGame(game.id, { commentsOff: !!b.commentsOff });
+        if (b.hideMakeYourOwn !== undefined) {
+          if (b.hideMakeYourOwn && !perks.perksOf(user).hideMakeYourOwn) return fail(res, 403, "Hiding “Make your own” is part of Pro.");
+          store.updateGame(game.id, { hideMakeYourOwn: !!b.hideMakeYourOwn });
+        }
         if (b.title === undefined && b.visibility === undefined && b.description === undefined && b.tags === undefined) return json(res, 200, gameView(store.gameById(game.id), req));
         return json(res, 200, gameView(games.update(user, game.id, { title: b.title, visibility: b.visibility, description: b.description, tags: b.tags }), req));
       }
@@ -1541,11 +1560,12 @@ const mcp = createMcpHandler({
   listGames: (user) => store.gamesByOwner(user.id),
   guide: (req) => guideText(appUrl(req)),
   baseUrl: appUrl,
+  metrics,
 });
 
 const relay = attachRelay(server, {
   onRoomClosed: (gameId, room) => leaderboards.dropRoom(gameId, room),
-  onJoin: (gameId, players) => { if (store.gameById(gameId)) perks.recordJoin(gameId, players); }, // Statistik (lib/perks.js)
+  onJoin: (gameId, players) => { if (store.gameById(gameId)) { perks.recordJoin(gameId, players); metrics.joined(gameId, players); } }, // Statistik (lib/perks.js), Kennzahlen (lib/metrics.js)
   onLeave: (gameId, ms) => { if (store.gameById(gameId)) perks.recordLeave(gameId, ms); },
   // Chat und Raumzustand nur für Spiele, die sie nutzen (null = keine Prüfung, z. B. lokaler Test-Raum)
   featuresOf: (gameId) => { const g = store.gameById(gameId); return g ? blocksOf(g) : null; },

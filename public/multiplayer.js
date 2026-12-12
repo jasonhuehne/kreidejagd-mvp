@@ -32,7 +32,8 @@
  *   const room = await Multiplayer.join({ as: "screen" })  // Fernseher/Laptop: zählt nicht als Spieler, wird Host
  *   room.role / room.isScreen                      // "player" | "screen"
  *   room.players()                                 // nur Spieler (ohne Bildschirme), inkl. dir selbst (me: true)
- *   room.code / room.joinPage / room.joinUrl / room.qrUrl  // Code + Beitrittsseite fürs Handy, QR-Code als Bild-URL
+ *   room.code / room.joinPage / room.joinUrl       // Code + Beitrittsseite fürs Handy
+ *   room.qrUrl / room.qrSvg()                      // QR-Code zu joinUrl: als Bild-Adresse (<img src>) oder als <svg>-Text
  *   room.now()                                     // Serverzeit in ms, für alle gleich
  *   room.startTimer("answer", 30) / pauseTimer / resumeTimer / stopTimer
  *   room.timeLeft("answer")  // ms · room.onTimer((name) => …) wenn ein Timer abläuft
@@ -291,6 +292,7 @@
         get joinPage() { return `${(global.HOST_INFO && global.HOST_INFO.app) || location.origin}/join`; },
         get joinUrl() { return `${room.joinPage}/${room.code}`; },
         get qrUrl() { return `${room.joinUrl}.svg`; },
+        qrSvg() { return global.QR ? global.QR.svg(room.joinUrl, { title: "QR code to join" }) : ""; }, // QR-Code als <svg>-Text
         now() { return serverNow(); },
         startTimer(name, seconds) { const ms = Math.max(0, Number(seconds) || 0) * 1000; room.setState({ [TIMER + name]: { ends: Math.round(serverNow() + ms), duration: ms } }); },
         pauseTimer(name) { const t = state[TIMER + name]; if (t && !t.paused) room.setState({ [TIMER + name]: { paused: true, left: timerLeft(name), duration: t.duration } }); },
@@ -670,6 +672,8 @@
     button.chip { padding: 5px 8px; font-size: 12px; }
     button:disabled { opacity: .5; cursor: default; }
     .grow { flex: 1; }
+    .qr { width: min(200px, 70%); margin: 12px auto 0; background: #fff; padding: 4px; border-radius: calc(var(--mp-radius) / 2); }
+    .qr svg { display: block; width: 100%; height: auto; }
     input { font: inherit; padding: 9px 10px; border: 1px solid color-mix(in srgb, var(--mp-ink) 25%, transparent); border-radius: var(--mp-radius);
             background: color-mix(in srgb, var(--mp-ink) 4%, var(--mp-bg)); color: var(--mp-ink); min-width: 0; }
     input:focus { outline: none; border-color: var(--mp-accent); }
@@ -843,7 +847,7 @@
     if (room.isHost && opts.maxPlayers) room.setLobby({ maxPlayers: opts.maxPlayers });
     const chat = ui.chat === false ? null : chatBox(room, { ui: opts.ui, container: opts.container });
 
-    let resolveStart, firstStart = true, openActs = null, editing = false, hint = "";
+    let resolveStart, firstStart = true, openActs = null, editing = false, hint = "", showQr = false;
     const started = new Promise(r => { resolveStart = r; });
 
     function playerRow(p) {
@@ -878,9 +882,13 @@
       const n = players.length, max = room.lobby.maxPlayers;
       const linkBtn = el("button", { type: "button", className: "grow", part: "button invite", on: { click: () => copy(room.inviteLink(), linkBtn, "Copy invite link") } }, "Copy invite link");
       const linkOnly = room.singleRoom || room.code === "MAIN" || ui.invite === "link"; // Dashboard: nur Link statt Code
+      // QR-Code zum Scannen mit dem Handy (qr.js liefert die Plattform mit)
+      const qrBtn = window.QR ? el("button", { type: "button", part: "button qr", title: "Show a QR code to join from a phone", "aria-pressed": String(showQr), on: { click: () => { showQr = !showQr; render(); } } }, "QR") : null;
+      let qrBox = null;
+      if (qrBtn && showQr) { qrBox = el("div", { className: "qr", part: "qr", role: "img", "aria-label": "QR code to join" }); try { qrBox.innerHTML = window.QR.svg(room.inviteLink()); } catch { qrBox = null; } }
       const invite = linkOnly
-        ? el("div", { className: "invite" }, linkBtn)
-        : el("div", { className: "invite" }, el("div", { className: "tiles", "aria-label": "Room code " + room.code, part: "code" }, ...[...room.code].map(ch => el("span", { className: "tile" }, ch))), linkBtn);
+        ? el("div", { className: "invite" }, linkBtn, qrBtn)
+        : el("div", { className: "invite" }, el("div", { className: "tiles", "aria-label": "Room code " + room.code, part: "code" }, ...[...room.code].map(ch => el("span", { className: "tile" }, ch))), linkBtn, qrBtn);
       const list = el("ul", { part: "players" }, ...players.map(playerRow));
       if (n < minPlayers) list.append(el("li", { className: "empty" }, `Waiting for ${minPlayers - n} more player${minPlayers - n > 1 ? "s" : ""}`));
       const action = room.isHost
@@ -898,13 +906,13 @@
           } } }, "Join with a code")));
       // Auf dem Bildschirm: Beitritt am Handy über die Beitrittsseite der Plattform, mit Code und QR-Code
       const screenInvite = room.isScreen && el("div", { className: "invite", part: "screen-join" },
-        el("img", { src: room.qrUrl, alt: "QR code to join", width: 112, height: 112, part: "qr", style: "border-radius:8px;flex:none" }),
+        window.QR ? el("div", { className: "qr", part: "qr", role: "img", "aria-label": "QR code to join", style: "width:120px;margin:0;flex:none", innerHTML: room.qrSvg() }) : null,
         el("div", { style: "min-width:0" },
           el("p", { style: "margin:0 0 10px;line-height:1.4" }, "Open ", el("b", {}, room.joinPage.replace(/^https?:\/\//, "")), " and type the code, or scan the QR code."),
           el("div", { className: "tiles", "aria-label": "Room code " + room.code, part: "code" }, ...[...room.code].map(ch => el("span", { className: "tile" }, ch)))));
       card.replaceChildren(head(), el("div", { className: "body" },
         screenInvite ? el("div", {}, el("p", { className: "label" }, "Join with your phone"), screenInvite)
-          : el("div", {}, el("p", { className: "label" }, linkOnly ? "Invite friends" : "Room code"), invite),
+          : el("div", {}, el("p", { className: "label" }, linkOnly ? "Invite friends" : "Room code"), invite, qrBox),
         el("div", { className: "sec" }, el("p", { className: "label" }, `Players · ${n}${max < 99 ? " / " + max : ""}`), list,
           hint ? el("p", { className: "msg", role: "alert", part: "notice", style: "margin-top:8px" }, hint) : null),
         el("div", { className: "sec" }, action), foot));

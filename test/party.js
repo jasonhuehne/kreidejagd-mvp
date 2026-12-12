@@ -238,7 +238,8 @@ const GAME = `<!doctype html><html><head><title>Party</title></head><body><h1>Pa
     await tv.waitForFunction(() => /Join with your phone/.test(document.getElementById("__mp_lobby")?.shadowRoot.textContent || ""), null, { timeout: 5000 });
     const lobbyText = await tv.evaluate(() => document.getElementById("__mp_lobby").shadowRoot.textContent);
     assert.match(lobbyText, /Players · 0/); assert.match(lobbyText, new RegExp(`localhost:${port}/join`));
-    assert.ok(await tv.evaluate(() => !!document.getElementById("__mp_lobby").shadowRoot.querySelector("img[part=qr]")));
+    assert.ok(await tv.evaluate(() => !!document.getElementById("__mp_lobby").shadowRoot.querySelector("[part=qr] svg")));
+    assert.match(await screen.evaluate(() => room.qrSvg()), /^<svg/);
     await tv.screenshot({ path: path.join(os.tmpdir(), "lobby-screen.png") });
     ok("Browser: fertige Lobby zeigt auf dem Bildschirm Beitrittsseite, Code und QR-Code");
 

@@ -227,7 +227,8 @@ room.isScreen;          // true
 room.code;              // "KXQPA", type it on <span class="origin"></span>/join
 room.joinPage;          // the join page, to show on screen
 room.joinUrl;           // opens this room directly
-qrImage.src = room.qrUrl;                                // QR code (SVG) for joinUrl
+qrImage.src = room.qrUrl;                                // QR code image for joinUrl
+qrBox.innerHTML = room.qrSvg();                          // or as inline &lt;svg&gt;
 
 room.onPeers(() =&gt; render(room.players()));             // players only, without screens
 

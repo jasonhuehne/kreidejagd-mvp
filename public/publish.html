@@ -97,7 +97,7 @@
 </main>
 {{FOOTER}}
 
-<script src="/ui.js"></script>
+<script src="/qr.js"></script><script src="/ui.js"></script>
 <script src="/upload.js"></script>
 <script>
 const H = { "x-requested-with": "app" };
@@ -178,7 +178,8 @@ async function upload(picked) {
     const g = await send(`/api/games?visibility=${$("#vis").value}`, "POST", picked);
     const files = g.fileCount > 1 ? ` (${g.fileCount} files)` : "";
     done(msg, g.status === "review" ? `Uploaded${files}, but our automatic check flagged something. It goes live once a person has approved it: ` : `It's online${files}! `, g.warnings, g.url);
-    msg.firstChild.append(UI.el("div", { style: "margin-top:6px" }, UI.el("a", { class: "btn small", href: "/dashboard", textContent: "Go to your games" })));
+    msg.firstChild.append(UI.el("div", { style: "margin-top:6px" }, UI.el("a", { class: "btn small", href: "/dashboard", textContent: "Go to your games" }),
+      " ", UI.el("button", { type: "button", class: "btn small", id: "showQr", textContent: "QR code", onclick: () => UI.qrDialog({ url: g.url, title: g.title }) })));
     if (g.status === "review") UI.toast(`“${g.title}” is uploaded and waits for a quick check. We'll tell you here when it's live.`, "info");
     else UI.toast(`“${g.title}” is online!`, "ok", { label: "Copy link", onClick: () => UI.copy(g.url, null, "Link") });
   } catch (err) { notice(msg, err.message, true); UI.fail(null, err.message); }

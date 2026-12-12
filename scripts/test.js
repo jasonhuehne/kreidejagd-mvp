@@ -10,11 +10,11 @@ const os = require("os");
 const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
-const ALL = ["store", "backup", "betrieb", "konto", "limits", "hosting", "moderation", "chat-upload", "multi-file", "security", "oauth", "bausteine", "leaderboard",
+const ALL = ["qr", "make-own", "metrics", "store", "backup", "betrieb", "konto", "limits", "hosting", "moderation", "chat-upload", "multi-file", "security", "oauth", "bausteine", "leaderboard",
   "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten", "bezahlung", "privat", "kontoseite", "aufraeumen", "einspruch", "entwickler", "spielbearbeiten", "party"];
 const SLOW = ["ui", "spielseiten", "onboarding", "hosting", "demo-spiel"]; // langsamste zuletzt in der Liste = zuerst gestartet
-const SDK = ["party", "bausteine", "leaderboard", "configurator", "hosting", "demo-spiel", "vorlage", "wortfilter", "security", "multi-file", "privat"];
-const DASHBOARD = ["ui", "hosting", "multi-file", "pro-vorteile", "address", "leaderboard", "onboarding", "privat", "kontoseite", "spielbearbeiten"];
+const SDK = ["party", "bausteine", "leaderboard", "configurator", "hosting", "demo-spiel", "vorlage", "wortfilter", "security", "multi-file", "privat", "qr", "make-own"];
+const DASHBOARD = ["ui", "hosting", "multi-file", "pro-vorteile", "address", "leaderboard", "onboarding", "privat", "kontoseite", "spielbearbeiten", "qr", "make-own"];
 
 // Erste passende Regel gilt. "all" = alle Suiten, [] = keine Tests nötig.
 const RULES = [
@@ -32,21 +32,23 @@ const RULES = [
   [/^public\/(style\.css|fonts\/|img\/)/, ["ui", "fehlerseiten", "rechtsseiten"]],
   [/^views\//, ["ui", "onboarding", "fehlerseiten", "rechtsseiten"]],
   [/^public\/(multiplayer|host)\.js$/, SDK],
+  [/^public\/qr\.js$/, ["qr"]],
+  [/^public\/make\.html$/, ["make-own", "metrics", "rechtsseiten"]],
   [/^public\/(dashboard\.html|upload\.js|plans\.js)$/, [...DASHBOARD, "bezahlung", "entwickler"]],
   [/^public\/account\.html$/, ["ui", "onboarding", "admin-panel", "konto", "bezahlung", "kontoseite", "entwickler"]],
-  [/^public\/(admin\.html|admin-more\.js)$/, ["admin-panel", "moderation", "ui", "backup", "konto", "aufraeumen", "einspruch"]],
+  [/^public\/(admin\.html|admin-more\.js)$/, ["admin-panel", "moderation", "ui", "backup", "konto", "aufraeumen", "einspruch", "metrics"]],
   [/^public\/connect\.html$/, ["oauth", "onboarding"]],
   [/^public\/(customize|game-tools)\.js$|^public\/game-edit\.html$/, ["configurator", "spielbearbeiten", "spielseiten", "ui"]],
-  [/^public\/(discover|game-page|profile)\.html$/, ["spielseiten", "pro-vorteile", "fehlerseiten", "kontoseite", "spielbearbeiten"]],
+  [/^public\/(discover|game-page|profile)\.html$/, ["spielseiten", "pro-vorteile", "fehlerseiten", "kontoseite", "spielbearbeiten", "qr", "make-own"]],
   [/^public\/example-game\.html$/, ["hosting"]],
   [/^public\/(index|developers)\.html$/, ["ui", "onboarding", "fehlerseiten", "entwickler"]],
-  [/^public\/login\.html$/, ["security", "ui", "rechtsseiten"]],
+  [/^public\/login\.html$/, ["security", "ui", "rechtsseiten", "metrics"]],
   [/^public\/verify\.html$/, ["security", "ui"]],
   [/^public\/join\.html$/, ["party"]],
   [/^public\/(new|publish)\.html$/, ["onboarding", "ui", "multi-file"]],
   [/^public\/report\.html$/, ["moderation"]],
   [/^public\/welcome\.html$/, ["onboarding"]],
-  [/^public\/ui\.js$/, ["ui", "onboarding", "spielseiten", "admin-panel", "fehlerseiten"]],
+  [/^public\/ui\.js$/, ["ui", "onboarding", "spielseiten", "admin-panel", "fehlerseiten", "qr"]],
 ];
 
 function suitesFor(files) {
