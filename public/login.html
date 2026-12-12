@@ -49,7 +49,7 @@
     const btn = document.getElementById("send");
     UI.busy(btn, true); btn.textContent = "Sending…";
     const r = await fetch("/auth/login", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: document.getElementById("email").value, next: qs.get("next") }) }).catch(() => null);
+      body: JSON.stringify({ email: document.getElementById("email").value, next: qs.get("next"), ref: (() => { try { return sessionStorage.getItem("ref"); } catch { return null; } })() }) }).catch(() => null);
     const d = r ? await r.json().catch(() => ({})) : {};
     UI.busy(btn, false); btn.textContent = "Email me a link";
     if (!r || !r.ok) { UI.fail(btn, d.error); return show(d.error || "That didn't work. Please try again.", "err"); }

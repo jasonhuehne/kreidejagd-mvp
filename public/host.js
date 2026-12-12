@@ -105,7 +105,7 @@
       </div>`;
     const brand = root.querySelector(".brand");
     brand.querySelector("span").textContent = "Hosted with " + site;
-    brand.href = (cfg.app || "") + "/";
+    brand.href = (cfg.app || "") + "/" + (global.MULTIPLAYER_GAME ? "?ref=" + encodeURIComponent(global.MULTIPLAYER_GAME) : "");
     root.querySelector(".report").href = cfg.report || "/report";
     if (cfg.make) { const mk = root.querySelector(".make"); mk.href = cfg.make; mk.hidden = false; mk.title = "Build a game like this with your AI"; }
     if (cfg.page) { const pg = root.querySelector(".page"); pg.href = cfg.page; pg.hidden = false; pg.title = "Like this game and read the comments"; }
