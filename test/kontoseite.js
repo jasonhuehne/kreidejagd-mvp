@@ -113,6 +113,20 @@ async function startServer(dataDir) {
     assert.equal(await page.locator('a[href="/account#profile"]').count(), 1, "Bearbeiten nur über das Konto");
     assert.equal(await page.locator("#editHandle").count(), 0);
     assert.match(await page.textContent(".ggrid"), /Pinned/);
+    // Ohne Benutzername auf einer Spielseite: kein eigenes Formular, Link ins Konto und danach zurück
+    const ch = await login("cara@example.com");
+    const ctx2 = await browser.newContext();
+    await ctx2.addCookies([{ name: "sid", value: ch.cookie.split("=")[1], url: B }]);
+    const p2 = await ctx2.newPage();
+    p2.on("pageerror", (e) => errors.push(e.message));
+    await p2.goto(`${B}/games/${g1}`);
+    await p2.waitForSelector('a[href^="/account?back="]');
+    assert.equal(await p2.locator("#handle").count(), 0, "kein zweiter Ort für den Benutzernamen");
+    await p2.click('a[href^="/account?back="]');
+    await p2.waitForSelector("#profHandle");
+    await p2.fill("#profHandle", "cara_c");
+    await p2.click("#profCard button[type=submit]");
+    await p2.waitForURL(new RegExp(`/games/${g1}#comments$`));
     assert.deepEqual(errors, []);
     ok("Oberfläche: Konto mit allen Abschnitten, Nutzung nur im Konto, Profilseite verlinkt aufs Konto");
     console.log("\nAlle Kontoseiten-Tests bestanden.");

@@ -185,7 +185,11 @@ function renderProfile(me) {
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     try { const r = await UI.run(save, () => api("/api/profile", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ handle: name.value.trim(), bio: bio.value }) }), { toast: "Profile saved" });
-      me.handle = r.handle; me.bio = r.bio; renderProfile(me); renderLook(me); UI.flash(card); } catch {}
+      me.handle = r.handle; me.bio = r.bio; renderProfile(me); renderLook(me); UI.flash(card);
+      // Von einer Spielseite hergekommen (Benutzername zum Kommentieren): zurück dorthin
+      const back = new URLSearchParams(location.search).get("back");
+      if (back && /^\/[^/\\]/.test(back)) { UI.toastAfterReload("Username saved. You can comment now!"); location.href = back; }
+    } catch {}
   });
   const link = $("#profLink");
   link.hidden = !me.handle; if (me.handle) link.href = "/u/" + me.handle;
