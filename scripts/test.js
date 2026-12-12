@@ -11,7 +11,7 @@ const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
 const ALL = ["store", "backup", "betrieb", "konto", "limits", "hosting", "moderation", "chat-upload", "multi-file", "security", "oauth", "bausteine", "leaderboard",
-  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten", "bezahlung", "privat", "kontoseite", "aufraeumen", "einspruch"];
+  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten", "bezahlung", "privat", "kontoseite", "aufraeumen", "einspruch", "entwickler"];
 const SLOW = ["ui", "spielseiten", "onboarding", "hosting", "demo-spiel"]; // langsamste zuletzt in der Liste = zuerst gestartet
 const SDK = ["bausteine", "leaderboard", "configurator", "hosting", "demo-spiel", "vorlage", "wortfilter", "security", "multi-file", "privat"];
 const DASHBOARD = ["ui", "hosting", "multi-file", "pro-vorteile", "address", "leaderboard", "onboarding", "privat", "kontoseite"];
@@ -32,14 +32,14 @@ const RULES = [
   [/^public\/(style\.css|fonts\/|img\/)/, ["ui", "fehlerseiten", "rechtsseiten"]],
   [/^views\//, ["ui", "onboarding", "fehlerseiten", "rechtsseiten"]],
   [/^public\/(multiplayer|host)\.js$/, SDK],
-  [/^public\/(dashboard\.html|upload\.js|plans\.js)$/, [...DASHBOARD, "bezahlung"]],
-  [/^public\/account\.html$/, ["ui", "onboarding", "admin-panel", "konto", "bezahlung", "kontoseite"]],
+  [/^public\/(dashboard\.html|upload\.js|plans\.js)$/, [...DASHBOARD, "bezahlung", "entwickler"]],
+  [/^public\/account\.html$/, ["ui", "onboarding", "admin-panel", "konto", "bezahlung", "kontoseite", "entwickler"]],
   [/^public\/(admin\.html|admin-more\.js)$/, ["admin-panel", "moderation", "ui", "backup", "konto", "aufraeumen", "einspruch"]],
   [/^public\/connect\.html$/, ["oauth", "onboarding"]],
   [/^public\/customize\.html$/, ["configurator"]],
   [/^public\/(discover|game-page|profile)\.html$/, ["spielseiten", "pro-vorteile", "fehlerseiten", "kontoseite"]],
   [/^public\/example-game\.html$/, ["hosting"]],
-  [/^public\/(index|developers)\.html$/, ["ui", "onboarding", "fehlerseiten"]],
+  [/^public\/(index|developers)\.html$/, ["ui", "onboarding", "fehlerseiten", "entwickler"]],
   [/^public\/login\.html$/, ["security", "ui", "rechtsseiten"]],
   [/^public\/verify\.html$/, ["security", "ui"]],
   [/^public\/(new|publish)\.html$/, ["onboarding", "ui", "multi-file"]],

@@ -99,7 +99,7 @@
             <span class="spacer"></span>
             <div class="plan-actions" id="planActions">
               <button class="btn primary" type="button" disabled id="getPro">Get Pro · coming soon</button>
-              <span class="muted small" id="planPrice">$9/month or $79/year</span>
+              <span class="muted small" id="planPrice">{{PRO_PRICE}}</span>
             </div>
           </div>
           <p class="plan-status" id="planStatus" hidden></p>
@@ -303,6 +303,7 @@ async function goTo(btn, path, body) {
 }
 function renderPlan(me) {
   const pro = me.limits.plan === "pro", b = me.billing || {}, sub = b.subscription;
+  const PRICE = me.limits.prices;
   $("#planName").textContent = pro ? "Pro" : "Free";
   const status = $("#planStatus"), actions = $("#planActions");
   status.hidden = true; status.className = "plan-status muted small";
@@ -317,10 +318,10 @@ function renderPlan(me) {
     return;
   }
   if (!b.enabled) {
-    actions.replaceChildren(UI.el("button", { class: "btn primary", type: "button", disabled: true, id: "getPro", textContent: "Get Pro · coming soon" }), UI.el("span", { class: "muted small", id: "planPrice", textContent: "$9/month or $79/year" }));
+    actions.replaceChildren(UI.el("button", { class: "btn primary", type: "button", disabled: true, id: "getPro", textContent: "Get Pro · coming soon" }), UI.el("span", { class: "muted small", id: "planPrice", textContent: PRICE.both }));
   } else {
-    const monthly = UI.el("button", { class: "btn primary", type: "button", id: "getPro", textContent: "Get Pro · $9/month" });
-    const yearly = UI.el("button", { class: "btn", type: "button", id: "getProYearly", textContent: "Yearly · $79" });
+    const monthly = UI.el("button", { class: "btn primary", type: "button", id: "getPro", textContent: `Get Pro · ${PRICE.monthly}` });
+    const yearly = UI.el("button", { class: "btn", type: "button", id: "getProYearly", textContent: `Yearly · ${PRICE.yearlyShort}` });
     monthly.addEventListener("click", () => goTo(monthly, "/api/billing/checkout", { interval: "monthly" }));
     yearly.addEventListener("click", () => goTo(yearly, "/api/billing/checkout", { interval: "yearly" }));
     actions.replaceChildren(monthly, yearly, UI.el("span", { class: "muted small", textContent: "Yearly saves 27%. Cancel any time." }));

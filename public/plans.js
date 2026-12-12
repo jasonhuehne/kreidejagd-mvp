@@ -9,7 +9,7 @@
 
   function rows(p) {
     return [
-      ["Price", "Free", "$9/month"],
+      ["Price", "Free", (p.prices || {}).monthly || "Pro"],
       ["Games", num(p.free.maxGames), num(p.pro.maxGames)],
       ["Storage", big(p.free.maxAccountBytes), big(p.pro.maxAccountBytes)],
       ["Size per multiplayer game", size(p.free.maxGameBytes), size(p.pro.maxGameBytes)],
@@ -30,7 +30,7 @@
   // <table> with the current plan's column highlighted
   function table(limits) {
     const el = UI.el;
-    const p = limits && limits.plans; if (!p) return el("table");
+    const p = limits && limits.plans && { ...limits.plans, prices: limits.prices }; if (!p) return el("table");
     const cur = limits.plan === "pro" ? 2 : 1;
     const all = rows(p);
     return el("table", { class: "plantable" },
@@ -50,13 +50,14 @@
         el("div", { class: "tbl" }),
         el("div", { class: "foot" },
           el("span", { class: "buy" }),
-          el("span", { class: "muted small", textContent: "$9/month or $79/year" }),
+          el("span", { class: "muted small price" }),
           el("span", { class: "spacer", style: "flex:1" }),
           el("a", { class: "small", href: "/#pricing", target: "_blank", rel: "noopener", textContent: "Pricing" }), close));
       dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
       document.body.append(dlg);
     }
     dlg.querySelector(".tbl").replaceChildren(table(limits));
+    dlg.querySelector(".price").textContent = (limits && limits.prices && limits.prices.both) || "";
     // Kaufen geht nur auf der Kontoseite (dort stehen auch Status und Verwaltung des Abos)
     const canBuy = limits && limits.billing && limits.billing.enabled, pro = limits && limits.plan === "pro";
     dlg.querySelector(".buy").replaceChildren(pro ? "" : canBuy
