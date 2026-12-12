@@ -76,7 +76,18 @@ Schritte in [bezahlung.md](bezahlung.md): Stripe-Konto, Produkt „Hostjam Pro�
 
 ## 8. Vor dem Ankündigen
 
-- Rechtsseiten: alle gelben „To do“-Platzhalter in `lib/legal.js` füllen (Betreiber, Anschrift, Mindestalter); solange welche offen sind, zeigt jede Rechtsseite „Draft“.
+- ☐ Rechtsseiten: Angaben als Secrets setzen, dann verschwinden alle gelben Platzhalter und der „Draft“-Hinweis:
+  ```
+  flyctl secrets set \
+    LEGAL_NAME="Vorname Nachname" \
+    LEGAL_ADDRESS="c/o Impressum-Service|Straße 1|12345 Stadt|Germany" \
+    LEGAL_EMAIL=hello@hostjam.io LEGAL_DSA_EMAIL=abuse@hostjam.io LEGAL_PHONE="+49 …" \
+    LEGAL_MIN_AGE=13 \
+    LEGAL_AUTHORITY="<Datenschutzbehörde deines Bundeslands>" LEGAL_AUTHORITY_URL=https://… \
+    LEGAL_EFFECTIVE_DATE=2027-01-15
+  ```
+  Optional: `LEGAL_VAT_ID` (sobald es eine USt-IdNr. gibt), `LEGAL_REGISTER`. Danach `/legal/imprint` usw. ansehen und die Texte prüfen lassen (Anwalt oder Generator), Änderungen in `lib/legal.js`.
+  Die E-Mail-Adressen müssen ankommen: bei Namecheap E-Mail-Weiterleitung für hello@ und abuse@ einrichten (gratis).
 - Einmal komplett durchspielen: Konto anlegen, Spiel aus claude.ai per Connector veröffentlichen (Connector-Adresse jetzt `https://hostjam.io/mcp`), auf dem Handy per QR-Code beitreten, Pro kaufen (Testmodus), Daten exportieren.
 - Connector in Claude neu verbinden: alte Verbindungen zur fly.dev-Adresse funktionieren weiter, solange die alte Adresse auf dieselbe App zeigt; neue Nutzer nehmen `https://hostjam.io/mcp`.
 - Optional, für später: `hostjam.gg` bei der [Public Suffix List](https://github.com/publicsuffix/list) eintragen lassen (Bearbeitung dauert Wochen). Nötig wird das erst, wenn Spiele je eigene Cookies setzen dürften; heute verhindert die Sandbox das.

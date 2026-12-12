@@ -7,7 +7,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const assert = require("assert");
-const { createLegal, ORDER } = require("../lib/legal");
+const { createLegal, legalInfo, checkLegalEnv, ORDER } = require("../lib/legal");
 
 const ROOT = path.join(__dirname, "..");
 const ok = (m) => console.log("✓", m);
@@ -32,13 +32,33 @@ async function start(env = {}) {
     assert.ok(!html.includes("{{SITE}}") && !html.includes("Hostjam"), s + ": Name kommt aus SITE_NAME");
   }
   assert.ok(legal.page("privacy").includes("games.example"), "Spiele-Domain wird genannt");
-  assert.ok(Object.keys(legal.openTodos()).length === ORDER.length, "jede Seite hat noch Platzhalter");
+  assert.deepEqual(Object.keys(legal.openTodos()), ["imprint", "privacy", "terms", "guidelines"], "ohne LEGAL_* fehlen Betreiber-Angaben (Cookies braucht keine)");
   assert.ok(legal.page("privacy").includes('class="legal-draft"'), "Entwurf-Hinweis solange Platzhalter da sind");
   // Inhalte, die aus dem Code folgen und nicht verloren gehen dürfen
   const privacy = legal.page("privacy"), cookies = legal.page("cookies");
   for (const t of ["30 days", "15 minutes", "6 months", "Resend", "/account", "Children"]) assert.ok(privacy.includes(t), "Datenschutz nennt " + t);
   for (const t of ["<code>sid</code>", "<code>asid</code>", "<code>mp_name</code>", "<code>new-html</code>", "<code>ui-toast</code>"]) assert.ok(cookies.includes(t), "Cookies nennt " + t);
   assert.equal(legal.has("nope"), false);
+  for (const t of ["Fly.io", "Standard Contractual Clauses", "Stripe Managed Payments", "Link", "Cloudflare", "Art. 6(1)(b)"]) assert.ok(privacy.includes(t), "Datenschutz nennt " + t);
+  assert.ok(legal.page("imprint").includes("Art. 11 and 12 DSA") && legal.page("guidelines").includes("Digital Services Act"), "DSA-Kontaktstelle");
+  assert.ok(legal.page("terms").includes("Art. 20 DSA") && legal.page("terms").includes("Art. 21 DSA"), "Einspruch + Streitbeilegung");
+
+  // Mit allen Angaben aus LEGAL_*: keine Platzhalter, kein Entwurf-Hinweis, Angaben stehen auf den Seiten
+  const env = { LEGAL_NAME: "Erika Muster", LEGAL_ADDRESS: "Musterstr. 1|12345 Musterstadt|Germany", LEGAL_EMAIL: "hello@example.org", LEGAL_PHONE: "+49 30 123456",
+    LEGAL_DSA_EMAIL: "abuse@example.org", LEGAL_MIN_AGE: "13", LEGAL_AUTHORITY: "Testbehörde", LEGAL_AUTHORITY_URL: "https://authority.example", LEGAL_EFFECTIVE_DATE: "2027-01-15" };
+  const full = createLegal({ siteName: "Testly", gamesOrigin: "https://games.example", info: legalInfo(env) });
+  assert.deepEqual(full.openTodos(), {}, "alle Platzhalter gefüllt");
+  for (const s of ORDER) assert.ok(!full.page(s).includes("legal-draft"), s + ": kein Entwurf");
+  assert.ok(full.page("imprint").includes("Musterstr. 1<br>12345 Musterstadt") && full.page("imprint").includes("+49 30 123456"));
+  assert.ok(full.page("privacy").includes("hello@example.org") && full.page("privacy").includes("Testbehörde"), "Datenschutz-Kontakt = LEGAL_EMAIL, Behörde");
+  assert.ok(full.page("guidelines").includes("abuse@example.org"));
+  assert.ok(full.page("terms").includes("at least 13 years") && full.page("terms").includes("under 16"), "Mindestalter 13, Einwilligung unter 16");
+  assert.ok(full.page("terms").includes("2027-01-15"));
+  const errs = []; checkLegalEnv({ LEGAL_EMAIL: "nope", LEGAL_MIN_AGE: "9", LEGAL_EFFECTIVE_DATE: "morgen" }, errs);
+  assert.equal(errs.length, 3, "Formatfehler: " + errs.join(" / "));
+  const errs2 = []; checkLegalEnv({ LEGAL_MIN_AGE: "16", LEGAL_CONSENT_AGE: "13" }, errs2); assert.equal(errs2.length, 1);
+  const errs3 = []; checkLegalEnv(env, errs3); assert.deepEqual(errs3, []);
+  ok("LEGAL_*: zentrale Angaben füllen alle Platzhalter, Formatfehler werden gemeldet");
   ok("Modul: 5 Seiten, Platzhalter markiert, Daten aus dem Code genannt");
 
   // Gespeicherte Browser-Schlüssel im Code müssen auf der Cookie-Seite stehen
@@ -56,7 +76,9 @@ async function start(env = {}) {
 
   let a, browser;
   try {
-    a = await start();
+    a = await start({ LEGAL_NAME: "Erika Muster", LEGAL_ADDRESS: "Musterstr. 1|12345 Musterstadt" });
+    const imp = await (await fetch(`${a.base}/legal/imprint`)).text();
+    assert.ok(imp.includes("Erika Muster") && imp.includes("Musterstr. 1<br>12345 Musterstadt"), "Server liest LEGAL_* aus der Umgebung");
     for (const s of ORDER) {
       const r = await fetch(`${a.base}/legal/${s}`);
       assert.equal(r.status, 200, s);

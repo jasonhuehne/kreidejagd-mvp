@@ -20,7 +20,7 @@ const { createMetrics } = require("./lib/metrics");
 const { createOAuth, OAuthError } = require("./lib/oauth");
 const { createMailer, createSender } = require("./lib/mail");
 const { createAccount } = require("./lib/account");
-const { createLegal } = require("./lib/legal");
+const { createLegal, legalInfo } = require("./lib/legal");
 const { createComms, slugify } = require("./lib/comms");
 const { createJams } = require("./lib/jams");
 const auditLog = require("./lib/audit");
@@ -135,10 +135,10 @@ function tellOwner(game, what, note = "") {
 }
 const jams = createJams({ store, audit: mod.audit, slugify, tagMaxChars: COMMUNITY.tagMaxChars }); // Game Jams über Tags (lib/jams.js)
 const comms = createComms({ store, sender: createSender({ siteName: CONFIG.siteName, log: (s) => log.always(s) }), siteName: CONFIG.siteName, audit: mod.audit, log });
-const legal = createLegal({ siteName: CONFIG.siteName, gamesOrigin: CONFIG.gamesOrigin });
+const legal = createLegal({ siteName: CONFIG.siteName, gamesOrigin: CONFIG.gamesOrigin, info: legalInfo(process.env) });
 if (process.env.NODE_ENV === "production") {
   const open = legal.openTodos();
-  if (Object.keys(open).length) log.warn(`Hinweis: Rechtsseiten enthalten noch Platzhalter (${Object.entries(open).map(([k, n]) => `${k} ${n}`).join(", ")}), sie zeigen "Draft". Texte in lib/legal.js vor dem Start für echte Nutzer fertigstellen.`);
+  if (Object.keys(open).length) log.warn(`Hinweis: Rechtsseiten enthalten noch Platzhalter (${Object.entries(open).map(([k, n]) => `${k} ${n}`).join(", ")}), sie zeigen "Draft". Angaben per LEGAL_* setzen (README, docs/go-live.md) und Texte vor dem Start prüfen lassen.`);
 }
 const account = createAccount({ store, auth, oauth, mod, relay: { closeGame: (id) => relay.closeGame(id) }, siteName: CONFIG.siteName }); // relay entsteht weiter unten
 // Pro-Abo über Stripe (lib/billing.js); ohne BILLING=1 und Schlüssel ist Kaufen aus
