@@ -60,11 +60,14 @@ async function startServer(dataDir) {
     store.updateUser("p1", { plan: "pro" });
     t += BOOST.durationMs;
     assert.equal(perks.discoverOrder(store.publicGames()).boosted.size, 0, "nach 24 h vorbei");
-    const again = perks.boost(store.userById("p2"), store.gameById(pg[1].id));
-    assert.equal(again.error[0], 429, "einmal pro Woche");
-    t += BOOST.cooldownMs;
-    assert.ok(perks.boost(store.userById("p2"), store.gameById(pg[1].id)).boost, "nach einer Woche wieder");
-    ok("Discover: Boosts oben, max. 3, stündliche Rotation, 24 h, 1 pro Woche, nur solange Pro");
+    // keine Wartezeit: nach Ablauf sofort wieder, laufender Boost lässt sich umlegen statt doppelt starten
+    assert.equal(BOOST.cooldownMs, 0);
+    assert.ok(perks.boost(store.userById("p2"), store.gameById(pg[1].id)).boost, "nach 24 h sofort wieder");
+    const p2b = games.publish(store.userById("p2"), html("P2b"), { visibility: "public" });
+    assert.equal(perks.boost(store.userById("p2"), store.gameById(p2b.id)).code, "boost_running", "nur ein Boost gleichzeitig");
+    const mv = perks.boost(store.userById("p2"), store.gameById(p2b.id), { move: true });
+    assert.equal(mv.moved.from, pg[1].id); assert.ok(!store.gameById(pg[1].id).boostedUntil);
+    ok("Discover: Boosts oben, max. 3, stündliche Rotation, 24 h, ein Boost gleichzeitig, umlegbar, nur solange Pro");
 
     // Statistik
     perks.recordPlay(fg.id); perks.recordPlay(fg.id); perks.recordJoin(fg.id, 1); perks.recordJoin(fg.id, 2); perks.recordLeave(fg.id, 6 * 60000); perks.recordLeave(fg.id, 2 * 60000);
@@ -119,7 +122,7 @@ async function startServer(dataDir) {
     r = await fetch(`${B}/api/games/${pgame.id}/boost`, { method: "POST", headers: ph });
     assert.equal(r.status, 409);
     me = await (await fetch(B + "/api/me", { headers: ph })).json();
-    assert.ok(me.limits.boostNextAt > Date.now(), "Dashboard kennt den nächsten Boost");
+    assert.equal(me.limits.boostActive.id, pgame.id, "Dashboard kennt den laufenden Boost"); assert.equal(me.limits.boostNextAt, null, "keine Wartezeit");
     const disc = (await (await fetch(B + "/api/discover")).json()).games;
     assert.equal(disc[0].id, pgame.id); assert.equal(disc[0].boosted, true); assert.equal(disc[0].pro, true);
     const fd = disc.find(g => g.id === fgame.id); assert.ok(!fd.boosted && !fd.pro);

@@ -163,7 +163,7 @@ async function renderOwnerTools() {
   const box = $("#ownerTools");
   try {
     const [me, full] = await Promise.all([api("/api/me"), api(`/api/games/${G.id}`)]);
-    OWN = { api: (path, opts = {}) => api(path, opts), limits: me.limits, reload: () => location.reload() };
+    OWN = { api: (path, opts = {}) => api(path, opts), limits: me.limits, reload: () => renderOwnerTools() };
     const boost = GameTools.boost(full, OWN);
     box.replaceChildren(UI.el("span", { class: "lbl", textContent: "Your game" }), UI.lamp(full), ...(boost ? [boost] : []),
       UI.el("a", { class: "btn small ghost", id: "editGame", href: `/games/${addr}/edit`, textContent: "Edit" }));

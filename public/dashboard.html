@@ -286,8 +286,14 @@ function renderPlan() {
   const b = billing || {}, sub = b.subscription, day = (t) => new Date(t).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
   $("#planTerm").textContent = !pro ? "" : sub && sub.status === "past_due" ? "Payment failed. Please update your payment method."
     : sub && sub.cancelAtPeriodEnd && sub.periodEnd ? `Ends on ${day(sub.periodEnd)}` : sub && sub.periodEnd ? `Renews on ${day(sub.periodEnd)}` : b.manual ? "Given by the team" : "";
-  if (!pro) { $("#planActions").replaceChildren(UI.el("button", { class: "btn small", type: "button", id: "comparePlans", textContent: "See Pro", onclick: () => Plans.open(limits) })); return; }
-  if (!(b.canManage && sub)) { $("#planActions").replaceChildren(); return; }
+  if (!pro) {
+    // Anreiz für Pro direkt im Streifen (Jason 2026-12-12)
+    const P = limits.plans && limits.plans.pro, price = limits.prices && limits.prices.monthly;
+    $("#planTerm").textContent = P ? `Pro: ${num(P.maxGames)} games, ${num(P.maxPlayersPerRoom)} players per lobby, own address, private games, Boost and stats${price ? " · " + price : ""}` : "";
+    $("#planActions").replaceChildren(UI.el("button", { class: "btn small primary", type: "button", id: "comparePlans", textContent: "See Pro", onclick: () => Plans.open(limits) }));
+    return;
+  }
+  if (!(b.canManage && sub)) { $("#planActions").replaceChildren(UI.el("a", { class: "btn small", id: "managePlan", href: "/account#plan", textContent: "Manage plan" })); return; }
   const btn = UI.el("button", { class: "btn small", type: "button", id: "manageSub", textContent: sub.status === "past_due" ? "Update payment method" : "Manage subscription" });
   btn.addEventListener("click", async () => { try { const r = await UI.run(btn, () => api("/api/billing/portal", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), { done: "Opening" }); location.href = r.url; } catch {} });
   $("#planActions").replaceChildren(btn);
@@ -306,7 +312,9 @@ function renderUsage() {
     used / l.maxAccountBytes >= 0.8 ? `Storage ${Math.round(used / l.maxAccountBytes * 100)}% full (${big(l.maxAccountBytes)})` : null].filter(Boolean);
   const line = (k, v) => UI.el("div", {}, UI.el("span", { textContent: k }), UI.el("b", { textContent: v }));
   $("#usageTip").replaceChildren(line("Games", `${g.length} of ${num(l.maxGames)}`), line("Storage", `${size(used || 0)} of ${big(l.maxAccountBytes)}`),
-    (l.perks || {}).boost ? line("Boosts", l.boostNextAt ? "next " + new Date(l.boostNextAt).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) : "1 available") : null, line("Playing now", num(playing)),
+    (l.perks || {}).boost ? line("Boost", l.boostActive ? `on “${l.boostActive.title}”` : "1 available")
+      : UI.el("div", {}, UI.el("span", { textContent: "Boost" }), UI.el("a", { href: "#", textContent: "Get Boost with Pro", onclick: (e) => { e.preventDefault(); Plans.open(limits); } })),
+    line("Playing now", num(playing)),
     UI.el("a", { href: "/account#plan", class: "small", style: "display:block;margin-top:6px", textContent: "Details in your account" }));
   $("#usageNote").replaceChildren(...(tight.length ? [UI.el("span", { class: "pill warn", textContent: tight.join(" · ") })] : []));
   $("#liveLine").textContent = !g.length ? "Let's put your first game online." :

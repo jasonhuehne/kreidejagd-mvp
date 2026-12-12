@@ -132,6 +132,12 @@ async function startServer(dataDir) {
     assert.equal(await page.locator("#mGames, #mStorage").count(), 0, "Nutzung nicht doppelt im Dashboard");
     assert.ok(await page.locator(`a[href="/account#plan"]`).count() >= 1, "Weg zu Plan & Nutzung");
     assert.equal(await page.locator("#usageTip").count(), 1, "Nutzung als Info beim Überfahren");
+    assert.match(await page.textContent("#usageTip"), /Get Boost with Pro/); assert.doesNotMatch(await page.textContent("#usageTip"), /null/);
+    assert.match(await page.textContent("#planTerm"), /^Pro: .*\$9\/month/, "Free: Anreiz für Pro");
+    await page.click("#comparePlans");
+    await page.waitForSelector("#plansDlg[open]");
+    assert.deepEqual(await page.locator("#plansDlg tr:first-child + tr td").allTextContents(), ["Price", "Free", "$9/month"], "Preis nur in der Pro-Spalte");
+    await page.keyboard.press("Escape");
     await page.goto(B + "/u/anna_games");
     await page.waitForSelector("h1#name");
     assert.equal(await page.locator('a[href="/account#profile"]').count(), 1, "Bearbeiten nur über das Konto");

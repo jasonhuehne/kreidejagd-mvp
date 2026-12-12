@@ -98,8 +98,10 @@ async function startServer(dataDir) {
     assert.equal(await page.locator(`${card} .tags .gtag.auto`).count(), 1);
     assert.equal(await page.locator(`${card} .tag2, ${card} input, ${card} > div select, ${card} .addtags`).count(), 0, "keine Eingabefelder, keine Sichtbarkeit, keine Baustein-Tags auf der Karte");
     assert.match(await page.textContent("#planTerm"), /Given by the team|Renews|Ends/, "Pro: Laufzeit");
-    assert.equal(await page.locator("#comparePlans, a[href=\"/account#plan\"].btn").count(), 0, "Pro: kein Planvergleich im Dashboard");
-    assert.match(await page.textContent("#usageTip"), /Games.*Storage.*Boosts/s, "Nutzung beim Überfahren");
+    assert.equal(await page.locator("#comparePlans").count(), 0, "Pro: kein Planvergleich im Dashboard");
+    assert.match(await page.textContent("#usageTip"), /Games.*Storage.*Boost\s*1 available/s, "Nutzung beim Überfahren");
+    assert.doesNotMatch(await page.textContent("#usageTip"), /null/);
+    assert.equal(await page.textContent("#managePlan"), "Manage plan", "Pro ohne Abo: Manage plan");
     // + Detailed info: Angaben, dazu Name/Sichtbarkeit/Beschreibung/Tags mit Save
     await page.click(`${card} details.more > summary`);
     await page.waitForSelector(`${card} .morebox dl`);
@@ -185,8 +187,7 @@ async function startServer(dataDir) {
     assert.equal((await (await call(pia, "GET", `/api/games/${other.id}`)).json()).boostedUntil, until, "gleiche Endzeit");
     assert.equal((await (await call(pia, "GET", `/api/games/${game.id}`)).json()).boostedUntil, null);
     await page.waitForFunction((oc) => document.querySelector(`${oc} .name .boosted`), oc);
-    // ohne laufenden Boost (abgelaufen) und Wartezeit: Klick erklärt, kein Eintrag pro Spiel
-    assert.match(await page.textContent("#usageTip"), /Boosts\s*next/);
+    assert.match(await page.textContent("#usageTip"), /Boost\s*on “Second”/, "laufender Boost account-weit");
     await page.goto(B + `/games/${other.id}/edit`);
     await page.waitForSelector("#qe");
     assert.doesNotMatch(await page.textContent("body"), /Next boost/);
