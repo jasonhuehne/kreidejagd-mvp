@@ -84,9 +84,13 @@
         .pop.open { display:block; }
         input { width:100%; box-sizing:border-box; font:12px ui-monospace, monospace; padding:7px; border:1px solid #cfcdc2; border-radius:6px; }
         p { margin:0 0 8px; }
+        .qr { width:180px; margin:0 auto 8px; }
+        .qr[hidden] { display:none; }
+        .qr svg { display:block; width:100%; height:auto; image-rendering:pixelated; }
       </style>
       <div class="pop" role="dialog" aria-label="Invite link">
-        <p>Send this link to the people you want to play with:</p>
+        <p>Scan with a phone or send this link to the people you want to play with:</p>
+        <div class="qr" hidden></div>
         <input readonly>
       </div>
       <div class="bar">
@@ -102,19 +106,21 @@
     root.querySelector(".report").href = cfg.report || "/report";
     if (cfg.page) { const pg = root.querySelector(".page"); pg.href = cfg.page; pg.hidden = false; pg.title = "Like this game and read the comments"; }
     const btn = root.querySelector("button"), pop = root.querySelector(".pop"), input = root.querySelector("input");
+    // Einladen: Popup mit QR-Code (vom Handy scannen) und Link; der Link landet nach Möglichkeit gleich in der Zwischenablage
     btn.addEventListener("click", async () => {
+      if (pop.classList.contains("open")) { pop.classList.remove("open"); return; }
       const link = joined ? joined.inviteLink() : location.href;
       input.value = link;
+      const qr = root.querySelector(".qr");
+      if (global.QR) { try { qr.innerHTML = global.QR.svg(link, { title: "QR code to join" }); qr.hidden = false; } catch { qr.hidden = true; } }
+      pop.classList.add("open");
       try {
         await navigator.clipboard.writeText(link);
         btn.textContent = "Link copied!";
         setTimeout(() => { btn.textContent = "Invite players"; }, 1600);
-      } catch {
-        // In der Sandbox ist die Zwischenablage oft gesperrt: Link zum Markieren anzeigen
-        pop.classList.toggle("open");
-        input.focus(); input.select();
-      }
+      } catch { input.focus(); input.select(); } // in der Sandbox ist die Zwischenablage oft gesperrt: Link zum Markieren
     });
+    document.addEventListener("pointerdown", (e) => { if (!e.composedPath().includes(host)) pop.classList.remove("open"); });
     document.body.appendChild(host);
     if (joined) btn.hidden = false;
   }

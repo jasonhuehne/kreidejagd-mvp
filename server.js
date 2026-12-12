@@ -419,7 +419,7 @@ function injectRuntime(html, gameId, req) {
   const site = { name: CONFIG.siteName, app: appUrl(req), report: `${appUrl(req)}/report?game=${gameId}`, ...(g && g.visibility === "public" ? { page: pageUrl(g, req) } : {}), ...(g && uiForBlocks(sanitizeUi(g.ui), blocksOf(g)) ? { ui: uiForBlocks(sanitizeUi(g.ui), blocksOf(g)) } : {}) };
   const key = g && g.visibility === "private" && g.accessKey ? `window.MULTIPLAYER_KEY=${JSON.stringify(g.accessKey)};` : "";
   const tags = `<script>window.MULTIPLAYER_GAME=${JSON.stringify(gameId)};${key}window.HOST_INFO=${JSON.stringify(site).replace(/</g, "\\u003c")};</script>` +
-    `<script src="/multiplayer.js"></script><script src="/host.js"></script>`;
+    `<script src="/qr.js"></script><script src="/multiplayer.js"></script><script src="/host.js"></script>`;
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + tags);
   if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => m + "<head>" + tags + "</head>");
   return tags + html;
@@ -927,12 +927,12 @@ async function handle(req, res) {
   // Subdomain pro Spiel: meinspiel.<spiele-domain>/img/a.png wird intern zu /g/meinspiel/img/a.png
   const sub = subdomainOf(req);
   if (sub === "") { res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }); return res.end("Game not found."); }
-  if (sub && !(/^\/g\//.test(p) || p === "/multiplayer.js" || p === "/host.js")) p = `/g/${sub}${p}`;
+  if (sub && !(/^\/g\//.test(p) || p === "/multiplayer.js" || p === "/host.js" || p === "/qr.js")) p = `/g/${sub}${p}`;
 
   // Getrennte Domains: Der Spiele-Host liefert nur Spiele und SDK aus, nie Login, Dashboard oder Admin.
   if (GAMES_HOST) {
     const onGamesHost = req.headers.host === GAMES_HOST || !!sub;
-    const gamePath = /^\/g\//.test(p) || p === "/multiplayer.js" || p === "/host.js";
+    const gamePath = /^\/g\//.test(p) || p === "/multiplayer.js" || p === "/host.js" || p === "/qr.js";
     if (onGamesHost && !gamePath) { res.writeHead(p === "/" ? 302 : 404, p === "/" ? { location: appUrl(req) + "/" } : {}); return res.end(); }
     if (!onGamesHost && /^\/g\//.test(p)) { res.writeHead(301, { location: CONFIG.gamesOrigin + req.url }); return res.end(); }
   }

@@ -522,6 +522,8 @@
     button.chip { padding: 5px 8px; font-size: 12px; }
     button:disabled { opacity: .5; cursor: default; }
     .grow { flex: 1; }
+    .qr { width: min(200px, 70%); margin: 12px auto 0; background: #fff; padding: 4px; border-radius: calc(var(--mp-radius) / 2); }
+    .qr svg { display: block; width: 100%; height: auto; }
     input { font: inherit; padding: 9px 10px; border: 1px solid color-mix(in srgb, var(--mp-ink) 25%, transparent); border-radius: var(--mp-radius);
             background: color-mix(in srgb, var(--mp-ink) 4%, var(--mp-bg)); color: var(--mp-ink); min-width: 0; }
     input:focus { outline: none; border-color: var(--mp-accent); }
@@ -695,7 +697,7 @@
     if (room.isHost && opts.maxPlayers) room.setLobby({ maxPlayers: opts.maxPlayers });
     const chat = ui.chat === false ? null : chatBox(room, { ui: opts.ui, container: opts.container });
 
-    let resolveStart, firstStart = true, openActs = null, editing = false, hint = "";
+    let resolveStart, firstStart = true, openActs = null, editing = false, hint = "", showQr = false;
     const started = new Promise(r => { resolveStart = r; });
 
     function playerRow(p) {
@@ -729,9 +731,13 @@
       const n = players.length, max = room.lobby.maxPlayers;
       const linkBtn = el("button", { type: "button", className: "grow", part: "button invite", on: { click: () => copy(room.inviteLink(), linkBtn, "Copy invite link") } }, "Copy invite link");
       const linkOnly = room.singleRoom || room.code === "MAIN" || ui.invite === "link"; // Dashboard: nur Link statt Code
+      // QR-Code zum Scannen mit dem Handy (qr.js liefert die Plattform mit)
+      const qrBtn = window.QR ? el("button", { type: "button", part: "button qr", title: "Show a QR code to join from a phone", "aria-pressed": String(showQr), on: { click: () => { showQr = !showQr; render(); } } }, "QR") : null;
+      let qrBox = null;
+      if (qrBtn && showQr) { qrBox = el("div", { className: "qr", part: "qr", role: "img", "aria-label": "QR code to join" }); try { qrBox.innerHTML = window.QR.svg(room.inviteLink()); } catch { qrBox = null; } }
       const invite = linkOnly
-        ? el("div", { className: "invite" }, linkBtn)
-        : el("div", { className: "invite" }, el("div", { className: "tiles", "aria-label": "Room code " + room.code, part: "code" }, ...[...room.code].map(ch => el("span", { className: "tile" }, ch))), linkBtn);
+        ? el("div", { className: "invite" }, linkBtn, qrBtn)
+        : el("div", { className: "invite" }, el("div", { className: "tiles", "aria-label": "Room code " + room.code, part: "code" }, ...[...room.code].map(ch => el("span", { className: "tile" }, ch))), linkBtn, qrBtn);
       const list = el("ul", { part: "players" }, ...players.map(playerRow));
       if (n < minPlayers) list.append(el("li", { className: "empty" }, `Waiting for ${minPlayers - n} more player${minPlayers - n > 1 ? "s" : ""}`));
       const action = room.isHost
@@ -748,7 +754,7 @@
             const code = window.prompt ? window.prompt("Room code") : ""; if (code && code.trim()) location.href = newRoomUrl(code);
           } } }, "Join with a code")));
       card.replaceChildren(head(), el("div", { className: "body" },
-        el("div", {}, el("p", { className: "label" }, linkOnly ? "Invite friends" : "Room code"), invite),
+        el("div", {}, el("p", { className: "label" }, linkOnly ? "Invite friends" : "Room code"), invite, qrBox),
         el("div", { className: "sec" }, el("p", { className: "label" }, `Players · ${n}${max < 99 ? " / " + max : ""}`), list,
           hint ? el("p", { className: "msg", role: "alert", part: "notice", style: "margin-top:8px" }, hint) : null),
         el("div", { className: "sec" }, action), foot));
