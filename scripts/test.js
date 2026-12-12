@@ -11,7 +11,7 @@ const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
 const ALL = ["store", "backup", "betrieb", "konto", "limits", "hosting", "moderation", "chat-upload", "multi-file", "security", "oauth", "bausteine", "leaderboard",
-  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten"];
+  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten", "bezahlung"];
 const SLOW = ["ui", "spielseiten", "onboarding", "hosting", "demo-spiel"]; // langsamste zuletzt in der Liste = zuerst gestartet
 const SDK = ["bausteine", "leaderboard", "configurator", "hosting", "demo-spiel", "vorlage", "wortfilter", "security", "multi-file"];
 const DASHBOARD = ["ui", "hosting", "multi-file", "pro-vorteile", "address", "leaderboard", "onboarding"];
@@ -32,8 +32,8 @@ const RULES = [
   [/^public\/(style\.css|fonts\/|img\/)/, ["ui", "fehlerseiten", "rechtsseiten"]],
   [/^views\//, ["ui", "onboarding", "fehlerseiten", "rechtsseiten"]],
   [/^public\/(multiplayer|host)\.js$/, SDK],
-  [/^public\/(dashboard\.html|upload\.js|plans\.js)$/, DASHBOARD],
-  [/^public\/account\.html$/, ["ui", "onboarding", "admin-panel", "konto"]],
+  [/^public\/(dashboard\.html|upload\.js|plans\.js)$/, [...DASHBOARD, "bezahlung"]],
+  [/^public\/account\.html$/, ["ui", "onboarding", "admin-panel", "konto", "bezahlung"]],
   [/^public\/(admin\.html|admin-more\.js)$/, ["admin-panel", "moderation", "ui", "backup", "konto"]],
   [/^public\/connect\.html$/, ["oauth", "onboarding"]],
   [/^public\/customize\.html$/, ["configurator"]],

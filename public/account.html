@@ -29,6 +29,9 @@
   .plan-now .name { font: 700 26px var(--display); }
   .plan-now .spacer { flex: 1; }
   .plan-card table { margin-top: 4px; }
+  .plan-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .plan-status { margin: -4px 0 14px; }
+  .plan-status.warn { color: var(--danger, #b3261e); font-weight: 600; }
   .sessions { list-style: none; margin: 0 0 12px; padding: 0; }
   .sessions li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line, #e3e6e1); }
   .sessions li:last-child { border-bottom: 0; }
@@ -65,9 +68,12 @@
           <div class="plan-now">
             <div><span class="eyebrow">Your plan</span><div class="name" id="planName">Free</div></div>
             <span class="spacer"></span>
-            <button class="btn primary" type="button" disabled id="getPro">Get Pro · coming soon</button>
-            <span class="muted small" id="planPrice">$9/month or $79/year</span>
+            <div class="plan-actions" id="planActions">
+              <button class="btn primary" type="button" disabled id="getPro">Get Pro · coming soon</button>
+              <span class="muted small" id="planPrice">$9/month or $79/year</span>
+            </div>
           </div>
+          <p class="plan-status" id="planStatus" hidden></p>
           <div id="planTable"></div>
         </div>
       </section>
@@ -100,7 +106,7 @@
             <a class="btn small" id="exportBtn" href="/api/me/export" download>Download</a>
           </div>
           <div class="data-row">
-            <div><strong>Delete account</strong><br><span class="muted small">Deletes your account, all your games, comments and likes right away. Links to your games stop working. This can't be undone.</span></div>
+            <div><strong>Delete account</strong><br><span class="muted small">Deletes your account, all your games, comments and likes right away. Links to your games stop working. A Pro subscription is cancelled right away. This can't be undone.</span></div>
             <button class="btn small danger" type="button" id="deleteBtn">Delete account</button>
           </div>
         </div>
@@ -151,12 +157,59 @@ async function load() {
   $("#accEmail").textContent = me.handle ? "Your profile, plan and email settings" : "Pick a username so others can see who made your games.";
   $("#emailAddr").textContent = me.email;
   renderProfile(me);
-  const pro = me.limits.plan === "pro";
-  $("#planName").textContent = pro ? "Pro" : "Free";
-  $("#getPro").hidden = $("#planPrice").hidden = pro;
+  renderPlan(me);
   $("#planTable").replaceChildren(Plans.table(me.limits));
+  return me;
 }
-load().catch((e) => UI.loadError($("#profCard"), { title: "Couldn't load your account", error: e, retry: () => { UI.loading($("#profCard")); load().catch(() => location.reload()); } }));
+
+// Plan: kaufen (Stripe-Bezahlseite), Status des Abos, Abo verwalten (Stripe-Kundenportal)
+const longDay = (t) => new Date(t).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+async function goTo(btn, path, body) {
+  try { const r = await UI.run(btn, () => api(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) }), { done: "Opening" }); location.href = r.url; } catch {}
+}
+function renderPlan(me) {
+  const pro = me.limits.plan === "pro", b = me.billing || {}, sub = b.subscription;
+  $("#planName").textContent = pro ? "Pro" : "Free";
+  const status = $("#planStatus"), actions = $("#planActions");
+  status.hidden = true; status.className = "plan-status muted small";
+  const say = (text, warn) => { status.textContent = text; status.hidden = false; if (warn) status.classList.add("warn"); };
+  const manage = (label = "Manage subscription") => { const btn = UI.el("button", { class: "btn", type: "button", textContent: label }); btn.addEventListener("click", () => goTo(btn, "/api/billing/portal")); return btn; };
+  if (pro) {
+    if (sub && sub.status === "past_due") say("Your last payment didn't go through. Update your payment method to keep Pro.", true);
+    else if (sub && sub.cancelAtPeriodEnd && sub.periodEnd) say(`Pro ends on ${longDay(sub.periodEnd)}. You can turn renewal back on any time before then.`);
+    else if (sub && sub.periodEnd) say(`${sub.interval === "yearly" ? "Yearly" : "Monthly"} plan · renews on ${longDay(sub.periodEnd)}.`);
+    else if (b.manual) say("Pro was given to you by the team. Nothing to pay.");
+    actions.replaceChildren(...(b.canManage && sub ? [manage(sub.status === "past_due" ? "Update payment method" : "Manage subscription")] : []));
+    return;
+  }
+  if (!b.enabled) {
+    actions.replaceChildren(UI.el("button", { class: "btn primary", type: "button", disabled: true, id: "getPro", textContent: "Get Pro · coming soon" }), UI.el("span", { class: "muted small", id: "planPrice", textContent: "$9/month or $79/year" }));
+  } else {
+    const monthly = UI.el("button", { class: "btn primary", type: "button", id: "getPro", textContent: "Get Pro · $9/month" });
+    const yearly = UI.el("button", { class: "btn", type: "button", id: "getProYearly", textContent: "Yearly · $79" });
+    monthly.addEventListener("click", () => goTo(monthly, "/api/billing/checkout", { interval: "monthly" }));
+    yearly.addEventListener("click", () => goTo(yearly, "/api/billing/checkout", { interval: "yearly" }));
+    actions.replaceChildren(monthly, yearly, UI.el("span", { class: "muted small", textContent: "Yearly saves 27%. Cancel any time." }));
+  }
+  if (sub && b.canManage) { say(sub.status === "canceled" ? "Your Pro subscription has ended." : "Your Pro subscription isn't active."); actions.append(manage("Past invoices")); }
+}
+
+// Zurück von der Bezahlseite: Stripe meldet die Zahlung per Webhook, das kann ein paar Sekunden dauern
+async function afterCheckout(me) {
+  const q = new URLSearchParams(location.search).get("checkout");
+  if (!q) return;
+  history.replaceState(null, "", location.pathname + location.hash);
+  if (q === "cancelled") return UI.toast("Checkout cancelled. Nothing was charged.");
+  if (me.limits.plan === "pro") return UI.toast("Welcome to Pro!");
+  $("#planStatus").hidden = false; $("#planStatus").className = "plan-status small"; $("#planStatus").textContent = "Thanks! Your payment is being confirmed. Pro unlocks in a few seconds…";
+  for (let i = 0; i < 15; i++) {
+    await new Promise(r => setTimeout(r, 2000));
+    const m = await api("/api/me").catch(() => null);
+    if (m && m.limits.plan === "pro") { renderPlan(m); $("#planTable").replaceChildren(Plans.table(m.limits)); return UI.toast("Welcome to Pro!"); }
+  }
+  $("#planStatus").textContent = "Your payment is still being confirmed. Reload this page in a minute. If Pro still doesn't show up, please contact us.";
+}
+load().then(afterCheckout).catch((e) => UI.loadError($("#profCard"), { title: "Couldn't load your account", error: e, retry: () => { UI.loading($("#profCard")); load().catch(() => location.reload()); } }));
 
 // Geräte (Sitzungen): einzeln oder alle anderen abmelden
 function renderSessions(list) {

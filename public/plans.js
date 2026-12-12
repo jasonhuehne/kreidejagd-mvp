@@ -49,7 +49,7 @@
         el("p", { class: "muted", style: "margin-top:0", textContent: "Players never pay and never need an account. Pro is for creators who want more." }),
         el("div", { class: "tbl" }),
         el("div", { class: "foot" },
-          el("button", { class: "btn primary", type: "button", disabled: true, textContent: "Get Pro · coming soon" }),
+          el("span", { class: "buy" }),
           el("span", { class: "muted small", textContent: "$9/month or $79/year" }),
           el("span", { class: "spacer", style: "flex:1" }),
           el("a", { class: "small", href: "/#pricing", target: "_blank", rel: "noopener", textContent: "Pricing" }), close));
@@ -57,6 +57,11 @@
       document.body.append(dlg);
     }
     dlg.querySelector(".tbl").replaceChildren(table(limits));
+    // Kaufen geht nur auf der Kontoseite (dort stehen auch Status und Verwaltung des Abos)
+    const canBuy = limits && limits.billing && limits.billing.enabled, pro = limits && limits.plan === "pro";
+    dlg.querySelector(".buy").replaceChildren(pro ? "" : canBuy
+      ? el("a", { class: "btn primary", href: "/account#plan", textContent: "Get Pro" })
+      : el("button", { class: "btn primary", type: "button", disabled: true, textContent: "Get Pro · coming soon" }));
     dlg.showModal();
   }
 
