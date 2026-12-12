@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Make your own game – {{SITE_NAME}}</title>
+<meta name="description" content="Ask your AI to build a game like this one and put it online with one sentence.">
+<link rel="icon" href="/img/mark.svg">
+<link rel="stylesheet" href="/style.css">
+<style>
+  h1 { font-size: 38px; margin: 0 0 6px; }
+  .from { display: flex; align-items: center; gap: 12px; margin: 18px 0 0; }
+  .from img { width: 72px; height: 45px; border-radius: 8px; border: 1px solid var(--line); image-rendering: pixelated; object-fit: cover; }
+  ol.steps { list-style: none; padding: 0; margin: 26px 0 0; display: grid; gap: 18px; counter-reset: s; }
+  ol.steps > li { counter-increment: s; display: grid; grid-template-columns: 34px 1fr; gap: 12px; }
+  ol.steps > li::before { content: counter(s); width: 30px; height: 30px; display: grid; place-items: center; border: 1.5px solid var(--ink); border-radius: 8px; background: var(--signal-soft); font-weight: 700; }
+  ol.steps h2 { font-size: 19px; margin: 3px 0 8px; }
+  #prompt { width: 100%; min-height: 120px; font-size: 15px; line-height: 1.45; }
+  .linkrow { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+</style>
+</head>
+<body>
+{{HEADER}}
+<main class="page" id="main">
+<div class="wrap narrow">
+  <span class="eyebrow">Make your own</span>
+  <h1>Make your own game</h1>
+  <p class="muted" id="lead">Tell your AI what you want. It builds the game, and {{SITE_NAME}} puts it online with a link your friends can open. No coding, no setup.</p>
+  <div class="from" id="from" hidden><img alt="" id="fromImg"><div><div class="faint small">Inspired by</div><strong id="fromTitle"></strong></div></div>
+  <ol class="steps">
+    <li><div>
+      <h2>Copy this prompt</h2>
+      <textarea id="prompt" aria-label="Prompt for your AI" maxlength="2000"></textarea>
+      <div class="linkrow">
+        <button class="btn primary" type="button" id="copyPrompt">Copy prompt</button>
+        <a class="btn" id="openClaude" target="_blank" rel="noopener">Open in Claude</a>
+        <a class="btn" id="openChatgpt" target="_blank" rel="noopener">Open in ChatGPT</a>
+      </div>
+      <p class="faint small">Change anything you like: theme, rules, how many players.</p>
+    </div></li>
+    <li><div>
+      <h2>Let your AI put it online</h2>
+      <p class="muted" style="margin:0">Connect {{SITE_NAME}} to your AI once. Then “put it online” in the chat is enough, and you get a link to share.</p>
+      <div class="linkrow"><a class="btn" href="/publish">Connect your AI</a><span class="faint small">or upload the HTML file there yourself</span></div>
+    </div></li>
+    <li><div>
+      <h2>Send the link to your friends</h2>
+      <p class="muted" style="margin:0">They play right in the browser, on phone or laptop, without an account.</p>
+    </div></li>
+  </ol>
+</div>
+</main>
+{{FOOTER}}
+<script src="/ui.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const id = new URLSearchParams(location.search).get("game") || "";
+const prompt = $("#prompt");
+function setPrompt(text) {
+  prompt.value = text;
+  sync();
+}
+function sync() {
+  const q = encodeURIComponent(prompt.value);
+  $("#openClaude").href = "https://claude.ai/new?q=" + q;
+  $("#openChatgpt").href = "https://chatgpt.com/?q=" + q;
+}
+prompt.addEventListener("input", sync);
+$("#copyPrompt").addEventListener("click", (e) => UI.copy(prompt.value, e.currentTarget, "Prompt"));
+
+const generic = "Build me a multiplayer party game for 2 to 8 friends that we can play in the browser, on phones too. Keep the rules simple and make it look great. When it works, put it online with {{SITE_NAME}} and give me the link.";
+setPrompt(generic);
+if (id) fetch("/api/make/" + encodeURIComponent(id)).then(r => r.ok ? r.json() : null).then((g) => {
+  if (!g) return;
+  $("#from").hidden = false; $("#fromTitle").textContent = g.title; $("#fromImg").src = UI.thumb(g.id);
+  const multi = g.type !== "singleplayer";
+  const about = g.description ? ` It's about this: ${g.description.replace(/\s+/g, " ").trim()}` : "";
+  const uses = multi && g.uses && g.uses.length ? ` Use a lobby with an invite link${g.uses.includes("Chat") ? ", a chat" : ""}${g.uses.includes("Leaderboard") ? " and a leaderboard" : ""}.` : "";
+  setPrompt(`Build me a ${multi ? "multiplayer " : ""}browser game like “${g.title}”.${about}${multi ? " Friends should join with a link and play together, on phones too." : ""}${uses} Make it my own with a new theme and look. When it works, put it online with {{SITE_NAME}} and give me the link.`);
+}).catch(() => {});
+</script>
+</body>
+</html>
