@@ -181,6 +181,20 @@
       document.body.append(d); d.showModal(); (field || (countdown > 0 ? d.querySelector("#uiCancel") : okBtn)).focus();
     });
   }
+  // QR code to join from a phone: big code, the link, Copy link (dashboard, publish, game page)
+  function qrDialog({ url, title = "Scan to play" }) {
+    if (!global.QR || !url) return copy(url, null, "Link");
+    const d = el("dialog", { class: "ui-dlg qr-dlg" });
+    const box = el("div", { class: "qr-box", role: "img", "aria-label": "QR code for " + url });
+    box.innerHTML = global.QR.svg(url, { title: "QR code" });
+    const cp = el("button", { type: "button", class: "btn primary", textContent: "Copy link" });
+    cp.onclick = () => copy(url, cp, "Link");
+    d.append(el("h3", { textContent: title }), box, el("p", { class: "qr-url", textContent: url }),
+      el("div", { class: "row" }, el("button", { type: "button", class: "btn", textContent: "Close", onclick: () => d.close() }), cp));
+    d.addEventListener("close", () => d.remove());
+    document.body.append(d); d.showModal(); cp.focus();
+    return d;
+  }
   const confirmBox = (text, opts = {}) => dialog({ text, ...opts });
   const ask = (text, opts = {}) => dialog({ text, input: { placeholder: opts.placeholder, value: opts.value, multiline: !!opts.multiline, maxLength: opts.maxLength }, ok: opts.ok || "OK" });
 
@@ -261,5 +275,5 @@
   const toastAfterReload = (text) => sessionStorage.setItem("ui-toast", text);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initHeader); else initHeader();
 
-  global.UI = { lamp, typeTag, loading, loadError, load, errorText, thumb, el, ago, plural, gameCard, avatar, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, me, toastAfterReload };
+  global.UI = { lamp, typeTag, loading, loadError, load, errorText, thumb, el, ago, plural, gameCard, avatar, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, qrDialog, me, toastAfterReload };
 })(window);
