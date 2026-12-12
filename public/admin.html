@@ -108,6 +108,12 @@
             </div>
             <div style="margin-top:10px;display:flex;gap:10px;align-items:center"><button class="btn primary" id="saveSettings">Save</button><span class="muted small" id="saved"></span></div>
           </div>
+          <div class="card" id="backupCard">
+            <h2>Backups</h2>
+            <p class="small" id="backupText" style="margin-top:0"></p>
+            <p class="muted small" id="backupWhere"></p>
+            <button class="btn small" id="backupNow">Back up now</button>
+          </div>
         </div>
         <div class="card">
           <div style="display:flex;align-items:baseline;gap:10px"><h2 style="margin:0">Notifications</h2><span class="spacer" style="flex:1"></span><button class="btn small" id="markRead">Mark all read</button></div>
@@ -327,10 +333,33 @@ async function loadOverview() {
     ? `App: ${overview.origins.app} · Games: ${overview.origins.games}`
     : `Locally, app and games share one host (${overview.origins.app}). In production set APP_ORIGIN and GAMES_ORIGIN.`;
 
+  loadBackups().catch((e) => console.warn(e));
   const { notifications } = await api("/api/admin/notifications");
   $("#notifs").replaceChildren(...(notifications.length ? notifications.slice(0, 30).map(n =>
     h("div", { class: "notif" + (n.read ? "" : " unread") }, h("span", { class: "muted small" }, when(n.at) + " · "), n.text)) : [h("p", { class: "muted" }, "Nothing yet.")]));
 }
+// Sicherungen: letzter Stand, Ziel, Fehler (Details und Wiederherstellen: scripts/restore.js)
+async function loadBackups() {
+  const b = await api("/api/admin/backups");
+  const st = b.status || {};
+  const mb = (n) => (n / 1048576).toFixed(1) + " MB";
+  const text = [];
+  if (st.lastOk) text.push(`Last backup ${UI.ago(st.lastOk)} (${mb(st.lastBytes || 0)}, ${st.lastFiles || 0} files${st.lastUploaded ? ", uploaded" : ""}).`);
+  else text.push("No backup yet.");
+  if (st.lastError && st.lastErrorAt > (st.lastOk || 0)) text.push(`Last attempt failed ${UI.ago(st.lastErrorAt)}: ${st.lastError}`);
+  if (b.running) text.push("Backing up now …");
+  $("#backupText").textContent = text.join(" ");
+  $("#backupText").style.color = st.lastError && st.lastErrorAt > (st.lastOk || 0) ? "var(--danger)" : "";
+  const keep = `keeps the last ${b.keep.last}, ${b.keep.daily} daily, ${b.keep.weekly} weekly, ${b.keep.monthly} monthly`;
+  $("#backupWhere").textContent = (b.enabled ? `Daily at ${b.hour}:00 UTC` : "Automatic backups are off (BACKUP=1 turns them on)") +
+    ` · ${b.backups.length} on disk in ${b.dir}` + (b.s3 ? ` · copies in ${b.s3.host}/${b.s3.bucket}` : "") + ` · ${keep}` +
+    (b.sameDisk ? " · Backups are on the same disk as the data: set BACKUP_S3_* for an off-site copy." : "");
+  $("#backupNow").disabled = !!b.running;
+}
+$("#backupNow").addEventListener("click", () => act(async () => {
+  await post("/api/admin/backups", {});
+  for (let i = 0; i < 120; i++) { await new Promise(r => setTimeout(r, 1000)); const b = await api("/api/admin/backups"); if (!b.running) { if (b.status.lastError && b.status.lastErrorAt > (b.status.lastOk || 0)) throw new Error("Backup failed: " + b.status.lastError); return; } }
+}, "Backup done"));
 $("#killBtn").addEventListener("click", () => {
   const on = !overview.settings.killSwitch;
   (async () => {

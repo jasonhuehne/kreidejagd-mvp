@@ -26,6 +26,7 @@ const { createCommunity, CommunityError } = require("./lib/community");
 const { createPerks } = require("./lib/perks");
 const { createCovers } = require("./lib/cover");
 const onboarding = require("./lib/onboarding");
+const { createBackups, backupConfig, applyStagedRestore, writePidFile } = require("./lib/backup");
 const { PLANS, COMMUNITY, BOOST, limitsFor, SERVER: SERVER_LIMITS, DEFAULT_PLAN, gameLimits: gameSizeLimits, largestGame } = require("./lib/limits");
 
 const CONFIG = {
@@ -59,6 +60,9 @@ const PUBLIC_DIR = path.join(__dirname, "public");
 const GAME_ADDR_RE = /^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$/;
 const findGame = (a) => (GAME_ADDR_RE.test(a) && store.gameByAddress(a)) || null;
 
+// Eine mit scripts/restore.js vorbereitete Wiederherstellung wird hier übernommen, bevor die Datenbank öffnet
+applyStagedRestore(CONFIG.dataDir, (s) => console.log(s));
+const removePidFile = writePidFile(CONFIG.dataDir);
 const store = createStore(CONFIG.dataDir);
 const mailer = createMailer({ devMailer: createDevMailer(), siteName: CONFIG.siteName, devMode: CONFIG.devMode, log: (s) => console.log(s) });
 const oauth = createOAuth({ store, siteName: CONFIG.siteName });
@@ -67,6 +71,9 @@ const client = createClientInfo(CONFIG.trustProxy);
 const log = (s) => { if (!process.env.QUIET) console.log(new Date().toISOString().slice(11, 19), s); };
 const mod = createModeration({ store, log, killSwitchEnv: CONFIG.killSwitch });
 // Mails vom Admin (einzeln, Newsletter, Service-Hinweise) und Blog (lib/comms.js)
+// Tägliche Sicherung von Datenbank und Spieldateien (lib/backup.js, BACKUP_* in der Umgebung)
+const backups = createBackups({ dataDir: CONFIG.dataDir, config: backupConfig(process.env, CONFIG.dataDir), store, log, audit: (by, action, target, detail) => mod.audit(by === "schedule" ? "system" : by, action, target, detail) });
+backups.start();
 const comms = createComms({ store, sender: createSender({ siteName: CONFIG.siteName, log: (s) => console.log(s) }), siteName: CONFIG.siteName, audit: mod.audit, log });
 setInterval(() => store.sweep(), 10 * 60 * 1000).unref();
 
@@ -464,6 +471,14 @@ async function handleAdmin(req, res, p, admin, url) {
       unread: store.notifications().filter(n => !n.read).length,
       origins: { app: appUrl(req), games: gamesUrl(req), separate: !!GAMES_HOST },
     });
+  }
+  // Sicherungen: Stand, Liste, jetzt sichern
+  // ?remote=1 fragt zusätzlich den S3-Speicher ab (langsamer); sonst nur lokale Sicherungen
+  if (p === "/api/admin/backups" && req.method === "GET") return json(res, 200, { ...backups.info(), ...(await backups.list({ remote: url.searchParams.get("remote") === "1" })) });
+  if (p === "/api/admin/backups" && req.method === "POST") {
+    if (backups.info().running) return json(res, 409, { error: "A backup is already running" });
+    backups.run({ by: actor }).catch(() => {});
+    return json(res, 202, { ok: true });
   }
   if (p === "/api/admin/reports" && req.method === "GET") {
     return json(res, 200, { reports: store.allReports().slice(0, 500).map(r => {
@@ -1253,7 +1268,7 @@ const relay = attachRelay(server, {
   log,
 });
 
-process.on("SIGINT", () => { store.close(); process.exit(0); });
-process.on("SIGTERM", () => { store.close(); process.exit(0); });
+process.on("SIGINT", () => { store.close(); removePidFile(); process.exit(0); });
+process.on("SIGTERM", () => { store.close(); removePidFile(); process.exit(0); });
 
 server.listen(CONFIG.port, () => console.log(`${CONFIG.siteName} running: http://localhost:${CONFIG.port}`));

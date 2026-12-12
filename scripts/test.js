@@ -10,7 +10,7 @@ const os = require("os");
 const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
-const ALL = ["store", "limits", "hosting", "moderation", "chat-upload", "multi-file", "security", "oauth", "bausteine", "leaderboard",
+const ALL = ["store", "backup", "limits", "hosting", "moderation", "chat-upload", "multi-file", "security", "oauth", "bausteine", "leaderboard",
   "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel"];
 const SLOW = ["ui", "spielseiten", "onboarding", "hosting", "demo-spiel"]; // langsamste zuletzt in der Liste = zuerst gestartet
 const SDK = ["bausteine", "leaderboard", "configurator", "hosting", "demo-spiel", "vorlage", "wortfilter", "security", "multi-file"];
@@ -22,6 +22,7 @@ const RULES = [
   [/^test\/([\w-]+)\.js$/, (m) => ALL.includes(m[1]) ? [m[1]] : []],
   [/^test\/fixtures\//, "all"],
   [/^(server\.js|lib\/|package(-lock)?\.json$|Dockerfile$|fly\.toml$|scripts\/test\.js$|\.github\/)/, "all"],
+  [/^scripts\/(backup|restore)\.js$/, ["backup"]],
   [/^(README\.md|screenshots\/|\.gitignore$|scripts\/pixel-art\.js$)/, []],
   [/^docs\/vorlage-spiel\.html$/, ["vorlage"]],
   [/^docs\/demo-spiel\.html$/, ["demo-spiel"]],
@@ -33,7 +34,7 @@ const RULES = [
   [/^public\/(multiplayer|host)\.js$/, SDK],
   [/^public\/(dashboard\.html|upload\.js|plans\.js)$/, DASHBOARD],
   [/^public\/account\.html$/, ["ui", "onboarding", "admin-panel"]],
-  [/^public\/(admin\.html|admin-more\.js)$/, ["admin-panel", "moderation", "ui"]],
+  [/^public\/(admin\.html|admin-more\.js)$/, ["admin-panel", "moderation", "ui", "backup"]],
   [/^public\/connect\.html$/, ["oauth", "onboarding"]],
   [/^public\/customize\.html$/, ["configurator"]],
   [/^public\/(discover|game-page|profile)\.html$/, ["spielseiten", "pro-vorteile"]],
