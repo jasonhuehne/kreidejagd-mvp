@@ -21,7 +21,7 @@
       ["Own address (my-game.…)", yes(p.free.customAddress), yes(p.pro.customAddress)],
       ["Private games (secret link)", yes(p.free.privateGames), yes(p.pro.privateGames)],
       ["Without “Hosted with” footer", "–", "✓"],
-      ["Boost a game on Discover (1 per week)", yes(p.free.boost), yes(p.pro.boost)],
+      ["Boost a game on Discover (24 h, move it any time)", yes(p.free.boost), yes(p.pro.boost)],
       ["Stats per game (30 days)", yes(p.free.stats), yes(p.pro.stats)],
       ["PRO badge on your profile and games", yes(p.free.badge), yes(p.pro.badge)],
     ];
@@ -57,7 +57,7 @@
       document.body.append(dlg);
     }
     dlg.querySelector(".tbl").replaceChildren(table(limits));
-    dlg.querySelector(".price").textContent = (limits && limits.prices && limits.prices.both) || "";
+    dlg.querySelector(".foot .price").textContent = (limits && limits.prices && limits.prices.both) || "";
     // Kaufen geht nur auf der Kontoseite (dort stehen auch Status und Verwaltung des Abos)
     const canBuy = limits && limits.billing && limits.billing.enabled, pro = limits && limits.plan === "pro";
     dlg.querySelector(".buy").replaceChildren(pro ? "" : canBuy

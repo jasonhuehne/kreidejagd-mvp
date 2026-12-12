@@ -90,12 +90,11 @@
     if (!perks.boost) return UI.proLock("Boost", `Put “${g.title}” at the top of Discover for ${hours} hours.`);
     if (g.boostedUntil && g.boostedUntil > Date.now()) return menu ? el("span", { class: "menunote", role: "menuitem", textContent: `Boosted · ${hoursLeft(g.boostedUntil)} left` }) : boostedPill(g);
     const running = limits.boostActive && limits.boostActive.id !== g.id ? limits.boostActive : null;
-    const b = UI.proMark(el("button", { type: "button", class: "btn boost" + (small ? " small" : ""), role: menu ? "menuitem" : null, title: `Shows “${g.title}” at the top of Discover for ${hours} hours, marked as boosted. One boost per week.`, textContent: running ? "Move boost here" : "Boost" }));
+    const b = UI.proMark(el("button", { type: "button", class: "btn boost" + (small ? " small" : ""), role: menu ? "menuitem" : null, title: `Shows “${g.title}” at the top of Discover for ${hours} hours, marked as boosted. One boost at a time; you can move it to another game any time.`, textContent: running ? "Move boost here" : "Boost" }));
     b.addEventListener("click", async () => {
       if (blocked) { UI.toast(blocked, "info"); return; }
-      if (!running && limits.boostNextAt) { UI.toast(`You've used this week's boost. Your next one is ready in ${hoursLeft(limits.boostNextAt)}.`, "info"); return; }
       const q = running ? `Move your boost from “${running.title}” to “${g.title}”? It keeps running for the ${hoursLeft(running.until)} that are left, then ends as planned.`
-        : `Boost “${g.title}”? It shows at the top of Discover for ${hours} hours, marked as boosted. You can boost one game per week.`;
+        : `Boost “${g.title}”? It shows at the top of Discover for ${hours} hours, marked as boosted. You have one boost at a time and can move it to another game any time.`;
       if (!await UI.confirm(q, { ok: running ? "Move boost" : "Boost now" })) return;
       try {
         await ctx.api(`/api/games/${g.id}/boost`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ move: !!running }) });

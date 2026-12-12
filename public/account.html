@@ -247,8 +247,8 @@ function renderUsage(me) {
     meter("Storage", used, l.maxAccountBytes, `${size(used || 0)} of ${big(l.maxAccountBytes)}`, "All your games together"),
   ];
   // Nur, was sich ändert (Jason): keine festen Plan-Grenzen wie Lobbys, kein "vollstes Spiel"
-  if ((l.perks || {}).boost) kids.push(meter("Boosts", 0, 0, l.boostNextAt ? "0 available" : "1 available",
-    l.boostNextAt ? `Next boost on ${new Date(l.boostNextAt).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "Put a game at the top of Discover from its card"));
+  if ((l.perks || {}).boost) kids.push(meter("Boost", 0, 0, l.boostActive ? `on “${l.boostActive.title}”` : "1 available",
+    l.boostActive ? `Until ${new Date(l.boostActive.until).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}. Move it to another game from that game's ⋯ menu.` : "Put a game at the top of Discover for 24 hours from its ⋯ menu"));
   if (l.privateGames) kids.push(meter("Private games", 0, 0, String(g.filter(x => x.visibility === "private").length), "Only playable with their secret link"));
   kids.push(meter("Playing now", 0, 0, String(playing), playing ? "People in your games right now" : "Nobody is playing right now"));
   $("#usageBox").replaceChildren(...kids);
