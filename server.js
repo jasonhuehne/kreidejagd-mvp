@@ -27,7 +27,25 @@ const { createPerks } = require("./lib/perks");
 const { createCovers } = require("./lib/cover");
 const onboarding = require("./lib/onboarding");
 const { createBackups, backupConfig, applyStagedRestore, writePidFile } = require("./lib/backup");
+const { loggerFromEnv } = require("./lib/logger");
+const { checkEnv } = require("./lib/config");
+const { createLifecycle } = require("./lib/lifecycle");
 const { PLANS, COMMUNITY, BOOST, limitsFor, SERVER: SERVER_LIMITS, DEFAULT_PLAN, gameLimits: gameSizeLimits, largestGame } = require("./lib/limits");
+
+// Strukturierte Logs (lib/logger.js): online JSON-Zeilen, lokal lesbarer Text
+const log = loggerFromEnv(process.env);
+
+// Startprüfung aller Einstellungen (lib/config.js): Fehler halten den Start an, Warnungen stehen im Log
+{
+  const dataDir = process.env.DATA_DIR || path.join(__dirname, "data");
+  const { errors, warnings } = checkEnv(process.env, { dataDir });
+  for (const w of warnings) log.warn(`Hinweis: ${w}`);
+  if (errors.length) {
+    for (const e of errors) log.error(`Einstellung fehlt oder ist ungültig: ${e}`);
+    log.fatal(`Start abgebrochen: ${errors.length} Einstellung(en) prüfen (siehe oben, Liste im README unter "Einstellungen").`);
+    process.exit(1);
+  }
+}
 
 const CONFIG = {
   port: Number(process.env.PORT) || 8080,
@@ -49,32 +67,26 @@ const CONFIG = {
 };
 
 // In Produktion darf die eigene Adresse nie aus dem Host-Header der Anfrage kommen: sonst ließen sich
-// Login-Links auf fremde Domains umbiegen (Account-Übernahme).
-if (!CONFIG.devMode && !CONFIG.baseUrl && !CONFIG.appOrigin) {
-  console.error("NODE_ENV=production braucht BASE_URL (oder APP_ORIGIN), z. B. BASE_URL=https://lobbly.example");
-  process.exit(1);
-}
-if (!CONFIG.devMode && !CONFIG.adminEmails.length) console.warn("Hinweis: ADMIN_EMAILS ist leer, in Produktion gibt es dann keinen Admin.");
+// Login-Links auf fremde Domains umbiegen (Account-Übernahme). Geprüft oben in checkEnv (BASE_URL Pflicht).
 const PUBLIC_DIR = path.join(__dirname, "public");
 // Adresse eines Spiels im Link: zufällige ID (8 Zeichen) oder Wunsch-Adresse (Pro, lib/address.js)
 const GAME_ADDR_RE = /^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$/;
 const findGame = (a) => (GAME_ADDR_RE.test(a) && store.gameByAddress(a)) || null;
 
 // Eine mit scripts/restore.js vorbereitete Wiederherstellung wird hier übernommen, bevor die Datenbank öffnet
-applyStagedRestore(CONFIG.dataDir, (s) => console.log(s));
+applyStagedRestore(CONFIG.dataDir, (s) => log.always(s));
 const removePidFile = writePidFile(CONFIG.dataDir);
-const store = createStore(CONFIG.dataDir);
-const mailer = createMailer({ devMailer: createDevMailer(), siteName: CONFIG.siteName, devMode: CONFIG.devMode, log: (s) => console.log(s) });
+const store = createStore(CONFIG.dataDir, { onError: (err) => log.error("Datenbank: Schreiben fehlgeschlagen, versuche erneut", { err }) });
+const mailer = createMailer({ devMailer: createDevMailer(), siteName: CONFIG.siteName, devMode: CONFIG.devMode, log: (s) => log.warn(s) });
 const oauth = createOAuth({ store, siteName: CONFIG.siteName });
 const auth = createAuth({ store, mailer, secureCookies: !CONFIG.devMode, firstUserAdmin: CONFIG.devMode });
 const client = createClientInfo(CONFIG.trustProxy);
-const log = (s) => { if (!process.env.QUIET) console.log(new Date().toISOString().slice(11, 19), s); };
 const mod = createModeration({ store, log, killSwitchEnv: CONFIG.killSwitch });
 // Mails vom Admin (einzeln, Newsletter, Service-Hinweise) und Blog (lib/comms.js)
 // Tägliche Sicherung von Datenbank und Spieldateien (lib/backup.js, BACKUP_* in der Umgebung)
 const backups = createBackups({ dataDir: CONFIG.dataDir, config: backupConfig(process.env, CONFIG.dataDir), store, log, audit: (by, action, target, detail) => mod.audit(by === "schedule" ? "system" : by, action, target, detail) });
 backups.start();
-const comms = createComms({ store, sender: createSender({ siteName: CONFIG.siteName, log: (s) => console.log(s) }), siteName: CONFIG.siteName, audit: mod.audit, log });
+const comms = createComms({ store, sender: createSender({ siteName: CONFIG.siteName, log: (s) => log.always(s) }), siteName: CONFIG.siteName, audit: mod.audit, log });
 setInterval(() => store.sweep(), 10 * 60 * 1000).unref();
 
 // ---------- kleine Helfer ----------
@@ -112,7 +124,6 @@ const gamesUrl = (req) => CONFIG.gamesOrigin || baseUrl(req);
 const hostOf = (o) => { try { return o ? new URL(o).host : null; } catch { return null; } };
 const GAMES_HOST = hostOf(CONFIG.gamesOrigin);
 const SUBDOMAINS = !!(GAMES_HOST && CONFIG.gameSubdomains);
-if (CONFIG.gameSubdomains && !GAMES_HOST) console.warn("Hinweis: GAME_SUBDOMAINS=1 braucht GAMES_ORIGIN, Spiele bleiben unter /g/<adresse>/.");
 // Öffentlicher Link eines Spiels (Wunsch-Adresse, sonst ID); rest = Pfad im Spiel samt Query
 function gameUrl(g, req, rest = "/") {
   const a = g.address || g.id;
@@ -774,7 +785,7 @@ async function handle(req, res) {
   catch { res.writeHead(400, { "content-type": "text/plain; charset=utf-8" }); return res.end("Bad request"); }
   const ip = client.ip(req);
 
-  if (p === "/health") return json(res, 200, { ok: true, version: VERSION, ...relay.stats() });
+  if (p === "/health") { const h = health(); return json(res, h.ok ? 200 : 503, h); }
 
   // Subdomain pro Spiel: meinspiel.<spiele-domain>/img/a.png wird intern zu /g/meinspiel/img/a.png
   const sub = subdomainOf(req);
@@ -836,7 +847,7 @@ async function handle(req, res) {
     if (e.endsWith("@test.invalid")) return fail(res, 400, "Test accounts can't sign in by email. Open them from the admin panel.");
     let link;
     try { link = await auth.requestLogin(e, appUrl(req), safeNext(next)); }
-    catch (err) { console.error("Mailversand fehlgeschlagen:", err.message); return fail(res, 502, "We couldn't send the email right now. Please try again in a minute."); }
+    catch (err) { log.error("Mailversand fehlgeschlagen", { err: { message: err.message } }); return fail(res, 502, "We couldn't send the email right now. Please try again in a minute."); }
     return json(res, 200, { ok: true, ...(CONFIG.devMode ? { devLink: link } : {}) });
   }
   // Login-Link: GET zeigt nur eine Seite mit „Sign in“-Knopf, der Link wird erst beim Klick eingelöst.
@@ -1205,7 +1216,7 @@ const server = http.createServer((req, res) => {
       if (e instanceof GameError || e instanceof CommunityError) fail(res, e.status, e.message);
       else fail(res, e.status || 500, e.status === 413 ? "Upload too large for your plan. See the limits in your dashboard." : "Server error.");
     }
-    if (!e.status) console.error(e);
+    if (!e.status) log.error("Server error", { err: e, method: req.method, path: (req.url || "").split("?")[0].slice(0, 200) });
   });
 });
 
@@ -1268,7 +1279,48 @@ const relay = attachRelay(server, {
   log,
 });
 
-process.on("SIGINT", () => { store.close(); removePidFile(); process.exit(0); });
-process.on("SIGTERM", () => { store.close(); removePidFile(); process.exit(0); });
+// ---------- Betrieb: Gesundheit, Herunterfahren, Abstürze (lib/lifecycle.js) ----------
+const STARTED_AT = Date.now();
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const lifecycle = createLifecycle({
+  server, log,
+  timeoutMs: Number(process.env.SHUTDOWN_TIMEOUT_MS) || 10000,
+  steps: {
+    closeRelay: () => relay.shutdown(),
+    terminateRelay: () => relay.terminate(),
+    // Spieler kurz abmelden lassen (Statistik), laufende Sicherung fertig werden lassen
+    waitForBackup: async () => {
+      for (let i = 0; i < 20 && relay.connections() > 0; i++) await wait(100);
+      relay.terminate();
+      while (backups.info().running) await wait(200);
+    },
+    stopBackups: () => backups.stop(),
+    closeStore: () => store.close(),
+    removePidFile,
+  },
+});
+lifecycle.installSignalHandlers();
+lifecycle.installCrashHandlers();
 
-server.listen(CONFIG.port, () => console.log(`${CONFIG.siteName} running: http://localhost:${CONFIG.port}`));
+// /health: für den Load-Balancer des Hosts und für Monitoring. 200 = alles gut, 503 = nicht schicken.
+// Prüft die Datenbank (Lesen und ob das letzte Schreiben geklappt hat) und ob der Datenordner beschreibbar ist.
+let diskCheck = { at: 0, ok: true };
+function health() {
+  const db = store.health();
+  if (Date.now() - diskCheck.at > 30000) { // höchstens alle 30 s auf die Platte schreiben
+    try { const f = path.join(CONFIG.dataDir, ".health"); fs.writeFileSync(f, String(Date.now())); diskCheck = { at: Date.now(), ok: true }; }
+    catch (e) { diskCheck = { at: Date.now(), ok: false, error: e.code || e.message }; }
+  }
+  const status = lifecycle.draining ? "shutting_down" : !db.ok ? "db_error" : !diskCheck.ok ? "disk_error" : "ok";
+  if (status !== "ok" && status !== "shutting_down" && !health.warned) { health.warned = true; log.error("Health-Check schlägt fehl", { status, db, disk: diskCheck }); }
+  if (status === "ok") health.warned = false;
+  return {
+    ok: status === "ok", status, version: VERSION, uptime: Math.round((Date.now() - STARTED_AT) / 1000),
+    checks: { db, disk: { ok: diskCheck.ok, ...(diskCheck.error ? { error: diskCheck.error } : {}) } },
+    memoryMb: Math.round(process.memoryUsage().rss / 1048576),
+    ...relay.stats(), ...lifecycle.stats(),
+  };
+}
+
+server.listen(CONFIG.port, () => log.always(`${CONFIG.siteName} running: http://localhost:${CONFIG.port}`, { version: VERSION, mode: CONFIG.devMode ? "local" : "production", logs: log.format }));
+server.on("error", (err) => { log.fatal("Server konnte nicht starten", { err, port: CONFIG.port }); process.exit(1); });

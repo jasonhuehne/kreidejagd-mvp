@@ -122,11 +122,11 @@
     if (root) root.querySelector("button").hidden = false;
   }
   // Verbindung kurz weg: dezent anzeigen, das SDK verbindet selbst neu
-  function showStatus(s) {
+  function showStatus(s, why) {
     showBar();
     if (!root) return;
     const el = root.querySelector(".status");
-    el.textContent = s === "reconnecting" ? "Reconnecting…" : s === "closed" ? "Offline" : "";
+    el.textContent = s === "reconnecting" ? (why === "server_restart" ? "Server update, reconnecting…" : "Reconnecting…") : s === "closed" ? "Offline" : "";
     el.hidden = s === "connected";
     root.querySelector(".bar").style.opacity = s === "connected" ? "" : "1";
   }
