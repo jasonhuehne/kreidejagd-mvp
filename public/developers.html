@@ -56,6 +56,12 @@
     <a href="#lobby">Lobby</a>
     <a href="#chat">Chat</a>
     <a href="#moderation">Moderation</a>
+    <span class="h">Party games</span>
+    <a href="#screen">Screen + phones</a>
+    <a href="#timers">Timers</a>
+    <a href="#secrets">Secret info</a>
+    <a href="#submissions">Submissions and votes</a>
+    <span class="h">More blocks</span>
     <a href="#leaderboard">Leaderboard</a>
     <a href="#status">Connection</a>
     <a href="#look">Look and styling</a>
@@ -90,7 +96,7 @@ room.send("buzz", { at: Date.now() });          // send one to all others</pre>
   } catch (e) { console.warn("no multiplayer", e); }
   return null;                                                               // single player
 }</pre>
-      <div class="note">Only use the building blocks your game needs. {{SITE_NAME}} reads your code on every upload and only switches on shared state, chat and the leaderboard for games that call them. Write the calls out plainly, and upload a new version when you add a block.</div>
+      <div class="note">Only use the building blocks your game needs. {{SITE_NAME}} reads your code on every upload and only switches on shared state, chat, the leaderboard, secret info and submissions for games that call them. Write the calls out plainly, and upload a new version when you add a block.</div>
     </section>
 
     <section class="doc" id="skill">
@@ -210,6 +216,77 @@ room.onError((e) =&gt; {
   if (e.code === "name_not_allowed") showHint("Please pick another name");
 });</pre>
       <p class="muted small">The ready-made lobby has these controls built in. Names, chat and leaderboard names are filtered for insults on the server.</p>
+    </section>
+
+    <section class="doc" id="screen">
+      <div class="tags"><span>{{SITE_NAME}} only</span><span>Party games</span></div>
+      <h2>Screen + phones</h2>
+      <p>One shared screen (TV, laptop, projector) shows the game, everyone plays on their phone. The screen joins with <code>as: "screen"</code>: it's not a player, doesn't count towards the player limit, may join a locked room and becomes the host. Players open <code><span class="origin"></span>/join</code> on their phone and type the 5-letter code, or scan the QR code.</p>
+<pre>const room = await Multiplayer.join({ as: "screen" });   // on the TV
+room.isScreen;          // true
+room.code;              // "KXQPA", type it on <span class="origin"></span>/join
+room.joinPage;          // the join page, to show on screen
+room.joinUrl;           // opens this room directly
+qrImage.src = room.qrUrl;                                // QR code (SVG) for joinUrl
+
+room.onPeers(() =&gt; render(room.players()));             // players only, without screens
+
+// on the phone (arrives with ?room=… from the join page)
+const room = await Multiplayer.join();
+Multiplayer.keepAwake();    // screen stays on while the page is visible
+Multiplayer.vibrate(80);    // short buzz, e.g. "your turn" (not on iPhones)</pre>
+      <p>The ready-made lobby does this too: <code>Multiplayer.lobby({ as: "screen", title: "Quiz Night", minPlayers: 3 })</code> shows the join page, code and QR code on the screen, and the screen presses Start.</p>
+      <p class="muted small">Up to <span data-l="maxScreensPerRoom" data-plan="free">2</span> screens per room on Free and <span data-l="maxScreensPerRoom" data-plan="pro">4</span> on Pro. Codes work as long as the room is open. Without a screen, the same game works as before: the first player is host.</p>
+    </section>
+
+    <section class="doc" id="timers">
+      <div class="tags"><span>{{SITE_NAME}} only</span><span>Party games</span></div>
+      <h2>Timers</h2>
+      <p>Countdowns that are the same on every device, for late joiners too. They run on the server clock and live in the shared state, so a new host can continue them.</p>
+<pre>if (room.isHost) room.startTimer("answer", 30);         // seconds
+room.timeLeft("answer");                                 // ms left, 0 when over
+room.timer("answer");                                    // { left, duration, paused, running } or null
+room.onTimer((name) =&gt; { if (room.isHost) reveal(); }); // once per run, on every device
+room.pauseTimer("answer"); room.resumeTimer("answer"); room.stopTimer("answer");
+
+room.now();                                              // server time in ms, same everywhere</pre>
+      <p class="muted small">Timers show up in <code>room.state</code> as keys starting with <code>$timer:</code>. Use <code>room.now()</code> instead of <code>Date.now()</code> for anything shared.</p>
+    </section>
+
+    <section class="doc" id="secrets">
+      <div class="tags"><span>{{SITE_NAME}} only</span><span>Party games</span></div>
+      <h2>Secret info</h2>
+      <p>Roles, a secret word, cards in hand: the host sends each player data only that player gets. It survives a short reconnect.</p>
+<pre>// host
+room.setSecret(peerId, { role: "spy" });    // null clears it
+
+// the player
+room.secret;                                // { role: "spy" }
+room.onSecret((s) =&gt; showRole(s));</pre>
+      <p class="muted small">Up to <span data-l="secretBytes" data-fmt="kb" data-plan="free">2 KB</span> per player on Free and <span data-l="secretBytes" data-fmt="kb" data-plan="pro">8 KB</span> on Pro. Never put secrets into shared state, presence or messages to everyone.</p>
+    </section>
+
+    <section class="doc" id="submissions">
+      <div class="tags"><span>{{SITE_NAME}} only</span><span>Party games</span></div>
+      <h2>Submissions and votes</h2>
+      <p>Everyone answers, draws or votes, and nobody sees the others until the reveal. The host sees every value right away, players see their own and only <em>that</em> the others have submitted.</p>
+<pre>// player
+room.submit("answer", "Paris");             // again = change it, null = withdraw
+room.vote("best", peerId);                  // the same, for votes
+
+// host
+room.onSubmit((key, from, value) =&gt; {
+  showWaiting(room.waitingFor(key));        // ids still missing
+  if (room.allSubmitted(key)) room.reveal(key);
+});
+room.onReveal((key, all) =&gt; show(all));     // { peerId: value } for everyone
+room.tally("best");                         // [{ choice, count, voters }]
+room.clearSubmissions("answer");            // next round; without a key: all
+
+room.submissions("answer");                 // { peerId: value }, true = hidden from you
+room.submitted("answer");                   // did I submit?</pre>
+      <p class="muted small">Only players submit, screens don't. Up to <span data-l="submitKeys" data-plan="free">10</span> keys at once and <span data-l="submitBytes" data-fmt="kb" data-plan="free">1 KB</span> per value on Free (<span data-l="submitKeys" data-plan="pro">20</span> and <span data-l="submitBytes" data-fmt="kb" data-plan="pro">2 KB</span> on Pro). After a reveal, a key is closed until the host clears it.</p>
+      <div class="note">After a server update (rare), submissions, secrets and the screen role are gone: the host starts the round again.</div>
     </section>
 
     <section class="doc" id="leaderboard">
@@ -332,6 +409,9 @@ document.querySelectorAll("section.doc").forEach((s) => seen.observe(s));
     ["Shared state per room", (x) => kb(x.stateBytes)],
     ["Leaderboards per game", (x) => `${num(x.leaderboards)} × top ${num(x.leaderboardEntries)}`],
     ["Chat message", (x) => `${num(x.chatChars)} characters, ${num(x.chatPerSecond)} per second`],
+    ["Screens per lobby (TV + phones)", (x) => num(x.maxScreensPerRoom)],
+    ["Secret info per player", (x) => kb(x.secretBytes)],
+    ["Submissions: keys / value size", (x) => `${num(x.submitKeys)} / ${kb(x.submitBytes)}`],
     ["Own address / private games", (x) => `${x.customAddress ? "✓" : "–"} / ${x.privateGames ? "✓" : "–"}`],
   ];
   document.querySelector("#limitTable tbody").replaceChildren(...rows.map(([label, f]) =>

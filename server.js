@@ -9,6 +9,7 @@ const path = require("path");
 const { createStore } = require("./lib/store");
 const { createAuth, createDevMailer, token: randomToken } = require("./lib/auth");
 const { attachRelay, cleanText, isOffensive } = require("./lib/relay");
+const qrcode = require("qrcode-generator");
 const { createLeaderboards } = require("./lib/leaderboard");
 const { sanitizeUi } = require("./lib/ui-config");
 const { detectBlocks, classifyGame, uiForBlocks, views: viewsOf } = require("./lib/blocks");
@@ -335,7 +336,8 @@ function gameView(g, req) {
 }
 
 // Alles für die Spielseite /games/<adresse>: öffentlich, ohne E-Mail des Erstellers
-const BLOCK_LABELS = { lobby: "Lobby", chat: "Chat", leaderboard: "Leaderboard", state: "Shared game state", host: "Host controls", moderation: "Kick & mute" };
+const BLOCK_LABELS = { lobby: "Lobby", chat: "Chat", leaderboard: "Leaderboard", state: "Shared game state", host: "Host controls", moderation: "Kick & mute",
+  screen: "Screen + phones", timer: "Timers", secret: "Secret player info", submit: "Submissions & votes" };
 function gamePage(g, req, me) {
   const v = gameView(g, req), owner = store.userById(g.ownerId);
   const mine = !!me && me.id === g.ownerId;
@@ -391,7 +393,8 @@ function planOverview() {
       maxPlayersPerRoom: l.relay.maxPlayersPerRoom, msgsPerSecond: l.relay.msgsPerSecond, stateBytes: l.state.maxBytes,
       leaderboards: l.leaderboard.maxBoards, leaderboardEntries: l.leaderboard.maxEntries, customAddress: !!l.hosting.customAddress, privateGames: !!l.hosting.privateGames,
       maxMessageBytes: l.relay.maxMessageBytes, maxPresenceBytes: l.relay.maxPresenceBytes, roomMsgsPerSecond: l.relay.roomMsgsPerSecond, idleCloseMin: l.relay.idleCloseMs / 60000,
-      chatChars: l.chat.maxChars, chatPerSecond: l.chat.perSecond, chatHistory: l.chat.historySize, nameChars: l.names.maxChars, lbSubmitsPerMin: l.leaderboard.submitsPerMin, ...l.perks };
+      chatChars: l.chat.maxChars, chatPerSecond: l.chat.perSecond, chatHistory: l.chat.historySize, nameChars: l.names.maxChars, lbSubmitsPerMin: l.leaderboard.submitsPerMin,
+      maxScreensPerRoom: l.party.maxScreensPerRoom, secretBytes: l.party.secretBytes, submitKeys: l.party.submitKeys, submitBytes: l.party.submitBytes, ...l.perks };
   }
   return out;
 }
@@ -1021,6 +1024,29 @@ async function handle(req, res) {
   }
   // Login-Link: GET zeigt nur eine Seite mit „Sign in“-Knopf, der Link wird erst beim Klick eingelöst.
   // So verbrauchen Mail-Scanner (Outlook Safe Links, Firmen-Gmail), die Links vorab öffnen, ihn nicht.
+  // ----- Beitrittsseite für Handys (Bildschirm + Handys, Jackbox-Stil) -----
+  // /join: Code eintippen. /join/<CODE>: weiter ins Spiel, in genau diesen Raum. /join/<CODE>.svg: QR-Code dazu.
+  // Codes gibt es nur, solange der Raum offen ist (lib/relay.js). Raten wird pro IP gebremst.
+  if (req.method === "GET" && p === "/join") return serveStatic(req, res, "/join.html");
+  const jm = req.method === "GET" && p.match(/^\/join\/([A-Za-z0-9]{1,12})(\.svg)?$/);
+  if (jm) {
+    const code = jm[1].toUpperCase();
+    if (jm[2]) { // QR-Code: nur die Adresse der Beitrittsseite, keine Daten aus dem Raum
+      const qr = qrcode(0, "M");
+      qr.addData(`${appUrl(req)}/join/${code}`); qr.make();
+      const n = qr.getModuleCount(), q = 2; // 2 Module Rand
+      let d = "";
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) d += `M${x + q} ${y + q}h1v1h-1z`;
+      res.writeHead(200, { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400", "access-control-allow-origin": "*", "x-content-type-options": "nosniff" });
+      return res.end(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 2 * q} ${n + 2 * q}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path fill="#000" d="${d}"/></svg>`);
+    }
+    if (!allow(`join:${client.ip(req)}`, 30, 60 * 1000)) return sendErrorPage(req, res, 429, { title: "Slow down", text: "Too many codes tried. Wait a minute and try again." });
+    const hit = relay.findCode(code), game = hit && store.gameById(hit.gameId);
+    if (!game || !game.version || mod.settings().killSwitch || mod.offlineReason(game)) { res.writeHead(302, { location: `/join?code=${encodeURIComponent(code)}&missing=1` }); return res.end(); }
+    // Private Spiele: der Link enthält den Schlüssel. Wer den Code vom Bildschirm sieht, ist eingeladen (Code verfällt mit dem Raum).
+    res.writeHead(302, { location: gameUrl(game, req, `${keyPath(game)}/?room=${encodeURIComponent(hit.roomId)}`), "referrer-policy": "no-referrer" });
+    return res.end();
+  }
   if (p === "/auth/verify" && req.method === "GET") return serveStatic(req, res, "/verify.html");
   if (p === "/auth/verify" && req.method === "POST") {
     // Nur unsere eigene Seite (eigener Header): eine fremde Seite kann niemanden in ihr Konto einloggen (Login-CSRF)
@@ -1504,7 +1530,9 @@ const guideText = (base) => fs.readFileSync(GUIDE_FILE, "utf8").replace("{{VERSI
   .replaceAll("{{MAX_ROOMS}}", FREE.relay.maxRoomsPerGame)
   .replaceAll("{{LB_SUBMITS}}", FREE.leaderboard.submitsPerMin).replaceAll("{{LB_BOARDS}}", FREE.leaderboard.maxBoards).replaceAll("{{LB_ENTRIES}}", FREE.leaderboard.maxEntries).replaceAll("{{NAME_CHARS}}", FREE.names.maxChars)
   .replaceAll("{{MAX_PRESENCE_KB}}", FREE.relay.maxPresenceBytes / 1024).replaceAll("{{STATE_KB}}", FREE.state.maxBytes / 1024)
-  .replaceAll("{{CHAT_CHARS}}", FREE.chat.maxChars).replaceAll("{{CHAT_PER_SECOND}}", FREE.chat.perSecond).replaceAll("{{IDLE_MIN}}", FREE.relay.idleCloseMs / 60000);
+  .replaceAll("{{CHAT_CHARS}}", FREE.chat.maxChars).replaceAll("{{CHAT_PER_SECOND}}", FREE.chat.perSecond).replaceAll("{{IDLE_MIN}}", FREE.relay.idleCloseMs / 60000)
+  .replaceAll("{{MAX_SCREENS}}", FREE.party.maxScreensPerRoom).replaceAll("{{SECRET_KB}}", FREE.party.secretBytes / 1024)
+  .replaceAll("{{SUBMIT_KEYS}}", FREE.party.submitKeys).replaceAll("{{SUBMIT_KB}}", FREE.party.submitBytes / 1024);
 
 const mcp = createMcpHandler({
   auth, oauth, userById: (id) => store.userById(id), games, siteName: CONFIG.siteName, maxBytes: FREE.hosting.maxGameBytes, maxFileBytes: FREE.hosting.maxFileBytes, maxFiles: FREE.hosting.maxFiles,
