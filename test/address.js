@@ -28,7 +28,7 @@ const get = (url, headers = {}) => fetch(url, { redirect: "manual", headers });
   try {
     // ---------- Namensregeln ----------
     assert.equal(checkAddress(" Star-Hunt "), "star-hunt");
-    for (const bad of ["ab", "a".repeat(31), "-star", "star-", "st--ar", "stär", "star_hunt", "star.hunt", "12345", "www", "admin", "api", "my-lobbly", "official-x"]) {
+    for (const bad of ["ab", "a".repeat(31), "-star", "star-", "st--ar", "stär", "star_hunt", "star.hunt", "12345", "www", "admin", "api", "my-lobbly", "my-hostjam", "official-x"]) {
       assert.throws(() => checkAddress(bad), (e) => e.status === 400, bad);
     }
     assert.throws(() => checkAddress("bad-word-game", { blockedWords: ["badword"] }), /isn't allowed/);

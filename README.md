@@ -1,4 +1,4 @@
-# Lobbly (Arbeitsname): Multiplayer-Spiele aus dem Chat online stellen
+# Hostjam: Multiplayer-Spiele aus dem Chat online stellen
 
 Lokale Demo. Ein Node-Prozess enthält alles:
 
@@ -29,7 +29,7 @@ Voraussetzung: Node.js 18 oder neuer.
 
 Dann http://localhost:8080 öffnen, auf „Spiel hochladen“ klicken und eine E-Mail eingeben. Lokal wird **keine echte Mail verschickt**: Der Login-Link steht im Terminal und direkt auf der Seite. Er öffnet eine Seite mit „Sign in“-Knopf; erst der Klick meldet an (Mail-Scanner, die Links vorab öffnen, verbrauchen ihn so nicht). Lokal wird der erste Account Admin.
 
-Einstellungen über Umgebungsvariablen: `PORT`, `SITE_NAME` (Platzhalter „Lobbly“), `DATA_DIR`, `BASE_URL`, `NODE_ENV=production` (zeigt den Login-Link nicht mehr an, setzt `Secure`-Cookies), `ADMIN_EMAILS` (kommagetrennt; lokal zusätzlich zum ersten Account), `APP_ORIGIN` und `GAMES_ORIGIN` (zwei Domains, siehe unten), `KILL_SWITCH=1` (Notschalter beim Start, ohne Browser), `MAINTENANCE=1` (Wartungsmodus für die ganze Plattform: Seiten zeigen „Back in a moment“, API antwortet 503, Spiele offline, angemeldete Admins kommen durch; eigener Text mit `MAINTENANCE_MESSAGE`), `TRUST_PROXY`, `WS_PER_IP`, `WS_CONNECTS_PER_MIN`, `LOG_FORMAT`, `LOG_LEVEL`, `SHUTDOWN_TIMEOUT_MS` (siehe „Stabiler Betrieb“). Sicherungen: `BACKUP_*` ([docs/backups.md](docs/backups.md)). Bezahlung des Pro-Abos (Stripe, standardmäßig aus): `BILLING`, `STRIPE_*` ([docs/bezahlung.md](docs/bezahlung.md)).
+Einstellungen über Umgebungsvariablen: `PORT`, `SITE_NAME` (Standard „Hostjam“), `DATA_DIR`, `BASE_URL`, `NODE_ENV=production` (zeigt den Login-Link nicht mehr an, setzt `Secure`-Cookies), `ADMIN_EMAILS` (kommagetrennt; lokal zusätzlich zum ersten Account), `APP_ORIGIN` und `GAMES_ORIGIN` (zwei Domains, siehe unten), `KILL_SWITCH=1` (Notschalter beim Start, ohne Browser), `MAINTENANCE=1` (Wartungsmodus für die ganze Plattform: Seiten zeigen „Back in a moment“, API antwortet 503, Spiele offline, angemeldete Admins kommen durch; eigener Text mit `MAINTENANCE_MESSAGE`), `TRUST_PROXY`, `WS_PER_IP`, `WS_CONNECTS_PER_MIN`, `LOG_FORMAT`, `LOG_LEVEL`, `SHUTDOWN_TIMEOUT_MS` (siehe „Stabiler Betrieb“). Sicherungen: `BACKUP_*` ([docs/backups.md](docs/backups.md)). Bezahlung des Pro-Abos (Stripe, standardmäßig aus): `BILLING`, `STRIPE_*` ([docs/bezahlung.md](docs/bezahlung.md)).
 
 ### Online betreiben (`NODE_ENV=production`)
 
@@ -41,7 +41,7 @@ Einstellungen über Umgebungsvariablen: `PORT`, `SITE_NAME` (Platzhalter „Lobb
 
 ## Melden, Admin und Notschalter
 
-- **Leiste im Spiel**: unten rechts „Hosted with Lobbly · Report · Invite players“. „Report“ öffnet `/report?game=<id>` auf der App-Domain (Grund, Details, optional E-Mail, kein Account nötig, 10 Meldungen pro Stunde und IP).
+- **Leiste im Spiel**: unten rechts „Hosted with Hostjam · Report · Invite players“. „Report“ öffnet `/report?game=<id>` auf der App-Domain (Grund, Details, optional E-Mail, kein Account nötig, 10 Meldungen pro Stunde und IP).
 - **Grenzen** (im Admin unter „Regeln“ einstellbar, Start: 3 und 5): ab *Benachrichtigen ab* verschiedenen Meldern kommt eine Benachrichtigung, ab *Automatisch offline ab* Punkten (angemeldeter Melder 1, anonymer ½, damit ein paar wechselnde Handy-IPs nicht reichen) geht das Spiel vorläufig offline („Wird geprüft“), bis ein Admin freigibt oder sperrt. 0 schaltet die jeweilige Stufe ab.
 - **Automatische Prüfung** beim Upload und bei jeder neuen Version: lokale Regeln für Phishing (Passwort-, Karten-, Bankfelder, Formulare an fremde Adressen, Marken plus Login), Krypto-Miner, Weiterleitungen, verschleierten Code, fremde Frames/Skripte und eigene Begriffe. Modus „Verdächtiges erst nach Freigabe“ (Standard), „Nur markieren“ oder „Aus“. Später lassen sich in `lib/moderation.js` externe Dienste ergänzen (z. B. Safe Browsing, KI-Moderation, Hash-Abgleich).
 - **Sperren**: Spiel gesperrt = Link zeigt „Nicht verfügbar“ (410). Account gesperrt = kein Login, kein API-Zugriff, alle Spiele offline.
@@ -60,7 +60,7 @@ Einstellungen über Umgebungsvariablen: `PORT`, `SITE_NAME` (Platzhalter „Lobb
 
 Online sollen Spiele auf einer eigenen Domain laufen (eigene eTLD+1), getrennt von Login, Dashboard und Admin:
 
-    APP_ORIGIN=https://lobbly.example GAMES_ORIGIN=https://lobbly-games.example node server.js
+    APP_ORIGIN=https://hostjam.io GAMES_ORIGIN=https://hostjam.gg node server.js
 
 Der Spiele-Host liefert dann nur `/g/<id>`, `multiplayer.js` und `host.js` aus, alles andere gibt 404. `/g/…` auf der App-Domain leitet auf die Spiele-Domain um. Lokal ohne diese Variablen läuft alles auf einem Host; der Test nutzt `localhost` als App und `127.0.0.1` als Spiele-Host.
 
@@ -87,7 +87,7 @@ Drei Wege, vom einfachsten zum bequemsten:
 1. **Einfüge-Seite `/new`** (vorerst nicht in der Oberfläche verlinkt, weil Spiele oft mehr als eine Datei sind; der richtige Upload-Weg ist noch offen) (geht in jedem Chat, ohne Einrichtung): Die KI gibt den HTML-Code aus, man fügt ihn ein und bekommt den Link. Markdown-Codeblöcke (```` ```html ````) werden automatisch entfernt. Wer nicht angemeldet ist, wird zum Login geschickt und landet danach wieder auf `/new`, der Code bleibt erhalten.
 2. **MCP-Connector `/mcp`** (Streamable HTTP, zustandslos, `lib/mcp.js`): Werkzeuge `get_game_guide`, `publish_game`, `update_game`, `list_my_games`. `publish_game` nimmt `html` (eine Datei) oder `files` (Liste aus `path`, `content`, `encoding` `utf8`/`base64`); `update_game` ersetzt nur die gesendeten Dateien, `remove_files` löscht, `replace_all` ersetzt alles. Anmeldung per OAuth (claude.ai, ChatGPT, Gemini, Claude Code) oder mit dem API-Schlüssel (`Authorization: Bearer sk_…`), nie per Cookie. Beispiel Claude Code mit Schlüssel (ohne `--header` meldet man sich stattdessen über `/mcp` im Browser an):
 
-       claude mcp add --transport http lobbly http://localhost:8080/mcp --header "Authorization: Bearer sk_…"
+       claude mcp add --transport http hostjam http://localhost:8080/mcp --header "Authorization: Bearer sk_…"
 
    Danach reicht „Bau mir ein Partyspiel und stell es online“. claude.ai, ChatGPT und Gemini brauchen eine öffentliche HTTPS-Adresse (siehe [Online-Demo](docs/online-demo.md)).
 
