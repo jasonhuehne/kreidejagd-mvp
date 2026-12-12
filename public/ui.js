@@ -280,6 +280,11 @@
     a.setAttribute("aria-label", `Game jam on now: ${jam.title}`);
     if (location.pathname === "/jams/" + jam.slug) { a.classList.add("on"); a.setAttribute("aria-current", "page"); }
     a.hidden = false;
+    // Handy: in die Linkzeile (vorne), damit der Kopf nicht dreizeilig wird; Desktop: rechts neben dem Profil
+    const links = document.querySelector("nav.top .links"), spacer = document.querySelector("nav.top .spacer");
+    const mq = matchMedia("(max-width: 720px)");
+    const place = () => { if (mq.matches) links && links.prepend(a); else spacer && spacer.after(a); };
+    place(); mq.addEventListener("change", place);
   }
   // Zeiten, die der Server in UTC schreibt, in der Ortszeit des Besuchers zeigen
   function localTimes() {
