@@ -359,7 +359,7 @@ function userLimits(user) {
     spMaxBytes: sp.maxGameBytes, spMaxFileBytes: sp.maxFileBytes, spMaxFiles: sp.maxFiles,
     maxAccountBytes: h.maxAccountBytes, usedBytes, maxPlayersPerRoom: l.relay.maxPlayersPerRoom, leaderboards: l.leaderboard.maxBoards,
     maxRoomsPerGame: l.relay.maxRoomsPerGame, maxPlayersPerGame: l.relay.maxPlayersPerGame, leaderboardEntries: l.leaderboard.maxEntries,
-    perks: l.perks, boostNextAt: user.lastBoostAt && user.lastBoostAt + BOOST.cooldownMs > Date.now() ? user.lastBoostAt + BOOST.cooldownMs : null, boostHours: BOOST.durationMs / 3600000,
+    perks: l.perks, boostNextAt: user.lastBoostAt && user.lastBoostAt + BOOST.cooldownMs > Date.now() ? user.lastBoostAt + BOOST.cooldownMs : null, boostHours: BOOST.durationMs / 3600000, boostActive: (() => { const a = perks.activeBoost(user); return a ? { id: a.id, title: a.title, until: a.boostedUntil } : null; })(),
     customAddress: h.customAddress || isAdmin(user), privateGames: !!h.privateGames || isAdmin(user), addressPattern: { min: ADDRESS_MIN, max: ADDRESS_MAX }, addressBase: addressBase(),
     plans: planOverview(), prices: PRICE_TEXT, billing: { enabled: billing.enabled } };
 }
@@ -1329,9 +1329,10 @@ async function handle(req, res) {
       }
       if (bm[2] === "boost" && req.method === "GET") return json(res, 200, { boost: perks.boostInfo(user, game) });
       if (bm[2] === "boost" && req.method === "POST") {
-        const r = perks.boost(user, game);
+        const b = await readJson(req).catch(() => ({}));
+        const r = perks.boost(user, game, { move: !!(b && b.move) });
         if (r.error) return fail(res, r.error[0], r.error[1]);
-        log(`Boost: ${game.id} von ${user.email}`);
+        log(r.moved ? `Boost umgelegt: ${r.moved.from} -> ${game.id} von ${user.email}` : `Boost: ${game.id} von ${user.email}`);
         return json(res, 200, r);
       }
     }

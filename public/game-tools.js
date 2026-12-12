@@ -84,20 +84,37 @@
   // Boost auf Discover (Pro): Knopf, Hinweis auf laufenden Boost oder nächsten möglichen, Free: Schloss
   function boost(g, ctx, { small = true, menu = false } = {}) {
     const limits = ctx.limits, perks = limits.perks || {}, hours = limits.boostHours || 24;
-    if (g.visibility !== "public" || (g.status && g.status !== "active")) return null;
+    // Im Menü immer sichtbar (Jason 2026-12-12): Free = Pro-Hinweis beim Klick, laufender Boost = umlegen
+    const blocked = g.visibility !== "public" ? "Only public games can be boosted. Make it public first." : g.status && g.status !== "active" ? "Only games that are online can be boosted." : null;
+    if (!menu && blocked) return null;
     if (!perks.boost) return UI.proLock("Boost", `Put “${g.title}” at the top of Discover for ${hours} hours.`);
-    if (g.boostedUntil) return menu ? null : boostedPill(g);
-    if (limits.boostNextAt) return null; // Boosts zählen pro Account: Wartezeit nur account-weit (Dashboard-Info, Konto)
-    const b = UI.proMark(el("button", { type: "button", class: "btn boost" + (small ? " small" : ""), role: menu ? "menuitem" : null, title: `Shows “${g.title}” at the top of Discover for ${hours} hours, marked as boosted. One boost per week.`, textContent: "Boost" }));
+    if (g.boostedUntil && g.boostedUntil > Date.now()) return menu ? el("span", { class: "menunote", role: "menuitem", textContent: `Boosted · ${hoursLeft(g.boostedUntil)} left` }) : boostedPill(g);
+    const running = limits.boostActive && limits.boostActive.id !== g.id ? limits.boostActive : null;
+    const b = UI.proMark(el("button", { type: "button", class: "btn boost" + (small ? " small" : ""), role: menu ? "menuitem" : null, title: `Shows “${g.title}” at the top of Discover for ${hours} hours, marked as boosted. One boost per week.`, textContent: running ? "Move boost here" : "Boost" }));
     b.addEventListener("click", async () => {
-      if (!await UI.confirm(`Boost “${g.title}”? It shows at the top of Discover for ${hours} hours, marked as boosted. You can boost one game per week.`, { ok: "Boost now" })) return;
-      try { await ctx.api(`/api/games/${g.id}/boost`, { method: "POST" }); UI.toast(`“${g.title}” is boosted on Discover for ${hours} hours`); ctx.reload(); }
-      catch (err) { UI.fail(null, err.message); }
+      if (blocked) { UI.toast(blocked, "info"); return; }
+      if (!running && limits.boostNextAt) { UI.toast(`You've used this week's boost. Your next one is ready in ${hoursLeft(limits.boostNextAt)}.`, "info"); return; }
+      const q = running ? `Move your boost from “${running.title}” to “${g.title}”? It keeps running for the ${hoursLeft(running.until)} that are left, then ends as planned.`
+        : `Boost “${g.title}”? It shows at the top of Discover for ${hours} hours, marked as boosted. You can boost one game per week.`;
+      if (!await UI.confirm(q, { ok: running ? "Move boost" : "Boost now" })) return;
+      try {
+        await ctx.api(`/api/games/${g.id}/boost`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ move: !!running }) });
+        UI.toast(running ? `Boost moved to “${g.title}”` : `“${g.title}” is boosted on Discover for ${hours} hours`); ctx.reload();
+      } catch (err) { UI.fail(null, err.message); }
     });
     return b;
   }
 
-  const boostedPill = (g, short = false) => g.boostedUntil && g.boostedUntil > Date.now() ? el("span", { class: "pill boosted", title: `Shown at the top of Discover, marked as boosted · ${hoursLeft(g.boostedUntil)} left`, textContent: short ? "Boosted" : `Boosted · ${hoursLeft(g.boostedUntil)} left` }) : null;
+  // "Boosted" mit Hinweis beim Überfahren: wie lange noch, bis wann, in Pro enthalten (Jason 2026-12-12)
+  const boostedPill = (g, short = false) => {
+    if (!(g.boostedUntil && g.boostedUntil > Date.now())) return null;
+    const end = new Date(g.boostedUntil).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const tip = el("span", { class: "tip", role: "tooltip" },
+      el("strong", { textContent: `${hoursLeft(g.boostedUntil)} left` }), ` · until ${end}`, el("br"),
+      "Shown at the top of Discover, marked as boosted.", el("br"), el("span", { class: "pro-badge", textContent: "Pro" }), " Included in your Pro plan");
+    const pill = el("span", { class: "pill boosted hastip", tabindex: "0", "aria-label": `Boosted, ${hoursLeft(g.boostedUntil)} left, until ${end}. Included in Pro.` }, short ? "Boosted" : `Boosted · ${hoursLeft(g.boostedUntil)} left`, tip);
+    return pill;
+  };
 
   // Warum ein Spiel offline ist, und Einspruch (einmal pro Entscheidung)
   function moderation(g, ctx) {

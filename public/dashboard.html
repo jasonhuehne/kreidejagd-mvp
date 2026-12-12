@@ -29,7 +29,7 @@
   .setup li.done::before { background: var(--signal); }
 
   /* ---------- Plan und Nutzung: eine schmale Leiste ---------- */
-  .strip { display: grid; grid-template-columns: auto 1fr auto auto; gap: 28px; align-items: center; padding: 16px 22px; margin-bottom: 30px; }
+  .strip { display: grid; grid-template-columns: auto 1fr auto; gap: 28px; align-items: center; padding: 16px 22px; margin-bottom: 30px; }
   .strip .pl { display: grid; gap: 2px; }
   .strip .pl strong { font: 700 22px var(--display); display: flex; align-items: center; gap: 8px; }
   /* Nutzung auf einen Blick beim Überfahren des i (Jason 2026-12-12); Details im Konto */
@@ -81,6 +81,7 @@
   .morebox dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 0; align-content: start; }
   .morebox dt { color: var(--muted); } .morebox dd { margin: 0; overflow-wrap: anywhere; }
   .morebox .quickedit { margin: 0; }
+  .morebox .moreleft { display: grid; gap: 16px; align-content: start; justify-items: start; }
   @media (max-width: 820px) { .morebox { grid-template-columns: 1fr; } }
   .game > .modbox { grid-column: 1 / -1; margin: 4px 0 0; }
   .game .link { font: 13px var(--mono); color: var(--signal-deep); margin: 1px 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; text-decoration: none; }
@@ -178,8 +179,7 @@
   <section id="plan" class="card strip">
     <div class="pl"><span class="eyebrow">Your plan</span><strong><span id="planName">Free</span> <span class="info" id="usageInfo" tabindex="0" role="button" aria-label="Usage" aria-describedby="usageTip">i<span class="tip" role="tooltip" id="usageTip"></span></span></strong><span class="muted small" id="planTerm"></span></div>
     <div class="m" id="usageNote"></div>
-    <a class="btn small ghost" href="/account#plan">Plan &amp; usage</a>
-    <button class="btn small" type="button" id="comparePlans">See Pro</button>
+    <span id="planActions" class="planact"><button class="btn small" type="button" id="comparePlans">See Pro</button></span>
   </section>
 
   <section id="yours">
@@ -213,7 +213,7 @@
         <summary class="btn small" aria-label="More actions" title="More actions">⋯</summary>
         <div class="pop" role="menu">
           <span class="boostslot"></span>
-          <a class="btn small edit" role="menuitem">Edit game</a>
+          <a class="btn small edit" role="menuitem">Edit</a>
           <button class="btn small danger del" type="button" role="menuitem">Delete</button>
         </div>
       </details>
@@ -279,15 +279,19 @@ $("#setupHide").addEventListener("click", async (e) => {
 });
 
 // Plan: nur Name und ein Weg zum Vergleich; Einstellungen dazu liegen unter /account
+// Free: "See Pro". Pro (Jason 2026-12-12): kein Planvergleich, sondern Laufzeit und "Manage subscription"
 function renderPlan() {
   const pro = limits.plan === "pro";
   $("#planName").textContent = pro ? "Pro" : "Free";
-  $("#comparePlans").textContent = pro ? "Compare plans" : "See Pro";
-  // Pro: Laufzeit (nächste Zahlung bzw. Ende)
   const b = billing || {}, sub = b.subscription, day = (t) => new Date(t).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
-  $("#planTerm").textContent = !pro ? "" : sub && sub.cancelAtPeriodEnd && sub.periodEnd ? `Ends on ${day(sub.periodEnd)}` : sub && sub.periodEnd ? `Renews on ${day(sub.periodEnd)}` : b.manual ? "Given by the team" : "";
+  $("#planTerm").textContent = !pro ? "" : sub && sub.status === "past_due" ? "Payment failed. Please update your payment method."
+    : sub && sub.cancelAtPeriodEnd && sub.periodEnd ? `Ends on ${day(sub.periodEnd)}` : sub && sub.periodEnd ? `Renews on ${day(sub.periodEnd)}` : b.manual ? "Given by the team" : "";
+  if (!pro) { $("#planActions").replaceChildren(UI.el("button", { class: "btn small", type: "button", id: "comparePlans", textContent: "See Pro", onclick: () => Plans.open(limits) })); return; }
+  if (!(b.canManage && sub)) { $("#planActions").replaceChildren(); return; }
+  const btn = UI.el("button", { class: "btn small", type: "button", id: "manageSub", textContent: sub.status === "past_due" ? "Update payment method" : "Manage subscription" });
+  btn.addEventListener("click", async () => { try { const r = await UI.run(btn, () => api("/api/billing/portal", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), { done: "Opening" }); location.href = r.url; } catch {} });
+  $("#planActions").replaceChildren(btn);
 }
-$("#comparePlans").addEventListener("click", () => Plans.open(limits));
 // Gesperrte Pro-Funktionen (UI.proLock) öffnen den Planvergleich
 document.addEventListener("ui:pro", (e) => { e.preventDefault(); Plans.open(limits); });
 
@@ -412,10 +416,10 @@ function renderGame(g) {
     if (!more.open || $(".morebox", more).childElementCount) return;
     const kv = (k, v) => [UI.el("dt", { textContent: k }), UI.el("dd", {}, v)];
     $(".morebox", more).replaceChildren(
-      UI.el("dl", {},
+      UI.el("div", { class: "moreleft" }, UI.el("dl", {},
         ...kv("Size", `${size(g.bytes)} · ${UI.plural(g.fileCount || 1, "file", "files")}`),
-        ...kv("Updated", UI.ago(g.updatedAt)), ...kv("Created", UI.ago(g.createdAt)),
-        ...kv("More", UI.el("a", { href: editUrl, textContent: "Picture, address, files, customize, stats →" }))),
+        ...kv("Updated", UI.ago(g.updatedAt)), ...kv("Created", UI.ago(g.createdAt))),
+        UI.el("a", { class: "btn small advanced", href: editUrl, title: "Picture, address, files, customize, leaderboard, stats", textContent: "Advanced options" })),
       GameTools.quickEdit(g, ctx, { tags: true, onCancel: () => { more.open = false; } }));
   });
   // Zahlen: live, Aufrufe, Speicher gegen die Grenze pro Spiel
