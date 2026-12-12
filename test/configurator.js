@@ -114,7 +114,7 @@ const ok = (m) => console.log("✓", m);
     // Vorschau im Look des Spiels: Das Spiel läuft im Rahmen ohne Verbindung und schickt Schrift/Farben/Ecken
     const sockets = []; cz.on("websocket", (w) => sockets.push(w.url()));
     await cz.goto(`${B}/customize?game=${game.id}`);
-    await cz.waitForFunction(() => /start screen/.test(document.getElementById("lookNote").textContent), null, { timeout: 15000 });
+    await cz.waitForFunction(() => /start screen/.test(document.getElementById("lookNote")?.textContent || ""), null, { timeout: 15000 });
     const pv = await cz.evaluate(() => { const st = document.querySelector("#stage #__mp_lobby").style;
       return { bg: st.getPropertyValue("--mp-bg"), ink: st.getPropertyValue("--mp-ink"), accent: st.getPropertyValue("--mp-accent"), radius: st.getPropertyValue("--mp-radius"), font: /Georgia/.test(st.getPropertyValue("--mp-font")) }; });
     assert.deepEqual(pv, { bg: "rgb(16, 24, 32)", ink: "rgb(240, 230, 210)", accent: "rgb(255, 79, 154)", radius: "3px", font: true }, "Vorschau im Look des Spiels");
