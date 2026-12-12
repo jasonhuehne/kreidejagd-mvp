@@ -16,10 +16,14 @@ const ok = (m) => console.log("✓", m);
 const html = (t) => `<!doctype html><html><head><title>${t}</title></head><body><h1>${t}</h1><img src="img/a.png"><script>Multiplayer.join(); window.lb = () => Multiplayer.leaderboard("main");</script></body></html>`;
 
 async function startServer(dataDir, env = {}) {
-  const port = require("./port")();
-  const srv = spawn(process.execPath, ["server.js"], { cwd: path.join(__dirname, ".."), env: { ...process.env, NODE_ENV: "", PORT: String(port), DATA_DIR: dataDir, QUIET: "1", ...env }, stdio: ["ignore", "pipe", "pipe"] });
-  await new Promise((res, rej) => { srv.stdout.on("data", (x) => String(x).includes("running") && res()); srv.on("exit", rej); });
-  return { srv, B: `http://localhost:${port}`, port };
+  // Zufälliger Port kann belegt sein: dann mit neuem Port noch einmal versuchen
+  for (let i = 0; ; i++) {
+    const port = require("./port")();
+    const srv = spawn(process.execPath, ["server.js"], { cwd: path.join(__dirname, ".."), env: { ...process.env, NODE_ENV: "", PORT: String(port), DATA_DIR: dataDir, QUIET: "1", ...env }, stdio: ["ignore", "pipe", "pipe"] });
+    const up = await new Promise((res) => { srv.stdout.on("data", (x) => String(x).includes("running") && res(true)); srv.on("exit", () => res(false)); });
+    if (up) return { srv, B: `http://localhost:${port}`, port };
+    if (i >= 3) throw new Error("Server startet nicht");
+  }
 }
 const get = (url, headers = {}) => fetch(url, { redirect: "manual", headers });
 // Relay: öffnet eine Verbindung und liefert den Schließ-Code oder "open" (Begrüßung bekommen)

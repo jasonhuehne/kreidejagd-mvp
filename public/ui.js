@@ -146,7 +146,8 @@
   function dialog({ text, ok = "OK", cancel = "Cancel", danger = false, input = null }) {
     return new Promise((resolve) => {
       const d = el("dialog", { class: "ui-dlg" });
-      const field = input ? el("input", { type: "text", id: "uiInput", placeholder: input.placeholder || "", value: input.value || "" }) : null;
+      const field = !input ? null : input.multiline ? el("textarea", { id: "uiInput", rows: 5, maxLength: input.maxLength || 1000, placeholder: input.placeholder || "", value: input.value || "", style: "width:100%" })
+        : el("input", { type: "text", id: "uiInput", placeholder: input.placeholder || "", value: input.value || "" });
       const okBtn = el("button", { type: "submit", class: "btn " + (danger ? "danger-solid" : "primary"), id: "uiOk", value: "ok", textContent: ok });
       const form = el("form", { method: "dialog" },
         el("p", { textContent: text }), field,
@@ -159,7 +160,7 @@
     });
   }
   const confirmBox = (text, opts = {}) => dialog({ text, ...opts });
-  const ask = (text, opts = {}) => dialog({ text, input: { placeholder: opts.placeholder, value: opts.value }, ok: opts.ok || "OK" });
+  const ask = (text, opts = {}) => dialog({ text, input: { placeholder: opts.placeholder, value: opts.value, multiline: !!opts.multiline, maxLength: opts.maxLength }, ok: opts.ok || "OK" });
 
   // ---------- Shared header: signed-in state, admin tab, current page ----------
   const me = fetch("/api/me").then((r) => (r.ok ? r.json() : null)).catch(() => null);

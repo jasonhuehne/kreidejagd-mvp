@@ -13,10 +13,14 @@ const ok = (m) => console.log("✓", m);
 const J = { "x-requested-with": "app", "content-type": "application/json" };
 
 async function startServer(dataDir) {
-  const port = require("./port")();
-  const srv = spawn(process.execPath, ["server.js"], { cwd: path.join(__dirname, ".."), env: { ...process.env, NODE_ENV: "", PORT: String(port), DATA_DIR: dataDir, QUIET: "1" }, stdio: ["ignore", "pipe", "pipe"] });
-  await new Promise((res, rej) => { srv.stdout.on("data", (x) => String(x).includes("running") && res()); srv.on("exit", rej); });
-  return { srv, B: `http://localhost:${port}` };
+  // Zufälliger Port kann belegt sein: dann mit neuem Port noch einmal versuchen
+  for (let i = 0; ; i++) {
+    const port = require("./port")();
+    const srv = spawn(process.execPath, ["server.js"], { cwd: path.join(__dirname, ".."), env: { ...process.env, NODE_ENV: "", PORT: String(port), DATA_DIR: dataDir, QUIET: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+    const up = await new Promise((res) => { srv.stdout.on("data", (x) => String(x).includes("running") && res(true)); srv.on("exit", () => res(false)); });
+    if (up) return { srv, B: `http://localhost:${port}`, port };
+    if (i >= 3) throw new Error("Server startet nicht");
+  }
 }
 
 (async () => {

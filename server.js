@@ -25,7 +25,7 @@ const markdown = require("./lib/markdown");
 const bundle = require("./lib/bundle");
 const { parseTrustProxy, createClientInfo, APP_SECURITY_HEADERS } = require("./lib/net");
 const { ADDRESS_MIN, ADDRESS_MAX } = require("./lib/address");
-const { createCommunity, CommunityError } = require("./lib/community");
+const { createCommunity, CommunityError, cleanMultiline } = require("./lib/community");
 const { createPerks } = require("./lib/perks");
 const { createCovers } = require("./lib/cover");
 const onboarding = require("./lib/onboarding");
@@ -92,11 +92,43 @@ const mailer = createMailer({ devMailer: createDevMailer(), siteName: CONFIG.sit
 const oauth = createOAuth({ store, siteName: CONFIG.siteName });
 const auth = createAuth({ store, mailer, secureCookies: !CONFIG.devMode, firstUserAdmin: CONFIG.devMode });
 const client = createClientInfo(CONFIG.trustProxy);
-const mod = createModeration({ store, log, killSwitchEnv: CONFIG.killSwitch || CONFIG.maintenance });
+const mod = createModeration({ store, log, killSwitchEnv: CONFIG.killSwitch || CONFIG.maintenance, onNotify: (...a) => onModNotify(...a) }); // onModNotify weiter unten (braucht comms)
 // Mails vom Admin (einzeln, Newsletter, Service-Hinweise) und Blog (lib/comms.js)
 // Tägliche Sicherung von Datenbank und Spieldateien (lib/backup.js, BACKUP_* in der Umgebung)
 const backups = createBackups({ dataDir: CONFIG.dataDir, config: backupConfig(process.env, CONFIG.dataDir), store, log, audit: (by, action, target, detail) => mod.audit(by === "schedule" ? "system" : by, action, target, detail) });
 backups.start();
+// ---------- Moderation per Mail: Admins alarmieren, Ersteller informieren (Einspruch: Dashboard) ----------
+// Admins (ADMIN_EMAILS) bekommen Meldungen, automatische Offline-Nahmen, angehaltene Uploads und Einsprüche als Mail,
+// höchstens 10 pro Stunde und Admin (der Rest steht in Admin > Overview > Notifications). Abschaltbar unter Rules.
+const mailBase = () => CONFIG.appOrigin || CONFIG.baseUrl || `http://localhost:${CONFIG.port}`;
+const ADMIN_MAIL_KINDS = { reports: "Game reported", "auto-hide": "Game taken offline", scan: "Upload waits for approval", appeal: "New appeal" };
+function onModNotify(kind, text, ref = {}) {
+  const game = ref.gameId && store.gameById(ref.gameId);
+  if (kind === "auto-hide" && game) tellOwner(game, "offline");
+  if (!ADMIN_MAIL_KINDS[kind] || !mod.settings().emailAdmins) return;
+  const base = mailBase();
+  for (const email of CONFIG.adminEmails) {
+    const admin = store.userByEmail(email);
+    if (!admin || !allow("adminmail:" + email, 10, 3600 * 1000)) continue;
+    comms.sendSystem(admin, { subject: `${ADMIN_MAIL_KINDS[kind]}: ${game ? game.title : CONFIG.siteName}`,
+      body: `${text}\n\n[Open the admin area](${base}/admin#${kind === "appeal" ? "games" : kind === "reports" ? "reports" : "games"})\n\nYou get these emails because you are an admin. Turn them off under Admin > Overview > Rules.` }, base, "admin-alert").catch(() => {});
+  }
+}
+// Ersteller per Mail informieren: offline genommen (Meldungen), gesperrt, wieder online, Einspruch entschieden
+function tellOwner(game, what, note = "") {
+  const owner = store.userById(game.ownerId);
+  if (!owner || owner.blocked) return;
+  const base = mailBase(), dash = `${base}/dashboard`;
+  const why = note ? `\n\nReason from our team: ${note}` : "";
+  const T = {
+    offline: [`“${game.title}” is offline for now`, `Your game “${game.title}” got several reports and is offline until a person from our team has looked at it. Most checks are done within a day.\n\nIf you think this is a mistake, you can appeal in your [dashboard](${dash}).`],
+    blocked: [`“${game.title}” was removed`, `Our team removed your game “${game.title}” because it breaks our [guidelines](${base}/legal/guidelines).${why}\n\nIf you think this is a mistake, you can appeal once in your [dashboard](${dash}). A person reads every appeal.`],
+    approved: [`“${game.title}” is online again`, `Good news: our team checked your game “${game.title}” and it is online again.${why}`],
+    "appeal-accepted": [`Your appeal for “${game.title}” was accepted`, `We looked at your appeal again. “${game.title}” is online again.${why}`],
+    "appeal-rejected": [`Your appeal for “${game.title}” was declined`, `We looked at your appeal and the decision stays: “${game.title}” stays offline.${why}\n\nYou can upload a changed version that follows the [guidelines](${base}/legal/guidelines).`],
+  }[what];
+  if (T) comms.sendSystem(owner, { subject: T[0], body: T[1] }, base, "moderation").catch(() => {});
+}
 const comms = createComms({ store, sender: createSender({ siteName: CONFIG.siteName, log: (s) => log.always(s) }), siteName: CONFIG.siteName, audit: mod.audit, log });
 const legal = createLegal({ siteName: CONFIG.siteName, gamesOrigin: CONFIG.gamesOrigin });
 if (process.env.NODE_ENV === "production") {
@@ -294,6 +326,9 @@ function gameView(g, req) {
     commentsOff: !!g.commentsOff, likes: Object.keys(store.likesOf(g.id)).length,
     comments: store.commentsForGame(g.id).filter(c => c.status === "visible").length,
     status: g.status || "active", statusBy: g.statusBy || null,
+    ...(g.status && g.status !== "active" ? { moderation: { by: g.statusBy === "scan" ? "scan" : g.statusBy === "reports" ? "reports" : "team", note: g.statusNote || "", at: g.statusAt || null,
+      appeal: g.appeal && g.appeal.statusAt === g.statusAt ? { status: g.appeal.status, at: g.appeal.at, text: g.appeal.text, answer: g.appeal.answer || "" } : null,
+      canAppeal: !(g.appeal && g.appeal.statusAt === g.statusAt) } } : {}),
     boosted: !!(g.boostedUntil && g.boostedUntil > Date.now()), boostedUntil: g.boostedUntil > Date.now() ? g.boostedUntil : null, pro: perks.isPro(store.userById(g.ownerId)),
     ...(g.warnings && g.warnings.length ? { warnings: g.warnings } : {}),
   };
@@ -513,7 +548,7 @@ function adminGame(g, req) {
   const open = reports.filter(r => r.status === "open");
   return {
     ...gameView(g, req), ownerId: g.ownerId, ownerEmail: owner ? owner.email : "?", ownerBlocked: !!(owner && owner.blocked),
-    statusAt: g.statusAt || null, statusNote: g.statusNote || "", scan: g.scan || null, files: g.files || [],
+    statusAt: g.statusAt || null, statusNote: g.statusNote || "", scan: g.scan || null, files: g.files || [], appeal: g.appeal || null,
     reportsOpen: open.length, reporters: new Set(open.map(r => r.reporter)).size, reportsTotal: reports.length,
     offline: mod.offlineReason(g),
   };
@@ -707,6 +742,7 @@ async function handleAdmin(req, res, p, admin, url) {
       if (n === null || n > max) return fail(res, 400, `Invalid ${label}.`);
       patch[k] = n;
     }
+    if (b.emailAdmins !== undefined) patch.emailAdmins = !!b.emailAdmins;
     if (b.scanMode !== undefined) { if (!["hold", "flag", "off"].includes(b.scanMode)) return fail(res, 400, "Invalid check mode."); patch.scanMode = b.scanMode; }
     if (b.blockedWords !== undefined) patch.blockedWords = (Array.isArray(b.blockedWords) ? b.blockedWords : String(b.blockedWords).split(/[\n,]/))
       .map(w => String(w).trim()).filter(Boolean).slice(0, 200);
@@ -743,16 +779,22 @@ async function handleAdmin(req, res, p, admin, url) {
       const b = await readJson(req);
       const note = String(b.note || "").trim().slice(0, 500);
       const closeReports = (status) => { for (const r of store.reportsForGame(game.id)) if (r.status === "open") store.updateReport(r.id, { status, closedAt: Date.now(), closedBy: actor }); };
+      // Offener Einspruch wird mit der Entscheidung geschlossen; der Ersteller bekommt eine Mail
+      const appealOpen = game.appeal && game.appeal.status === "open";
+      const wasOffline = game.status && game.status !== "active";
+      if (appealOpen) store.updateGame(game.id, { appeal: { ...game.appeal, status: b.action === "approve" ? "accepted" : "rejected", decidedAt: Date.now(), decidedBy: actor, answer: note } });
       if (b.action === "block") {
-        store.updateGame(game.id, { status: "blocked", statusBy: actor, statusAt: Date.now(), statusNote: note });
+        store.updateGame(game.id, { status: "blocked", statusBy: actor, statusAt: appealOpen ? game.statusAt : Date.now(), statusNote: note });
         closeReports("resolved");
         relay.closeGame(game.id);
+        tellOwner(game, appealOpen ? "appeal-rejected" : "blocked", note);
       } else if (b.action === "approve") { // freigeben: wieder online, offene Meldungen abgewiesen
         store.updateGame(game.id, { status: "active", statusBy: actor, statusAt: Date.now(), statusNote: note, notifiedAt: null, reviewedAt: Date.now() });
         closeReports("dismissed");
+        if (appealOpen) tellOwner(game, "appeal-accepted", note); else if (wasOffline && game.statusBy !== "scan") tellOwner(game, "approved", note);
       } else if (b.action === "reset-address" || b.action === "release-address") {
         // Anstößige oder irreführende Wunsch-Adresse: zurück auf die ID. "reset" lässt den Namen für dieses Spiel
-        // belegt (alte Links leiten weiter), "release" gibt ihn frei und alte Links enden auf 404.
+        // reserviert, "release" gibt ihn frei. Links mit dem alten Namen enden in beiden Fällen auf 404 (PR 42).
         if (!game.address && !(game.oldAddresses || []).length) return fail(res, 400, "This game has no custom address.");
         games.resetAddress(game.id, { release: b.action === "release-address" });
         mod.audit(actor, "game-" + b.action, game.id, `${game.title} · ${[game.address, ...(game.oldAddresses || [])].filter(Boolean).join(", ")}${note ? " · " + note : ""}`);
@@ -1282,6 +1324,22 @@ async function handle(req, res) {
       relay.closeGame(saved.id);
       mod.audit(user.email, "game-visibility", saved.id, `${saved.title} · new private link`, { userId: user.id, gameId: saved.id });
       return json(res, 200, gameView(saved, req));
+    }
+    // Einspruch gegen eine Moderationsentscheidung (offline wegen Meldungen, angehalten, gesperrt): einmal pro Entscheidung.
+    // Ein Mensch liest ihn (Admin > Games); der Ersteller bekommt die Antwort per Mail (DSA: Beschwerdeweg für Hosting-Dienste).
+    const apm = p.match(/^\/api\/games\/([a-z0-9]+)\/appeal$/);
+    if (apm && req.method === "POST") {
+      const game = games.owned(user, apm[1]);
+      if (!game.status || game.status === "active") return fail(res, 400, "This game is online. There is nothing to appeal.");
+      if (game.appeal && game.appeal.statusAt === game.statusAt) return fail(res, 409, "You already appealed this decision. We'll email you the answer.");
+      const b = await readJson(req);
+      const text = cleanMultiline(b.text, 1001);
+      if (text.length < 10) return fail(res, 400, "Please tell us in a sentence or two why the decision is wrong.");
+      if (text.length > 1000) return fail(res, 400, "Please keep it under 1000 characters.");
+      store.updateGame(game.id, { appeal: { text, at: Date.now(), statusAt: game.statusAt, status: "open" } });
+      mod.audit(user.email, "game-appeal", game.id, `${game.title} · ${text.slice(0, 200)}`, { userId: user.id, gameId: game.id });
+      mod.notify("appeal", `Appeal for “${game.title}”: ${text.slice(0, 300)}`, { gameId: game.id });
+      return json(res, 200, gameView(store.gameById(game.id), req));
     }
     // Wunsch-Adresse (Pro): { address: "meinspiel" } setzen/ändern, { address: null } entfernen
     const am = p.match(/^\/api\/games\/([a-z0-9]+)\/address$/);

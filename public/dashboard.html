@@ -320,6 +320,31 @@ function renderUsage() {
   $("#buddy").src = playing ? "/img/mascot-cheer.svg" : "/img/mascot-wave.svg";
 }
 
+// Moderation: warum ein Spiel offline ist, und Einspruch (einmal pro Entscheidung, ein Mensch liest ihn)
+function renderModeration(g, el) {
+  const m = g.moderation;
+  if (!m) return;
+  const WHY = { scan: "Our automatic check flagged something. A person looks at it soon, usually within a day.",
+    reports: "Players reported it, so it's offline until a person from our team has looked at it.",
+    team: g.status === "blocked" ? "Our team removed it because it breaks our guidelines." : "Our team is looking at it." };
+  const box = UI.el("div", { class: "notice warn", style: "grid-column:1/-1;margin:4px 0 0" },
+    UI.el("strong", { textContent: g.status === "blocked" ? "Why it was removed" : "Why it's offline" }), UI.el("div", { class: "small", textContent: WHY[m.by] || WHY.team }),
+    m.note ? UI.el("div", { class: "small", textContent: "Note from our team: " + m.note }) : null);
+  const a = m.appeal;
+  if (a) box.append(UI.el("div", { class: "small", style: "margin-top:6px", textContent: a.status === "open" ? `You appealed ${UI.ago(a.at)}. A person reads it and we email you the answer.`
+    : a.status === "accepted" ? "Your appeal was accepted." : "Your appeal was declined." + (a.answer ? " " + a.answer : "") }));
+  else if (m.canAppeal && m.by !== "scan") {
+    const btn = UI.el("button", { class: "btn small", type: "button", style: "margin-top:8px", textContent: "Appeal" });
+    btn.addEventListener("click", async () => {
+      const text = await UI.ask("Tell us why this decision is wrong. A person from our team reads it. You can appeal once per decision.", { placeholder: "e.g. The flagged word is the name of a character in my game.", ok: "Send appeal", multiline: true });
+      if (text == null) return;
+      try { await UI.run(btn, () => api(`/api/games/${g.id}/appeal`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) }), { toast: "Appeal sent. We'll email you the answer." }); loadGames(); } catch {}
+    });
+    box.append(btn);
+  }
+  el.append(box);
+}
+
 // ---------- Eigene Spiele ----------
 const FILTERS = [["all", "All", () => true], ["public", "Public", g => g.visibility === "public"], ["unlisted", "Link only", g => g.visibility === "unlisted"], ["private", "Private", g => g.visibility === "private"],
   ["review", "In review", g => g.status === "review"], ["blocked", "Blocked", g => g.status === "blocked"], ["live", "Playing now", g => g.live.players > 0]];
@@ -396,6 +421,7 @@ function renderGame(g, detailsOpen) {
   // Status
   const st = { review: ["In review, not public yet", "warn"], blocked: ["Blocked", "bad"] }[g.status];
   if (st) { const p = $(".status", el); p.textContent = st[0]; p.classList.add(st[1]); p.hidden = false; }
+  renderModeration(g, el);
   // Link, Bild, Spielen
   for (const a of [$(".open", el), $(".link", el)]) a.href = g.url;
   $(".th", el).href = g.page; $(".th", el).title = "Open the game's page";
