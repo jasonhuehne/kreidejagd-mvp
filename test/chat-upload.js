@@ -146,6 +146,10 @@ const textOf = (r) => r.content.map(c => c.text).join("\n");
     assert.equal(await myScore(guest), 2);
     ok("Gast holt 2 Punkte, Host wertet aus");
 
+    // Erst wenn ALLE den Stand kennen, darf der Host gehen: Presence wird gedrosselt, sonst übernimmt der
+    // neue Host evtl. einen Stand von vor dem letzten Punkt (Rennen im Test, nicht im Spiel)
+    const guestId = await guest.evaluate(() => me.id);
+    for (const p of pages) await p.waitForFunction((id) => (state().scores[id] || 0) === 2, guestId, { timeout: 5000 });
     await pages[hostIdx].close(); // Host geht
     const rest = pages.filter((_, i) => i !== hostIdx);
     for (const p of rest) await p.waitForFunction(() => document.getElementById("status").textContent.startsWith("2 Spieler"), null, { timeout: 5000 });
