@@ -10,6 +10,9 @@ const os = require("os");
 const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
+// Port-Bereich pro Suite (je 700 Ports, test/port.js wählt daraus 600). Alles bleibt unter 32768, dem Beginn der
+// Linux-Ports für ausgehende Verbindungen und listen(0): Sonst kann ein Test-Server auf einen schon belegten Port treffen.
+const portBase = (i) => { const p = 4000 + i * 700; if (p + 700 > 32768) throw new Error("Zu viele Suiten für die Test-Ports"); return p; };
 const ALL = ["discover", "qr", "make-own", "metrics", "store", "backup", "betrieb", "konto", "limits", "hosting", "moderation", "chat-upload", "multi-file", "security", "oauth", "bausteine", "leaderboard",
   "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten", "bezahlung", "privat", "kontoseite", "aufraeumen", "einspruch", "entwickler", "spielbearbeiten", "party", "jams"];
 const SLOW = ["ui", "spielseiten", "onboarding", "hosting", "demo-spiel"]; // langsamste zuletzt in der Liste = zuerst gestartet
@@ -78,7 +81,7 @@ function run(suites, jobs) {
         const started = Date.now();
         let output = "";
         const child = spawn(process.execPath, [path.join("test", s + ".js")], {
-          cwd: ROOT, env: { ...process.env, QUIET: "1", TEST_PORT_BASE: String(10000 + i * 1000) },
+          cwd: ROOT, env: { ...process.env, QUIET: "1", TEST_PORT_BASE: String(portBase(i)) },
         });
         child.stdout.on("data", d => output += d);
         child.stderr.on("data", d => output += d);
