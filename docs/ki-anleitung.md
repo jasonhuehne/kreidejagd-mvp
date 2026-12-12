@@ -62,12 +62,16 @@ The platform offers building blocks. **Use only the ones this game needs**; each
 | **Timers** | answer time, drawing time, countdowns the same for everyone | `room.startTimer(name, s)`, `room.timeLeft(name)`, `room.onTimer(fn)`, `room.now()` |
 | **Secret info** | roles (spy, impostor), hidden words, cards in hand | `room.setSecret(peer, data)` (host), `room.secret`, `room.onSecret(fn)` |
 | **Submissions & votes** | everyone answers/draws/votes, nobody sees the others until the reveal | `room.submit(key, v)`, `room.vote(key, choice)`, `room.waitingFor(key)`, `room.reveal(key)`, `room.tally(key)` |
+| **Spectators** | people should watch without playing (streams, full or running rooms) | `Multiplayer.join({ as: "spectator" })`, `room.isSpectator`, `room.spectators()` |
+| **Teams** | team games (red vs. blue) | `room.joinTeam(t)`, `room.setTeam(peer, t)`, `room.makeTeams([...])`, `room.teams()`, `room.teamOf(peer)` |
+| **Turn order** | one player after the other (board games, drawing, storytelling) | `room.setTurnOrder()`, `room.turn`, `room.isMyTurn`, `room.nextTurn()`, `room.onTurn(fn)` |
+| **Shared random** | the same "random" deck, dice or questions on every device | `room.newSeed()`, `room.random(label)`, `room.shuffle(array, label)` |
 
 A reaction game needs only the core. A quiz needs host + shared state + lobby. A party game on a TV with phones as controllers needs screen + host + shared state, usually also timers and submissions. Don't add chat to a game that doesn't need it.
 
 Names and titles are checked for insults on the server (player names, leaderboard names, the game title, the own address); harmless words pass. Don't put insults into a game's `<title>` or default names, or the upload is refused.
 
-{{SITE_NAME}} reads the game's code on every upload to see which blocks it uses. Shared state, chat, the leaderboard, secret info and submissions only work for games whose HTML/JS files contain the calls (`setState`/`onState`, `chatBox`/`room.chat.send`, `Multiplayer.leaderboard`/`leaderboardBox`, `setSecret`/`onSecret`, `room.submit("key", …)`/`vote`/`onSubmit`/`waitingFor`; timers count as shared state), and the dashboard offers "Customize" only for the ready-made views the game uses. So write these calls out plainly, don't build their names from strings, and when you add a block later, upload the new version.
+{{SITE_NAME}} reads the game's code on every upload to see which blocks it uses. Shared state, chat, the leaderboard, secret info and submissions only work for games whose HTML/JS files contain the calls (`setState`/`onState`, `chatBox`/`room.chat.send`, `Multiplayer.leaderboard`/`leaderboardBox`, `setSecret`/`onSecret`, `room.submit("key", …)`/`vote`/`onSubmit`/`waitingFor`; timers, teams, turn order and `newSeed` count as shared state), and the dashboard offers "Customize" only for the ready-made views the game uses. So write these calls out plainly, don't build their names from strings, and when you add a block later, upload the new version.
 
 ### Getting the room
 
@@ -196,6 +200,49 @@ room.clearSubmissions("answer");             // host: next round (without a key:
 
 `room.submissions(key)` returns `{ peerId: value }`, with `true` for values you can't see yet. Only players can submit (not screens). Up to {{SUBMIT_KEYS}} keys at once per room and {{SUBMIT_KB}} KB per value: reuse keys like `"answer"` and clear them each round. After `reveal`, a key is closed until the host clears it. Submissions, secrets and the screen role are lost after a server update (rare): then the host starts the round again.
 
+### Spectators
+
+`Multiplayer.join({ as: "spectator" })` (or `Multiplayer.lobby({ as: "spectator", … })`) watches without playing: not in `room.players()`, doesn't count towards the player limit, gets into full and started rooms, can't submit or vote, never host while a player is there. Up to {{MAX_SPECTATORS}} per room on the free plan. Show the game from `room.state` and the players' presence; offer a "Watch" button when joining fails with `err.code === "full"` or `"locked"`.
+
+### Away players
+
+`room.peers()` and `room.players()` mark players with `away: true` while their connection is briefly gone or their tab/phone is in the background. Use it to show "away" and to skip them, don't remove them: they come back with the same id.
+
+### Teams
+
+Teams live in the shared state, one key per player, so several players can pick at once.
+
+```js
+room.joinTeam("red");                       // a player picks a team for themself
+if (room.isHost) room.makeTeams(["red", "blue"]); // or: host splits all players evenly at random
+room.teams();                               // { red: [peerId, …], blue: [ … ] } (players in the room)
+room.teamOf(peerId);                        // "red" (players() and peers() also carry team)
+room.setTeam(peerId, null);                 // host: move or remove
+```
+
+### Turn order
+
+```js
+if (room.isHost) room.setTurnOrder();       // all players, shuffled (or pass your own list of ids)
+room.onTurn((peerId) => highlight(peerId)); // runs for everyone when the turn changes
+if (room.isMyTurn) enableMove();            // room.turn = id of the player whose turn it is
+room.nextTurn();                            // the current player or the host: on to the next one
+```
+
+`nextTurn` skips players who left and, by default, players who are away (`nextTurn({ skipAway: false })` to wait for them).
+
+### Shared random
+
+Every device gets the same numbers for the same label, so nobody has to send the deck around:
+
+```js
+if (room.isHost) room.newSeed();            // new shuffle for a new game (stored in the state)
+const deck = room.shuffle(cards, "deck");   // same order everywhere
+const roll = room.random("dice-" + round);  // function: roll() -> 0…1, the same sequence everywhere
+```
+
+Use a new label per round (`"dice-" + round`). Don't use shared random for secrets: everyone can compute it. Deal secret cards with `room.setSecret` instead.
+
 ### Leaderboard (on {{SITE_NAME}} only, works without a room)
 
 A permanent list of best scores for this game. Players need no account; each name keeps only its best score.
@@ -261,7 +308,7 @@ When the host changes (`onHost`), the new host continues from `room.state`; noth
 
 ## Limits (the server enforces them)
 
-{{MAX_PLAYERS}} players per room (screens don't count, up to {{MAX_SCREENS}} per room). Messages up to {{MAX_MESSAGE_KB}} KB, about {{MSGS_PER_SECOND}} per second per player (more are dropped). Presence up to {{MAX_PRESENCE_KB}} KB, shared state up to {{STATE_KB}} KB, chat lines up to {{CHAT_CHARS}} characters and {{CHAT_PER_SECOND}} per second. Rooms without any message for {{IDLE_MIN}} minutes close. Design for these numbers; never work around them by sending more often.
+{{MAX_PLAYERS}} players per room (screens and spectators don't count; up to {{MAX_SCREENS}} screens and {{MAX_SPECTATORS}} spectators per room). Messages up to {{MAX_MESSAGE_KB}} KB, about {{MSGS_PER_SECOND}} per second per player (more are dropped). Presence up to {{MAX_PRESENCE_KB}} KB, shared state up to {{STATE_KB}} KB, chat lines up to {{CHAT_CHARS}} characters and {{CHAT_PER_SECOND}} per second. Rooms without any message for {{IDLE_MIN}} minutes close. Design for these numbers; never work around them by sending more often.
 
 ## Checklist before publishing
 

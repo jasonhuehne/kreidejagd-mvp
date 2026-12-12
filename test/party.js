@@ -42,7 +42,8 @@ const GAME = `<!doctype html><html><head><title>Party</title></head><body><h1>Pa
   // Nie aufgerufen, nur damit die Bausteine erkannt werden (lib/blocks.js)
   async function never() {
     const room = await Multiplayer.join({ as: "screen" });
-    room.setSecret("x", {}); room.submit("answer", 1); room.startTimer("t", 5); room.setState({ a: 1 });
+    room.setSecret("x", {}); room.submit("answer", 1); room.startTimer("t", 5); room.setState({ a: 1 }); room.joinTeam("red"); room.nextTurn();
+    await Multiplayer.join({ as: "spectator" });
     Multiplayer.lobby({ title: "x" });
   }
 </script></body></html>`;
@@ -59,7 +60,10 @@ const GAME = `<!doctype html><html><head><title>Party</title></head><body><h1>Pa
     assert.ok(!detectBlocks(files(lbOnly)).includes("submit"), "lb.submit(Zahl) ist keine Abgabe");
     assert.equal(gameType(files(lbOnly)), "singleplayer");
     assert.equal(gameType(files("<script>room.vote('best', id)</script>")), "multiplayer");
-    ok("Erkennung: screen, timer (+state), secret, submit; Bestenliste allein bleibt Singleplayer");
+    const b2 = detectBlocks(files("<script>Multiplayer.join({ as: 'spectator' }); room.makeTeams(['a','b']); if (room.isMyTurn) room.nextTurn();</script>"));
+    for (const b of ["spectate", "teams", "turns", "state"]) assert.ok(b2.includes(b), b);
+    assert.ok(detectBlocks(files("<script>room.newSeed()</script>")).includes("state"));
+    ok("Erkennung: screen, timer (+state), secret, submit, spectate, teams/turns (+state); Bestenliste allein bleibt Singleplayer");
 
     // ---------------- Teil 1: Protokoll ----------------
     const R = await relayServer({ limits: { graceMs: 400, maxPlayersPerRoom: 2, maxScreensPerRoom: 1, submitKeys: 2, submitBytes: 64, secretBytes: 64 } });
@@ -140,6 +144,35 @@ const GAME = `<!doctype html><html><head><title>Party</title></head><body><h1>Pa
     assert.ok(w3 && w3.host === w3.id, "Bildschirm kommt in gesperrten Raum und übernimmt den Host");
     [p1, late, sc3].forEach((w) => w.close());
     ok("Host-Nachfolge, Bildschirm in gesperrtem Raum");
+
+    // Zuschauer und Abwesend
+    const R2 = await relayServer({ limits: { graceMs: 600, maxPlayersPerRoom: 1, maxSpectatorsPerRoom: 1 } });
+    servers.push(R2.server);
+    const v1 = wsOpen(`${R2.W}?room=sp&as=spectator`); const wv1 = await v1.next("welcome");
+    assert.equal(wv1.role, "spectator"); assert.match(wv1.name, /^Viewer \d+$/); assert.equal(wv1.host, wv1.id, "allein im Raum: Zuschauer ist Host");
+    const q1 = wsOpen(`${R2.W}?room=sp`); const wq1 = await q1.next("welcome");
+    assert.equal(wq1.host, wq1.id, "Spieler übernimmt den Host vom Zuschauer"); assert.equal((await v1.next("host")).peer, wq1.id);
+    q1.j({ t: "lobby", d: { locked: true } }); await v1.next("lobby");
+    const q2 = wsOpen(`${R2.W}?room=sp`); assert.equal(await closeCode(q2), 4002, "Spieler kommen nicht in gesperrte Räume");
+    v1.j({ t: "submit", key: "a", d: 1 }); assert.equal((await v1.next("error")).code, "not_player");
+    const v2 = wsOpen(`${R2.W}?room=sp&as=spectator`); assert.equal(await closeCode(v2), 4001, "Grenze für Zuschauer");
+    v1.close(); await q1.next("leave");
+    const v3 = wsOpen(`${R2.W}?room=sp&as=spectator`); const wv3 = await v3.next("welcome");
+    assert.ok(wv3, "Zuschauer kommen in gesperrte und volle Räume");
+    // Abwesend: Tab im Hintergrund, dann Verbindung weg und zurück
+    q1.j({ t: "away", d: true }); assert.deepEqual(await v3.next("away"), { t: "away", peer: wq1.id, away: true });
+    q1.j({ t: "away", d: true }); assert.equal(await v3.next("away", 200), null, "nur Änderungen werden gemeldet");
+    q1.j({ t: "away", d: false }); assert.equal((await v3.next("away")).away, false);
+    q1.terminate(); assert.equal((await v3.next("away")).away, true, "Verbindung weg = abwesend");
+    const v4 = wsOpen(`${R2.W}?room=sp&as=spectator`); await closeCode(v4, 300);
+    const q1b = wsOpen(`${R2.W}?room=sp&peer=${wq1.id}&key=${wq1.key}`); await q1b.next("welcome");
+    assert.equal((await v3.next("away")).away, false, "zurück = nicht mehr abwesend");
+    q1b.j({ t: "away", d: true }); await v3.next("away");
+    v3.close(); await q1b.next("leave", 2000, (m) => m.peer === wv3.id);
+    const v5 = wsOpen(`${R2.W}?room=sp&as=spectator`); const wv5 = await v5.next("welcome");
+    assert.equal(wv5.peers.find((p) => p.peer === wq1.id).away, true, "welcome enthält away");
+    [q1b, v5].forEach((w) => w.close());
+    ok("Zuschauer: eigene Grenze, auch in gesperrte Räume, kein Abgeben, Host-Rang; Abwesend bei Hintergrund und Abbruch");
 
     // ---------------- Teil 2: Server, SDK, Beitrittsseite, Lobby ----------------
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "party-test-"));
@@ -231,6 +264,49 @@ const GAME = `<!doctype html><html><head><title>Party</title></head><body><h1>Pa
     await screen.evaluate(() => room.clearSubmissions());
     await phone1.waitForFunction(() => !room.submitted("best") && room.waitingFor("answer").length === 2);
     ok("Browser: Abgaben verdeckt/aufgedeckt, waitingFor/allSubmitted, vote/tally, clearSubmissions");
+
+    // Teams, gemeinsamer Zufall, Zugreihenfolge
+    await phone1.evaluate(() => room.joinTeam("red"));
+    await screen.waitForFunction((id) => room.teamOf(id) === "red", ids[0]);
+    await screen.evaluate(() => room.makeTeams(["red", "blue"]));
+    await phone2.waitForFunction(() => Object.keys(room.teams()).length === 2);
+    const teams = await phone2.evaluate(() => room.teams());
+    assert.deepEqual(Object.values(teams).map((t) => t.length), [1, 1]);
+    assert.ok(await phone1.evaluate(() => room.players().every((p) => p.team)));
+    await screen.evaluate(() => room.newSeed());
+    await phone1.waitForFunction(() => room.state.$seed);
+    await phone2.waitForFunction(() => room.state.$seed);
+    const rolls = await Promise.all([screen, phone1, phone2].map((pg) => pg.evaluate(() => { const r = room.random("dice"); return [r(), r(), room.shuffle([1, 2, 3, 4, 5, 6], "deck").join("")]; })));
+    assert.deepEqual(rolls[0], rolls[1]); assert.deepEqual(rolls[1], rolls[2]);
+    assert.ok(rolls[0][0] >= 0 && rolls[0][0] < 1 && rolls[0][0] !== rolls[0][1]);
+    assert.equal(await screen.evaluate(() => Multiplayer.random("x")()), await phone1.evaluate(() => Multiplayer.random("x")()));
+    for (const pg of [phone1, phone2]) await pg.evaluate(() => { window.__turns = []; room.onTurn((id) => __turns.push(id)); });
+    await screen.evaluate((order) => room.setTurnOrder(order), ids);
+    await phone1.waitForFunction(() => room.isMyTurn);
+    await phone2.evaluate(() => room.nextTurn()); await sleep(200);
+    assert.ok(await phone1.evaluate(() => room.isMyTurn), "nur wer dran ist (oder der Host) kann weitergeben");
+    await phone1.evaluate(() => room.nextTurn());
+    await phone2.waitForFunction(() => room.isMyTurn);
+    assert.deepEqual(await phone2.evaluate(() => __turns), ids);
+    ok("Browser: Teams (selbst wählen, makeTeams), gemeinsamer Zufall, Zugreihenfolge mit onTurn");
+
+    // Abwesend + Zugreihenfolge überspringt abwesende Spieler
+    await phone1.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); });
+    await screen.waitForFunction((id) => room.players().find((p) => p.peer === id).away === true, ids[0]);
+    await phone2.evaluate(() => room.nextTurn());
+    await sleep(200);
+    assert.ok(await phone2.evaluate(() => room.isMyTurn), "abwesender Spieler wird übersprungen");
+    await phone1.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => false }); document.dispatchEvent(new Event("visibilitychange")); });
+    await screen.waitForFunction((id) => !room.players().find((p) => p.peer === id).away, ids[0]);
+    ok("Browser: Abwesend-Status (Tab im Hintergrund), nextTurn überspringt Abwesende");
+
+    // Zuschauer im Browser
+    const viewer = await open(gameUrl + "?room=" + info.code);
+    await viewer.evaluate(async () => { window.room = await Multiplayer.join({ as: "spectator" }); });
+    assert.deepEqual(await viewer.evaluate(() => [room.isSpectator, room.players().length, room.spectators().length]), [true, 2, 1]);
+    await screen.waitForFunction(() => room.spectators().length === 1 && room.players().length === 2);
+    await viewer.close();
+    ok("Browser: Zuschauer sieht Spieler, zählt nicht als Spieler");
 
     // Fertige Lobby auf dem Bildschirm: Beitritt am Handy mit Code + QR, Bildschirm steht nicht in der Spielerliste
     const tv = await open(gameUrl);

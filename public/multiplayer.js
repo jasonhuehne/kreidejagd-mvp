@@ -47,6 +47,13 @@
  *   room.tally("best")                             // [{ choice, count, voters }] meiste Stimmen zuerst
  *   room.clearSubmissions("answer")                // nur Host; ohne Schlüssel: alle
  *   Multiplayer.keepAwake() / Multiplayer.vibrate(200)  // Handy als Controller: Bildschirm bleibt an, kurze Vibration
+ *   Multiplayer.join({ as: "spectator" })          // Zuschauer: zählt nicht als Spieler, auch in volle/gestartete Räume
+ *   room.isSpectator / room.spectators()
+ *   peers()/players(): away: true                  // Verbindung kurz weg oder Tab/Handy im Hintergrund
+ *   room.setTeam(peerId, "red") / room.joinTeam("red") / room.teamOf(id) / room.teams()   // { red: [ids], … }
+ *   room.makeTeams(["red", "blue"])                // nur Host: Spieler gleichmäßig und zufällig verteilen
+ *   room.newSeed() / room.random("deck") / room.shuffle(array, "deck")  // gemeinsamer Zufall, überall gleich
+ *   room.setTurnOrder(ids?) / room.turn / room.isMyTurn / room.nextTurn() / room.onTurn(id => …)
  *
  * Bestenliste (dauerhaft, pro Spiel, ohne Account; pro Name zählt der Bestwert):
  *   const lb = Multiplayer.leaderboard("main", { order: "desc" })   // "asc" z. B. für Zeiten
@@ -136,7 +143,7 @@
     if (roomId) roomId = String(roomId).trim().toUpperCase(); // Codes gelten ohne Groß-/Kleinschreibung
     // Ohne Raum im Link landen alle in der Standard-Lobby des Spiels ("MAIN"). Eine weitere Lobby mit eigenem Code
     // gibt es nur auf Wunsch (join({ newRoom: true })), begrenzt durch die Anzahl Lobbys pro Spiel (Plan).
-    const asScreen = opts.as === "screen";
+    const asScreen = opts.as === "screen", asRole = opts.as === "screen" || opts.as === "spectator" ? opts.as : null;
     // Ein Bildschirm macht ohne Code im Link seinen eigenen Raum auf (wie beim Fernseher-Partyspiel)
     if (!roomId && (opts.newRoom || asScreen)) {
       roomId = randomRoomId();
@@ -148,7 +155,7 @@
     const game = opts.game || global.MULTIPLAYER_GAME; // vom Hosting gesetzt: Räume gehören zu diesem Spiel
     let myName = opts.name || loadName();
     const accessKey = opts.key || global.MULTIPLAYER_KEY; // private Spiele: geheimer Schlüssel aus dem Link (vom Hosting gesetzt)
-    const baseUrl = `${server}?room=${encodeURIComponent(roomId)}${game ? `&game=${encodeURIComponent(game)}` : ""}${accessKey ? `&key=${encodeURIComponent(accessKey)}` : ""}${asScreen ? "&as=screen" : ""}`;
+    const baseUrl = `${server}?room=${encodeURIComponent(roomId)}${game ? `&game=${encodeURIComponent(game)}` : ""}${accessKey ? `&key=${encodeURIComponent(accessKey)}` : ""}${asRole ? `&as=${asRole}` : ""}`;
 
     return new Promise((resolve, reject) => {
       const peers = new Map();            // peerId -> { peer, presence }
@@ -158,8 +165,9 @@
       const stateListeners = new Set(), hostListeners = new Set(), lobbyListeners = new Set();
       let state = {}, host = null, lobby = { maxPlayers: 16, locked: false, started: false };
       let chatLog = [], muted = new Set(), singleRoom = false;
-      let role = asScreen ? "screen" : "player", joinCode = null, clockOffset = 0, bestRtt = Infinity, secret = null;
+      let role = asRole || "player", joinCode = null, clockOffset = 0, bestRtt = Infinity, secret = null;
       const subs = new Map();             // key -> { revealed, d: { peerId: wert }, hidden: Set(peerId) } (hidden = abgegeben, Wert verdeckt)
+      const turnListeners = new Set(); let lastTurn;
       const secretListeners = new Set(), submitListeners = new Set(), revealListeners = new Set(), timerListeners = new Set();
       const timerFired = new Map(), timerTimeouts = new Map(); // name -> Ende, für das onTimer schon kam / lokaler Wecker
       const chatListeners = new Set(), errorListeners = new Set();
@@ -200,7 +208,8 @@
       }
 
       function list() {
-        return [...peers.values()].map(p => ({ peer: p.peer, name: p.name, presence: p.presence, role: p.role || "player", ...(muted.has(p.peer) ? { muted: true } : {}) }));
+        return [...peers.values()].map(p => ({ peer: p.peer, name: p.name, presence: p.presence, role: p.role || "player",
+          ...(teamOf(p.peer) ? { team: teamOf(p.peer) } : {}), ...(p.away ? { away: true } : {}), ...(muted.has(p.peer) ? { muted: true } : {}) }));
       }
       function emitPeers() {
         const l = list();
@@ -217,6 +226,7 @@
         state = Object.freeze(next);
         emit(stateListeners, state, changes, from);
         armTimers();
+        checkTurn();
       }
       // ----- Timer: liegen im Raumzustand unter "$timer:<name>" ({ ends } in Serverzeit oder { left, paused }) -----
       const TIMER = "$timer:";
@@ -245,10 +255,20 @@
           }, Math.max(0, t.ends - serverNow())));
         }
       }
+      function checkTurn() { const t = currentTurn(); if (t !== lastTurn) { lastTurn = t; if (t) emit(turnListeners, t); } }
       // ----- Abgaben -----
       function subOf(key) { let s = subs.get(key); if (!s) { s = { revealed: false, d: {}, hidden: new Set() }; subs.set(key, s); } return s; }
       const subFrom = (v) => ({ revealed: !!v.revealed, d: { ...(v.d || {}) }, hidden: new Set(v.hidden || []) });
       const hasSub = (s, id) => !!s && (Object.prototype.hasOwnProperty.call(s.d, id) || s.hidden.has(id));
+      // ----- Teams ("$team:<peerId>" im Raumzustand, ein Schlüssel pro Spieler: keine Überschneidungen) -----
+      const TEAM = "$team:";
+      const teamOf = (id) => state[TEAM + id] || null;
+      // ----- Gemeinsamer Zufall: gleicher Name + gleicher Seed = gleiche Zahlen auf allen Geräten -----
+      const seedOf = (label) => `${state.$seed || roomId}:${label || ""}`;
+      // ----- Zugreihenfolge ("$turn": { order, i }) -----
+      const TURN = "$turn";
+      const present = (id) => (me && id === me.id) || peers.has(id);
+      function currentTurn() { const t = state[TURN]; return t && Array.isArray(t.order) && t.order.length ? t.order[t.i % t.order.length] : null; }
       const playerIds = () => [...(me && role === "player" ? [me.id] : []), ...[...peers.values()].filter(p => (p.role || "player") === "player").map(p => p.peer)];
       function setHost(id) { if (id !== host) { host = id; emit(hostListeners, host); } }
       function rawSend(obj) {
@@ -284,10 +304,50 @@
         // ---- gemeinsamer Raumzustand ----
         get role() { return role; },
         get isScreen() { return role === "screen"; },
+        get isSpectator() { return role === "spectator"; },
         players() {
-          const mine = me && role === "player" ? [{ peer: me.id, name: me.name, presence: lastPresence === undefined ? null : lastPresence, role, me: true }] : [];
+          const mine = me && role === "player" ? [{ peer: me.id, name: me.name, presence: lastPresence === undefined ? null : lastPresence, role, me: true, ...(teamOf(me.id) ? { team: teamOf(me.id) } : {}) }] : [];
           return [...mine, ...list().filter(p => p.role === "player")];
         },
+        spectators() {
+          const mine = me && role === "spectator" ? [{ peer: me.id, name: me.name, role, me: true }] : [];
+          return [...mine, ...list().filter(p => p.role === "spectator")];
+        },
+        // Teams
+        setTeam(peerId, team) { room.setState({ [TEAM + peerId]: team == null || team === "" ? null : String(team).slice(0, 32) }); },
+        joinTeam(team) { if (me) room.setTeam(me.id, team); },
+        teamOf(peerId) { return teamOf(peerId || (me && me.id)); },
+        teams() {
+          const out = {};
+          for (const id of playerIds()) { const t = teamOf(id); if (t) (out[t] || (out[t] = [])).push(id); }
+          return out;
+        },
+        makeTeams(names = ["red", "blue"]) {
+          const ids = room.shuffle(playerIds(), "teams:" + Date.now()), changes = {};
+          for (const k of Object.keys(state)) if (k.startsWith(TEAM)) changes[k] = null;
+          ids.forEach((id, i) => { changes[TEAM + id] = String(names[i % names.length]); });
+          room.setState(changes);
+        },
+        // Gemeinsamer Zufall
+        newSeed() { room.setState({ $seed: Math.random().toString(36).slice(2, 10) }); },
+        random(label) { return seededRandom(seedOf(label)); },
+        shuffle(arr, label) { return shuffleWith(arr, seededRandom(seedOf(label))); },
+        // Zugreihenfolge
+        setTurnOrder(ids) { const order = (ids || room.shuffle(playerIds(), "turns:" + Date.now())).map(String); room.setState({ [TURN]: { order, i: 0 } }); },
+        get turn() { return currentTurn(); },
+        get isMyTurn() { return !!me && currentTurn() === me.id; },
+        // Weiter zum nächsten, der noch im Raum ist (und nicht abwesend, wenn skipAway). Nur Host oder wer gerade dran ist.
+        nextTurn(o = {}) {
+          const t = state[TURN];
+          if (!t || !Array.isArray(t.order) || !t.order.length || !me) return;
+          if (!room.isHost && currentTurn() !== me.id) return;
+          const away = (id) => o.skipAway !== false && peers.has(id) && peers.get(id).away;
+          for (let step = 1; step <= t.order.length; step++) {
+            const i = (t.i + step) % t.order.length, id = t.order[i];
+            if (present(id) && !away(id)) { room.setState({ [TURN]: { order: t.order, i } }); return id; }
+          }
+        },
+        onTurn(fn) { turnListeners.add(fn); return () => turnListeners.delete(fn); },
         // Beitritt am Handy: Beitrittsseite der Plattform + Code, oder direkt per Link/QR-Code
         get joinPage() { return `${(global.HOST_INFO && global.HOST_INFO.app) || location.origin}/join`; },
         get joinUrl() { return `${room.joinPage}/${room.code}`; },
@@ -411,7 +471,7 @@
               if (m.room) roomId = m.room; // der Server kann einen anderen Raum zuweisen (z. B. ein Raum pro Spiel)
               attempt = 0; offlineSince = 0;
               peers.clear();
-              for (const p of m.peers) peers.set(p.peer, { peer: p.peer, name: p.name, presence: p.presence, role: p.role || "player" });
+              for (const p of m.peers) peers.set(p.peer, { peer: p.peer, name: p.name, presence: p.presence, role: p.role || "player", away: !!p.away });
               chatLog = Array.isArray(m.chat) ? m.chat.slice() : [];
               muted = new Set(m.muted || []);
               // Server-Stand gewinnt (auch nach einem Abbruch)
@@ -441,6 +501,8 @@
               emit(lobbyListeners, lobby);
               emit(secretListeners, secret);
               armTimers();
+              checkTurn();
+              if (global.document && document.hidden) sock.send('{"t":"away","d":true}');
               break;
             }
             case "time":
@@ -518,7 +580,14 @@
               peers.delete(m.peer);
               applyRate();
               emitPeers();
+              // Host räumt das Team des Gegangenen auf (spart Platz im Raumzustand)
+              if (host === (me && me.id) && state[TEAM + m.peer] !== undefined) rawSend({ t: "state", d: { [TEAM + m.peer]: null } });
               break;
+            case "away": {
+              const p = peers.get(m.peer);
+              if (p) { p.away = !!m.away; emitPeers(); }
+              break;
+            }
             case "presence": {
               const p = peers.get(m.peer) || { peer: m.peer };
               p.presence = m.d;
@@ -575,7 +644,11 @@
       // Wieder online oder Tab wieder sichtbar: sofort versuchen statt auf den Timer zu warten
       const retryNow = () => { if (status === "reconnecting" && retryTimer) { clearTimeout(retryTimer); retryTimer = null; scheduleRetry(true); } };
       global.addEventListener && global.addEventListener("online", retryNow);
-      global.document && global.document.addEventListener("visibilitychange", () => { if (!document.hidden) retryNow(); });
+      global.document && global.document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) retryNow();
+        // Abwesend-Status: Tab im Hintergrund oder Handy gesperrt (nur wenn verbunden, wird nicht nachgeholt)
+        if (ws && ws.readyState === WebSocket.OPEN && me && !closed) try { ws.send(JSON.stringify({ t: "away", d: document.hidden })); } catch { /* egal */ }
+      });
       // Tab wird geschlossen oder verlassen: sofort abmelden, damit die anderen nicht 20 s warten.
       // (persisted = Seite kommt in den Zurück-Cache, z. B. beim App-Wechsel auf iOS: dann nicht abmelden)
       global.addEventListener && global.addEventListener("pagehide", (e) => {
@@ -861,6 +934,7 @@
       } else nameEl = el("span", { className: "n", title: p.name || "" }, p.name || "Player");
       const row = el("div", { className: "p" }, avatar(p), nameEl,
         p.muted ? el("span", { className: "tag" }, "muted") : null,
+        p.away ? el("span", { className: "tag", part: "away-tag" }, "away") : null,
         isHost ? el("span", { className: "tag host", part: "host-tag" }, "Host") : null,
         p.me && !editing ? el("button", { type: "button", className: "ghost", title: "Change your name", on: { click: () => { editing = true; render(); } } }, "Edit") : null,
         room.isHost && !p.me ? el("button", { type: "button", className: "ghost", "aria-label": "Player options", on: { click: () => { openActs = openActs === p.peer ? null : p.peer; render(); } } }, "•••") : null);
@@ -877,8 +951,9 @@
     function render() {
       if (room.lobby.started) { overlay.style.display = "none"; return; }
       overlay.style.display = "";
-      // Bildschirme (as: "screen") sind keine Spieler und stehen nicht in der Liste
-      const players = [...(room.isScreen ? [] : [{ peer: room.me.id, name: room.me.name, me: true }]), ...room.peers().filter(p => p.role !== "screen")];
+      // Bildschirme und Zuschauer sind keine Spieler und stehen nicht in der Liste
+      const players = [...(room.isScreen || room.isSpectator ? [] : [{ peer: room.me.id, name: room.me.name, me: true }]), ...room.peers().filter(p => !p.role || p.role === "player")];
+      const watching = room.spectators ? room.spectators().length : 0;
       const n = players.length, max = room.lobby.maxPlayers;
       const linkBtn = el("button", { type: "button", className: "grow", part: "button invite", on: { click: () => copy(room.inviteLink(), linkBtn, "Copy invite link") } }, "Copy invite link");
       const linkOnly = room.singleRoom || room.code === "MAIN" || ui.invite === "link"; // Dashboard: nur Link statt Code
@@ -891,7 +966,9 @@
         : el("div", { className: "invite" }, el("div", { className: "tiles", "aria-label": "Room code " + room.code, part: "code" }, ...[...room.code].map(ch => el("span", { className: "tile" }, ch))), linkBtn, qrBtn);
       const list = el("ul", { part: "players" }, ...players.map(playerRow));
       if (n < minPlayers) list.append(el("li", { className: "empty" }, `Waiting for ${minPlayers - n} more player${minPlayers - n > 1 ? "s" : ""}`));
-      const action = room.isHost
+      const action = room.isSpectator && !room.isHost
+        ? el("div", { className: "wait", part: "waiting" }, el("span", { className: "dots" }, "You're watching. Waiting for the host to start"))
+        : room.isHost
         ? el("button", { type: "button", className: "primary wide", part: "button primary start", disabled: n < minPlayers, on: { click: () => room.setLobby({ started: true, locked: ui.lockOnStart !== false }) } }, "Start game")
         : el("div", { className: "wait", part: "waiting" }, el("span", { className: "dots" }, "Waiting for the host to start"));
       const foot = el("div", { className: "foot" },
@@ -913,7 +990,7 @@
       card.replaceChildren(head(), el("div", { className: "body" },
         screenInvite ? el("div", {}, el("p", { className: "label" }, "Join with your phone"), screenInvite)
           : el("div", {}, el("p", { className: "label" }, linkOnly ? "Invite friends" : "Room code"), invite, qrBox),
-        el("div", { className: "sec" }, el("p", { className: "label" }, `Players · ${n}${max < 99 ? " / " + max : ""}`), list,
+        el("div", { className: "sec" }, el("p", { className: "label" }, `Players · ${n}${max < 99 ? " / " + max : ""}${watching ? ` · ${watching} watching` : ""}`), list,
           hint ? el("p", { className: "msg", role: "alert", part: "notice", style: "margin-top:8px" }, hint) : null),
         el("div", { className: "sec" }, action), foot));
     }
@@ -1091,6 +1168,25 @@
     global.addEventListener("message", (e) => { if (e.source === global.parent && e.data && e.data.type === "mp-look-request") send(); });
   }
 
+  // ---------- Gemeinsamer Zufall ----------
+  // Aus einem Text wird eine Zahlenfolge (xmur3 + mulberry32): gleicher Text = gleiche Folge auf jedem Gerät.
+  function seededRandom(seed) {
+    let h = 1779033703 ^ String(seed).length;
+    for (const ch of String(seed)) { h = Math.imul(h ^ ch.charCodeAt(0), 3432918353); h = (h << 13) | (h >>> 19); }
+    let a = h >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function shuffleWith(arr, rnd) {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+
   // ---------- Handy als Controller ----------
   // Bildschirm bleibt an (Wake Lock), solange die Seite sichtbar ist. Gibt eine Funktion zum Beenden zurück; false, wenn der Browser es nicht kann.
   async function keepAwake() {
@@ -1105,5 +1201,5 @@
   // Kurze Vibration (z. B. "du bist dran"). iPhones können das im Browser nicht: dann passiert nichts.
   function vibrate(pattern = 80) { try { return !!(global.navigator && navigator.vibrate && navigator.vibrate(pattern)); } catch { return false; } }
 
-  global.Multiplayer = { join, lobby, chatBox, leaderboard, leaderboardBox, preview, keepAwake, vibrate, UI_DEFAULTS };
+  global.Multiplayer = { join, lobby, chatBox, leaderboard, leaderboardBox, preview, keepAwake, vibrate, random: seededRandom, shuffle: (arr, seed) => shuffleWith(arr, seededRandom(seed)), UI_DEFAULTS };
 })(window);
