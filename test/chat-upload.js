@@ -15,7 +15,7 @@ const assert = require("assert");
 const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
 const { StreamableHTTPClientTransport } = require("@modelcontextprotocol/sdk/client/streamableHttp.js");
 
-const PORT = 8000 + Math.floor(Math.random() * 900);
+const PORT = require("./port")();
 const BASE = `http://localhost:${PORT}`;
 const ROOT = path.join(__dirname, "..");
 const QUIZ = fs.readFileSync(path.join(__dirname, "fixtures", "rechenduell.html"), "utf8");

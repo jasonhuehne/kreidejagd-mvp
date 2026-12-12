@@ -10,7 +10,7 @@ const path = require("path");
 const assert = require("assert");
 const WebSocket = require("ws");
 
-const PORT = 8000 + Math.floor(Math.random() * 900);
+const PORT = require("./port")();
 const APP = `http://localhost:${PORT}`;
 const GAMES = `http://127.0.0.1:${PORT}`;
 const ROOT = path.join(__dirname, "..");

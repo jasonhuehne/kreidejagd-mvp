@@ -10,7 +10,7 @@ const path = require("path");
 const assert = require("assert");
 const onboarding = require("../lib/onboarding");
 
-const PORT = 8000 + Math.floor(Math.random() * 900);
+const PORT = require("./port")();
 const BASE = `http://localhost:${PORT}`;
 const ROOT = path.join(__dirname, "..");
 const FIXTURE = path.join(__dirname, "fixtures", "example-game-artifact.html");

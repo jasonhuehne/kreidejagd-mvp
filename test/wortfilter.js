@@ -34,7 +34,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok("Filter: Beleidigungen auch mit Tricks erkannt (f.u.c.k, f u c k, Leetspeak, gedehnt), harmlose Wörter gehen durch");
 
     // ---------- Server ----------
-    const port = 8000 + Math.floor(Math.random() * 900);
+    const port = require("./port")();
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "wf-"));
     const start = async () => {
       srv = spawn(process.execPath, ["server.js"], { cwd: path.join(__dirname, ".."), env: { ...process.env, NODE_ENV: "", PORT: String(port), DATA_DIR: dataDir, QUIET: "1" }, stdio: ["ignore", "pipe", "pipe"] });

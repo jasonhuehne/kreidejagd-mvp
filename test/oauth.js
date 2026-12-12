@@ -15,7 +15,7 @@ const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
 const { StreamableHTTPClientTransport } = require("@modelcontextprotocol/sdk/client/streamableHttp.js");
 const { UnauthorizedError } = require("@modelcontextprotocol/sdk/client/auth.js");
 
-const PORT = 8000 + Math.floor(Math.random() * 900);
+const PORT = require("./port")();
 const BASE = `http://localhost:${PORT}`;
 const ROOT = path.join(__dirname, "..");
 const QUIZ = fs.readFileSync(path.join(__dirname, "fixtures", "rechenduell.html"), "utf8");
@@ -25,7 +25,7 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
 const b64url = (b) => b.toString("base64url");
 
 // Wie Claude Code: Rücksprung auf Loopback. Registriert wird Port 9999, benutzt ein anderer (port-agnostisch).
-const CALLBACK_PORT = 40000 + Math.floor(Math.random() * 9000);
+const CALLBACK_PORT = require("./port")();
 class TestProvider {
   constructor() { this.saved = {}; }
   get redirectUrl() { return `http://127.0.0.1:${CALLBACK_PORT}/callback`; }
@@ -99,6 +99,7 @@ const form = (o) => ({ method: "POST", headers: { "content-type": "application/x
     await page.click("#allow");
     await page.waitForFunction(() => true);
     for (let i = 0; i < 50 && !callback; i++) await new Promise(r => setTimeout(r, 100));
+    if (callback) await page.waitForURL(/\/callback\?/); // Rücksprung fertig laden lassen, sonst unterbricht ihn das nächste goto
     assert.ok(callback, "kein Rücksprung");
     const code = callback.searchParams.get("code");
     assert.ok(code && callback.searchParams.get("state") === authUrl.searchParams.get("state"));
@@ -145,6 +146,7 @@ const form = (o) => ({ method: "POST", headers: { "content-type": "application/x
     await page.waitForURL(/\/connect\?req=/);
     await page.click("#allow");
     for (let i = 0; i < 50 && !callback; i++) await new Promise(r => setTimeout(r, 100));
+    if (callback) await page.waitForURL(/\/callback\?/); // Rücksprung fertig laden lassen, sonst unterbricht ihn das nächste goto
     await new StreamableHTTPClientTransport(new URL(BASE + "/mcp"), { authProvider: p2 }).finishAuth(callback.searchParams.get("code"));
     const at2 = p2.saved.tokens.access_token;
     assert.equal((await mcpWith(at2)).status, 200);
@@ -166,6 +168,7 @@ const form = (o) => ({ method: "POST", headers: { "content-type": "application/x
     await page.waitForURL(/\/connect\?req=/);
     await page.click("#deny");
     for (let i = 0; i < 50 && !callback; i++) await new Promise(r => setTimeout(r, 100));
+    if (callback) await page.waitForURL(/\/callback\?/); // Rücksprung fertig laden lassen, sonst unterbricht ihn das nächste goto
     assert.equal(callback.searchParams.get("error"), "access_denied");
     ok("Abbrechen meldet access_denied an die App");
 
@@ -185,6 +188,7 @@ const form = (o) => ({ method: "POST", headers: { "content-type": "application/x
     await page.goto(p4.authUrl.toString());
     await page.click("#allow");
     for (let i = 0; i < 50 && !callback; i++) await new Promise(r => setTimeout(r, 100));
+    if (callback) await page.waitForURL(/\/callback\?/); // Rücksprung fertig laden lassen, sonst unterbricht ihn das nächste goto
     const wrong = await fetch(BASE + "/oauth/token", form({ grant_type: "authorization_code", code: callback.searchParams.get("code"), client_id: cid, code_verifier: b64url(crypto.randomBytes(32)), redirect_uri: p4.redirectUrl }));
     assert.equal((await wrong.json()).error, "invalid_grant");
     // Cookie allein reicht für /mcp weiterhin nicht

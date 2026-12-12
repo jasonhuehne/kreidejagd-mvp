@@ -1,4 +1,7 @@
-# Bei jedem Push und Pull Request alle Tests laufen lassen (Server + Browser-Tests mit Playwright/Chromium).
+# Tests (scripts/test.js, Suiten laufen parallel):
+#   Pull Request: nur die Suiten, die von den geänderten Dateien betroffen sind (z. B. nur CSS → nur "ui").
+#                 Server-Kern (server.js, lib/, package.json …) oder unbekannte Dateien → alle Suiten.
+#   Push auf main: immer alle Suiten. Erst danach startet das Deploy (deploy.yml).
 name: Tests
 on:
   push:
@@ -10,12 +13,27 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # für den Vergleich mit dem Ziel-Branch
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - name: Choose suites
+        id: pick
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            ARGS="--changed origin/${{ github.base_ref }}"
+          else
+            ARGS=""
+          fi
+          echo "args=$ARGS" >> "$GITHUB_OUTPUT"
+          N=$(node scripts/test.js $ARGS --list | wc -l)
+          echo "count=$N" >> "$GITHUB_OUTPUT"
+          echo "Suites: $N"; node scripts/test.js $ARGS --list
       - run: npm ci
+        if: steps.pick.outputs.count != '0'
       - run: npx playwright install --with-deps chromium
-      - run: npm test
-        env:
-          QUIET: "1"
+        if: steps.pick.outputs.count != '0'
+      - run: node scripts/test.js ${{ steps.pick.outputs.args }}
+        if: steps.pick.outputs.count != '0'

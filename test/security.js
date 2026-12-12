@@ -19,7 +19,7 @@ const procs = [];
 
 // Server starten; liefert { base, out() } mit der bisherigen Ausgabe (dort steht online der Login-Link)
 function start(env, { waitFor = "running" } = {}) {
-  const port = 8000 + Math.floor(Math.random() * 900);
+  const port = require("./port")();
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "security-test-"));
   const srv = spawn(process.execPath, ["server.js"], { cwd: ROOT, env: { ...process.env, NODE_ENV: "", PORT: String(port), DATA_DIR: dataDir, QUIET: "1", ...env }, stdio: ["ignore", "pipe", "pipe"] });
   procs.push(srv);
@@ -74,7 +74,7 @@ function wsOpen(url, headers = {}) {
     ok("Produktion ohne BASE_URL: Server startet nicht und sagt warum");
 
     // ---------- 2. Produktion: Login-Link, Admin, Proxy-IP, offener Test-Raum ----------
-    const prodPort = 8000 + Math.floor(Math.random() * 900);
+    const prodPort = require("./port")();
     const prod = start({ NODE_ENV: "production", PORT: String(prodPort), BASE_URL: `http://localhost:${prodPort}`, ADMIN_EMAILS: "boss@example.com", TRUST_PROXY: "1" });
     await prod.ready;
     const P = `http://localhost:${prodPort}`;

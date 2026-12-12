@@ -16,7 +16,7 @@ const TEMPLATE = fs.readFileSync(path.join(ROOT, "docs", "vorlage-spiel.html"), 
 const ok = (m) => console.log("✓", m);
 
 (async () => {
-  const port = 8000 + Math.floor(Math.random() * 900);
+  const port = require("./port")();
   const B = `http://localhost:${port}`;
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "vorlage-"));
   const srv = spawn(process.execPath, ["server.js"], { cwd: ROOT, env: { ...process.env, NODE_ENV: "", PORT: String(port), DATA_DIR: dataDir, QUIET: "1" }, stdio: ["ignore", "pipe", "inherit"] });

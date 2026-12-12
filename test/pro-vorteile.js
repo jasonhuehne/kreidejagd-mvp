@@ -17,7 +17,7 @@ const html = (t) => `<!doctype html><html><head><title>${t}</title></head><body>
 const H = 3600 * 1000;
 
 async function startServer(dataDir) {
-  const port = 8000 + Math.floor(Math.random() * 900);
+  const port = require("./port")();
   const srv = spawn(process.execPath, ["server.js"], { cwd: path.join(__dirname, ".."), env: { ...process.env, NODE_ENV: "", PORT: String(port), DATA_DIR: dataDir, QUIET: "1" }, stdio: ["ignore", "pipe", "pipe"] });
   await new Promise((res, rej) => { srv.stdout.on("data", (x) => String(x).includes("running") && res()); srv.on("exit", rej); });
   return { srv, B: `http://localhost:${port}`, port };
