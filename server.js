@@ -17,6 +17,7 @@ const { createMcpHandler } = require("./lib/mcp");
 const { createOAuth, OAuthError } = require("./lib/oauth");
 const { createMailer, createSender } = require("./lib/mail");
 const { createAccount } = require("./lib/account");
+const { createLegal } = require("./lib/legal");
 const { createComms } = require("./lib/comms");
 const auditLog = require("./lib/audit");
 const markdown = require("./lib/markdown");
@@ -92,6 +93,11 @@ const mod = createModeration({ store, log, killSwitchEnv: CONFIG.killSwitch || C
 const backups = createBackups({ dataDir: CONFIG.dataDir, config: backupConfig(process.env, CONFIG.dataDir), store, log, audit: (by, action, target, detail) => mod.audit(by === "schedule" ? "system" : by, action, target, detail) });
 backups.start();
 const comms = createComms({ store, sender: createSender({ siteName: CONFIG.siteName, log: (s) => log.always(s) }), siteName: CONFIG.siteName, audit: mod.audit, log });
+const legal = createLegal({ siteName: CONFIG.siteName, gamesOrigin: CONFIG.gamesOrigin });
+if (process.env.NODE_ENV === "production") {
+  const open = legal.openTodos();
+  if (Object.keys(open).length) log.warn(`Hinweis: Rechtsseiten enthalten noch Platzhalter (${Object.entries(open).map(([k, n]) => `${k} ${n}`).join(", ")}), sie zeigen "Draft". Texte in lib/legal.js vor dem Start für echte Nutzer fertigstellen.`);
+}
 const account = createAccount({ store, auth, oauth, mod, relay: { closeGame: (id) => relay.closeGame(id) }, siteName: CONFIG.siteName }); // relay entsteht weiter unten
 setInterval(() => store.sweep(), 10 * 60 * 1000).unref();
 
@@ -867,6 +873,15 @@ async function handle(req, res) {
     if (q.has("spiel")) { q.set("game", q.get("spiel")); q.delete("spiel"); }
     const qs = q.toString();
     res.writeHead(301, { location: OLD[p] + (qs ? "?" + qs : "") }); return res.end();
+  }
+
+  // ----- Rechtsseiten (lib/legal.js, Gerüst mit Platzhaltern). Kurze Adressen /imprint, /privacy … leiten weiter -----
+  if (req.method === "GET" || req.method === "HEAD") {
+    const short = p.match(/^\/(imprint|privacy|terms|cookies|guidelines)\/?$/);
+    if (short) { res.writeHead(301, { location: "/legal/" + short[1] }); return res.end(); }
+    const lm = p.match(/^\/legal(?:\/([a-z]{1,20}))?\/?$/);
+    if (lm && !lm[1]) return sendPage(req, res, { title: "Legal", description: `Imprint, privacy, terms and guidelines of ${CONFIG.siteName}.`, canonical: `${appUrl(req)}/legal`, body: legal.index() });
+    if (lm && legal.has(lm[1])) { const m = legal.meta(lm[1]); return sendPage(req, res, { title: m.title, description: m.description, canonical: `${appUrl(req)}/legal/${lm[1]}`, body: legal.page(lm[1]) }); }
   }
 
   // ----- Blog (öffentlich, serverseitig gerendert für Suchmaschinen und Link-Vorschauen) -----

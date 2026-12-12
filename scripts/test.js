@@ -11,7 +11,7 @@ const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
 const ALL = ["store", "backup", "betrieb", "konto", "limits", "hosting", "moderation", "chat-upload", "multi-file", "security", "oauth", "bausteine", "leaderboard",
-  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten"];
+  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten"];
 const SLOW = ["ui", "spielseiten", "onboarding", "hosting", "demo-spiel"]; // langsamste zuletzt in der Liste = zuerst gestartet
 const SDK = ["bausteine", "leaderboard", "configurator", "hosting", "demo-spiel", "vorlage", "wortfilter", "security", "multi-file"];
 const DASHBOARD = ["ui", "hosting", "multi-file", "pro-vorteile", "address", "leaderboard", "onboarding"];
@@ -29,8 +29,8 @@ const RULES = [
   [/^docs\/ki-anleitung\.md$/, ["vorlage", "chat-upload"]],
   [/^docs\/.*\.md$/, []],
   // Reines Design: Stylesheet, Schriften, Bilder
-  [/^public\/(style\.css|fonts\/|img\/)/, ["ui", "fehlerseiten"]],
-  [/^views\//, ["ui", "onboarding", "fehlerseiten"]],
+  [/^public\/(style\.css|fonts\/|img\/)/, ["ui", "fehlerseiten", "rechtsseiten"]],
+  [/^views\//, ["ui", "onboarding", "fehlerseiten", "rechtsseiten"]],
   [/^public\/(multiplayer|host)\.js$/, SDK],
   [/^public\/(dashboard\.html|upload\.js|plans\.js)$/, DASHBOARD],
   [/^public\/account\.html$/, ["ui", "onboarding", "admin-panel", "konto"]],
@@ -40,7 +40,8 @@ const RULES = [
   [/^public\/(discover|game-page|profile)\.html$/, ["spielseiten", "pro-vorteile", "fehlerseiten"]],
   [/^public\/example-game\.html$/, ["hosting"]],
   [/^public\/(index|developers)\.html$/, ["ui", "onboarding", "fehlerseiten"]],
-  [/^public\/(login|verify)\.html$/, ["security", "ui"]],
+  [/^public\/login\.html$/, ["security", "ui", "rechtsseiten"]],
+  [/^public\/verify\.html$/, ["security", "ui"]],
   [/^public\/(new|publish)\.html$/, ["onboarding", "ui", "multi-file"]],
   [/^public\/report\.html$/, ["moderation"]],
   [/^public\/welcome\.html$/, ["onboarding"]],
