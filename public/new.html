@@ -79,6 +79,7 @@
             <select id="vis">
               <option value="public">Everyone (listed on Discover)</option>
               <option value="unlisted">Only people with the link</option>
+              <option value="private" disabled>🔒 Private (secret link) · Pro</option>
             </select>
           </label>
           <button class="btn primary big" id="go" type="submit">Publish game</button>
@@ -113,7 +114,11 @@
   const KEY = "new-html";
   // Keep the pasted code across the sign-in detour
   try { $("#html").value = localStorage.getItem(KEY) || localStorage.getItem("neu-html") || ""; } catch {}
-  fetch("/api/me").then((r) => { if (r.status === 401) $("#login").hidden = false; });
+  fetch("/api/me").then(async (r) => {
+    if (r.status === 401) { $("#login").hidden = false; return; }
+    const me = await r.json().catch(() => ({}));
+    if (me.limits && me.limits.privateGames) { const o = $("#vis option[value=private]"); o.disabled = false; o.textContent = "Private (secret link)"; }
+  });
 
   $("#copyAsk").addEventListener("click", (e) => UI.copy($("#ask").textContent, e.currentTarget, "Sentence"));
 

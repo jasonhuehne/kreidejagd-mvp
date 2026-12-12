@@ -19,7 +19,7 @@
       ["Leaderboards per game", p.free.leaderboards, p.pro.leaderboards],
       ["Scores per leaderboard", num(p.free.leaderboardEntries), num(p.pro.leaderboardEntries)],
       ["Own address (my-game.…)", yes(p.free.customAddress), yes(p.pro.customAddress)],
-      ["Private games", "–", "✓"],
+      ["Private games (secret link)", yes(p.free.privateGames), yes(p.pro.privateGames)],
       ["Without “Hosted with” footer", "–", "✓"],
       ["Boost a game on Discover (1 per week)", yes(p.free.boost), yes(p.pro.boost)],
       ["Stats per game (30 days)", yes(p.free.stats), yes(p.pro.stats)],
