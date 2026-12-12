@@ -32,6 +32,7 @@ const { createBackups, backupConfig, applyStagedRestore, writePidFile } = requir
 const { loggerFromEnv } = require("./lib/logger");
 const { checkEnv } = require("./lib/config");
 const { createLifecycle } = require("./lib/lifecycle");
+const { createBilling, BillingError } = require("./lib/billing");
 const { PLANS, COMMUNITY, BOOST, limitsFor, SERVER: SERVER_LIMITS, DEFAULT_PLAN, gameLimits: gameSizeLimits, largestGame } = require("./lib/limits");
 
 // Strukturierte Logs (lib/logger.js): online JSON-Zeilen, lokal lesbarer Text
@@ -99,6 +100,8 @@ if (process.env.NODE_ENV === "production") {
   if (Object.keys(open).length) log.warn(`Hinweis: Rechtsseiten enthalten noch Platzhalter (${Object.entries(open).map(([k, n]) => `${k} ${n}`).join(", ")}), sie zeigen "Draft". Texte in lib/legal.js vor dem Start für echte Nutzer fertigstellen.`);
 }
 const account = createAccount({ store, auth, oauth, mod, relay: { closeGame: (id) => relay.closeGame(id) }, siteName: CONFIG.siteName }); // relay entsteht weiter unten
+// Pro-Abo über Stripe (lib/billing.js); ohne BILLING=1 und Schlüssel ist Kaufen aus
+const billing = createBilling({ store, audit: mod.audit, log });
 setInterval(() => store.sweep(), 10 * 60 * 1000).unref();
 
 // ---------- kleine Helfer ----------
@@ -307,7 +310,7 @@ function userLimits(user) {
     maxRoomsPerGame: l.relay.maxRoomsPerGame, maxPlayersPerGame: l.relay.maxPlayersPerGame, leaderboardEntries: l.leaderboard.maxEntries,
     perks: l.perks, boostNextAt: user.lastBoostAt && user.lastBoostAt + BOOST.cooldownMs > Date.now() ? user.lastBoostAt + BOOST.cooldownMs : null, boostHours: BOOST.durationMs / 3600000,
     customAddress: h.customAddress || isAdmin(user), addressPattern: { min: ADDRESS_MIN, max: ADDRESS_MAX }, addressBase: addressBase(),
-    plans: planOverview() };
+    plans: planOverview(), billing: { enabled: billing.enabled } };
 }
 
 // Admin sieht sich gerade als Test-Nutzer um? Dann zeigt jede Seite ein Banner mit "Back to admin".
@@ -595,7 +598,7 @@ async function handleAdmin(req, res, p, admin, url) {
     const u = store.userById(hu[1]);
     if (!u) return fail(res, 404, "Account not found.");
     return json(res, 200, {
-      user: { id: u.id, email: u.email, plan: u.plan || "free", createdAt: u.createdAt, lastLoginAt: u.lastLoginAt || null, newsletter: !!u.newsletter, blocked: !!u.blocked },
+      user: { id: u.id, email: u.email, plan: u.plan || "free", paid: u.billing && u.billing.subscriptionId ? { status: u.billing.status, interval: u.billing.interval, ends: u.billing.cancelAtPeriodEnd ? u.billing.periodEnd : null } : null, createdAt: u.createdAt, lastLoginAt: u.lastLoginAt || null, newsletter: !!u.newsletter, blocked: !!u.blocked },
       games: store.gamesByOwner(u.id).map(g => ({ id: g.id, title: g.title, status: g.status || "active", createdAt: g.createdAt, updatedAt: g.updatedAt, url: gameUrl(g, req) })),
       audit: auditLog.query(store.allAudit(), { userId: u.id, email: u.email, limit: 500 }).entries,
       mails: store.mails({ userId: u.id, limit: 100 }).map(m => ({ id: m.id, at: m.at, kind: m.kind, subject: m.subject, status: m.status, by: m.by })),
@@ -753,7 +756,7 @@ async function handleAdmin(req, res, p, admin, url) {
     } else if (b.action === "plan") {
       // Plan von Hand setzen, solange es noch keine Bezahlung gibt (z. B. Pro für Tests und Demo)
       if (!["free", "pro"].includes(b.plan)) return fail(res, 400, "Unknown plan.");
-      store.updateUser(u.id, { plan: b.plan });
+      store.updateUser(u.id, { plan: b.plan, planSource: "admin" }); // von Hand vergebenes Pro entzieht ein Abo-Ende nicht
       mod.audit(actor, "user-plan", u.email, b.plan + (note ? " · " + note : ""));
       return json(res, 200, { ok: true });
     } else return fail(res, 400, "Unknown action.");
@@ -831,6 +834,12 @@ async function handle(req, res) {
   const ip = client.ip(req);
 
   if (p === "/health") { const h = health(); return json(res, h.ok ? 200 : 503, h); }
+  // Stripe-Webhook (lib/billing.js): eigene Signatur statt Cookie, läuft auch im Wartungsmodus weiter
+  if (p === "/api/billing/webhook" && req.method === "POST") {
+    let raw; try { raw = await readBody(req, 512 * 1024); } catch { return fail(res, 413, "Too large."); }
+    const r = await billing.webhook(raw, req.headers["stripe-signature"]);
+    return json(res, r.status, r.body);
+  }
   // Nur für test/fehlerseiten.js: löst einen echten Serverfehler aus (lokal und mit TEST_ERROR_ROUTE=1, nie in Produktion)
   if (p === "/__test/error" && CONFIG.devMode && process.env.TEST_ERROR_ROUTE === "1") throw new Error("Testfehler");
   if (CONFIG.maintenance && !maintenancePass(req, p)) {
@@ -1067,7 +1076,7 @@ async function handle(req, res) {
     if (p === "/api/me" && req.method === "GET") {
       return json(res, 200, { email: user.email, role: user.role, isAdmin: isAdmin(user), plan: user.plan, apiKeyHint: user.apiKeyHint || null,
         handle: user.handle || null, bio: user.bio || "",
-        newsletter: !!user.newsletter, limits: userLimits(user), onboarding: onboardingOf(user), test: !!user.test, viewAs: viewAsOf(req, user) });
+        newsletter: !!user.newsletter, limits: userLimits(user), billing: billing.infoFor(user), onboarding: onboardingOf(user), test: !!user.test, viewAs: viewAsOf(req, user) });
     }
     // E-Mail-Einstellungen: Newsletter an/aus (Dashboard, Onboarding)
     if (p === "/api/me/email" && (req.method === "PUT" || req.method === "PATCH")) {
@@ -1104,8 +1113,18 @@ async function handle(req, res) {
       const b = await readJson(req);
       if (String(b.confirm || "").trim().toLowerCase() !== user.email) return fail(res, 400, "Type your email address to confirm.");
       if (CONFIG.adminEmails.includes(user.email)) return fail(res, 409, "This is a platform admin account (ADMIN_EMAILS). Remove it there first.");
+      try { await billing.cancelForDeletion(user); } catch (e) { if (e instanceof BillingError) return fail(res, e.status, e.message); throw e; }
       const r = account.deleteAccount(user);
       return json(res, 200, { ok: true, ...r }, { "set-cookie": [auth.clearCookie(), auth.clearAdminCookie()] });
+    }
+    // Pro-Abo: Bezahlseite öffnen und Abo verwalten (nur im Browser, lib/billing.js)
+    if ((p === "/api/billing/checkout" || p === "/api/billing/portal") && req.method === "POST") {
+      if (who.via !== "cookie") return fail(res, 403, "Only in the browser.");
+      if (!allow("billing:" + user.id, 10, 10 * 60 * 1000)) return fail(res, 429, "Too many tries. Please wait a few minutes.");
+      try {
+        if (p === "/api/billing/checkout") return json(res, 200, await billing.checkout(user, String((await readJson(req)).interval || ""), appUrl(req)));
+        return json(res, 200, await billing.portal(user, appUrl(req)));
+      } catch (e) { if (e instanceof BillingError) return fail(res, e.status, e.message); throw e; }
     }
     // Onboarding: Schritt gesehen, überspringen, fertig, Karte ausblenden, neu starten
     if (p === "/api/onboarding" && req.method === "POST") {
