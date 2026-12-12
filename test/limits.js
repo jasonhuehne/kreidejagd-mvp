@@ -46,12 +46,15 @@ const MB = 1024 * 1024;
   // Spiel aus index.html + n Dateien à 4,5 MB (unter der Dateigrenze von Free)
   const chunky = (n) => ({ files: [{ path: "index.html", data: Buffer.from(html(10)) },
     ...Array.from({ length: n }, (_, i) => ({ path: `snd/${i}.mp3`, data: Buffer.alloc(4.5 * MB, i) }))] });
-  // Speicher pro Account: Free 50 MB in Summe, auch wenn jedes Spiel unter 20 MB liegt (3 × 18 MB = 54 MB)
-  const g1 = games.publish(free, chunky(4));
-  games.publish(free, chunky(4));
-  assert.throws(() => games.publish(free, chunky(4)), (e) => e.status === 413 && /storage/i.test(e.message));
+  // Speicher pro Account: Free in Summe begrenzt, auch wenn jedes Spiel einzeln unter seiner Grenze liegt
+  // (Singleplayer-Spiele à 9 × 4,5 MB = 40,5 MB, bis das Account-Budget überschritten wäre)
+  const perGame = 9 * 4.5 * MB, fit = Math.floor(PLANS.free.hosting.maxAccountBytes / perGame);
+  assert.ok(fit + 1 <= PLANS.free.hosting.maxGamesPerUser && perGame <= PLANS.free.hosting.singleplayer.maxGameBytes);
+  const g1 = games.publish(free, chunky(9));
+  for (let i = 1; i < fit; i++) games.publish(free, chunky(9));
+  assert.throws(() => games.publish(free, chunky(9)), (e) => e.status === 413 && /storage/i.test(e.message));
   // Ersetzen zählt das alte Spiel nicht doppelt
-  games.update(free, g1.id, { ...chunky(4), replaceAll: true });
+  games.update(free, g1.id, { ...chunky(9), replaceAll: true });
   ok("Free: Speicher pro Account begrenzt, Aktualisieren zählt das alte Spiel nicht doppelt");
 
   // Grenzen hängen vom Plan ab: eine 8-MB-Datei in einem Multiplayer-Spiel geht nur mit Pro
