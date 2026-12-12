@@ -24,6 +24,7 @@
       ["Boost a game on Discover (24 h, move it any time)", yes(p.free.boost), yes(p.pro.boost)],
       ["Stats per game (30 days)", yes(p.free.stats), yes(p.pro.stats)],
       ["PRO badge on your profile and games", yes(p.free.badge), yes(p.pro.badge)],
+      ["Hide “Make your own” in your games", yes(p.free.hideMakeYourOwn), yes(p.pro.hideMakeYourOwn)],
     ];
   }
 
