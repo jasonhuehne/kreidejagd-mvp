@@ -9,6 +9,7 @@ COPY lib ./lib
 COPY public ./public
 COPY views ./views
 COPY docs ./docs
+COPY scripts ./scripts
 # Läuft als root, weil das Fly-Volume (/data) root gehört; der Container enthält nur diesen einen Prozess.
 EXPOSE 8080
 CMD ["node", "server.js"]

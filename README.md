@@ -95,6 +95,12 @@ Drei Wege, vom einfachsten zum bequemsten:
 
 So wie claude.ai es verlangt: `/mcp` ohne Token antwortet `401` mit `WWW-Authenticate: Bearer resource_metadata=…`. Metadaten unter `/.well-known/oauth-protected-resource[/mcp]` und `/.well-known/oauth-authorization-server`. Apps registrieren sich selbst (`POST /oauth/register`, nur öffentliche Clients, Rücksprung https oder Loopback mit beliebigem Port), `/oauth/authorize` mit PKCE S256 führt auf die Zustimmungsseite `/connect` (vorher Login per Mail-Link, falls nötig), `/oauth/token` gibt Access-Token (1 h) und Refresh-Token (30 Tage, rotiert; ein wiederverwendeter alter Refresh-Token trennt die Verbindung), `/oauth/revoke`. Tokens und Codes nur als Hash gespeichert. Verbundene Apps sieht und trennt man im Dashboard; gesperrte Accounts verlieren sofort alle Verbindungen. Noch nicht: CIMD (Claude nimmt dann automatisch die Selbst-Registrierung).
 
+## Sicherungen
+
+Täglich (in Produktion automatisch) Datenbank und Spieldateien als `.tar.gz`, lokal und optional auf S3-kompatiblem
+Speicher, mit Aufbewahrung und Probe-Wiederherstellung. Wiederherstellen mit `node scripts/restore.js`.
+Einstellungen und Ablauf: [docs/backups.md](docs/backups.md).
+
 ## Online-Demo (Fly.io)
 
 `Dockerfile`, `fly.toml` und `.github/workflows/deploy.yml`: Wenn die Tests auf `main` grün sind (oder per Knopf), legt der Workflow App und Volume an, setzt die Secrets und deployt. Ohne das Secret `FLY_API_TOKEN` passiert nichts. Login-Mails über Resend (`RESEND_API_KEY`, optional `MAIL_FROM`, `lib/mail.js`); ohne Schlüssel steht der Login-Link im Server-Log. Schritt-für-Schritt ohne Terminal: [docs/online-demo.md](docs/online-demo.md).
