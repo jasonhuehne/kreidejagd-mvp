@@ -15,7 +15,7 @@ const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
 const { StreamableHTTPClientTransport } = require("@modelcontextprotocol/sdk/client/streamableHttp.js");
 const { UnauthorizedError } = require("@modelcontextprotocol/sdk/client/auth.js");
 
-const PORT = 8000 + Math.floor(Math.random() * 900);
+const PORT = require("./port")();
 const BASE = `http://localhost:${PORT}`;
 const ROOT = path.join(__dirname, "..");
 const QUIZ = fs.readFileSync(path.join(__dirname, "fixtures", "rechenduell.html"), "utf8");
@@ -25,7 +25,7 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
 const b64url = (b) => b.toString("base64url");
 
 // Wie Claude Code: Rücksprung auf Loopback. Registriert wird Port 9999, benutzt ein anderer (port-agnostisch).
-const CALLBACK_PORT = 40000 + Math.floor(Math.random() * 9000);
+const CALLBACK_PORT = require("./port")();
 class TestProvider {
   constructor() { this.saved = {}; }
   get redirectUrl() { return `http://127.0.0.1:${CALLBACK_PORT}/callback`; }

@@ -16,7 +16,7 @@ const ok = (m) => console.log("✓", m);
 const SHOTS = process.env.SHOTS;   // Ordner für Screenshots (optional)
 
 (async () => {
-  const port = 8000 + Math.floor(Math.random() * 900);
+  const port = require("./port")();
   const B = `http://localhost:${port}`;
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "demo-"));
   const srv = spawn(process.execPath, ["server.js"], { cwd: ROOT, env: { ...process.env, NODE_ENV: "", PORT: String(port), DATA_DIR: dataDir, QUIET: "1", RELAY_GRACE_MS: "1500" }, stdio: ["ignore", "pipe", "inherit"] });

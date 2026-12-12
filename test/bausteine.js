@@ -185,7 +185,7 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     ok("Grenzen pro Spiel aus limitsFor: Spieler pro Raum/Spiel, Presence, Nachricht, Zustand, Chat, Raum-Rate, Leerlauf");
 
     // ---------------- Teil 2: SDK und fertige Lobby im Browser ----------------
-    const port = 8000 + Math.floor(Math.random() * 900);
+    const port = require("./port")();
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "bausteine-test-"));
     srv = spawn(process.execPath, ["server.js"], { cwd: path.join(__dirname, ".."), env: { ...process.env, NODE_ENV: "", PORT: String(port), DATA_DIR: dataDir, QUIET: "1" }, stdio: ["ignore", "pipe", "pipe"] });
     await new Promise((res, rej) => { srv.stdout.on("data", (x) => String(x).includes("running") && res()); srv.on("exit", rej); });
