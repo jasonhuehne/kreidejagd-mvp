@@ -39,9 +39,13 @@ async function main() {
   assert.deepStrictEqual(r.errors, []);
   r = checkEnv({ NODE_ENV: "production" }, { dataDir });
   assert.ok(r.errors.some((e) => /BASE_URL/.test(e)), "Produktion ohne BASE_URL ist ein Fehler");
-  r = checkEnv({ NODE_ENV: "production", BASE_URL: "https://lobbly.example", ADMIN_EMAILS: "a@b.example", RESEND_API_KEY: "re_x", BACKUP_S3_BUCKET: "b", BACKUP_S3_ACCESS_KEY_ID: "k", BACKUP_S3_SECRET_ACCESS_KEY: "s" }, { dataDir });
+  r = checkEnv({ NODE_ENV: "production", BASE_URL: "https://lobbly.example", ADMIN_EMAILS: "a@b.example", RESEND_API_KEY: "re_x", MAIL_FROM: "Lobbly <login@lobbly.example>", BACKUP_S3_BUCKET: "b", BACKUP_S3_ACCESS_KEY_ID: "k", BACKUP_S3_SECRET_ACCESS_KEY: "s" }, { dataDir });
   assert.deepStrictEqual(r, { errors: [], warnings: [] }, "vollständige Produktion: keine Fehler, keine Hinweise");
   r = checkEnv({ NODE_ENV: "production", BASE_URL: "https://lobbly.example" }, { dataDir });
+  assert.ok(r.errors.some((e) => /RESEND_API_KEY/.test(e)), "Produktion ohne Mailversand ist ein Fehler");
+  r = checkEnv({ NODE_ENV: "production", BASE_URL: "https://lobbly.example", RESEND_API_KEY: "re_x" }, { dataDir });
+  assert.ok(!r.errors.length && r.warnings.some((w) => /MAIL_FROM/.test(w)), "ohne MAIL_FROM nur Hinweis");
+  r = checkEnv({ NODE_ENV: "production", BASE_URL: "https://lobbly.example", ALLOW_NO_MAIL: "1" }, { dataDir });
   assert.deepStrictEqual(r.errors, []);
   assert.ok(r.warnings.some((w) => /ADMIN_EMAILS/.test(w)) && r.warnings.some((w) => /RESEND_API_KEY/.test(w)) && r.warnings.some((w) => /BACKUP_S3_BUCKET/.test(w)));
   const bad = checkEnv({ PORT: "80a", BASE_URL: "lobbly.example", APP_ORIGIN: "https://a.example/app", GAMES_ORIGIN: "ftp://g.example", TRUST_PROXY: "viele",
@@ -54,7 +58,7 @@ async function main() {
   ok("Startprüfung: Pflicht-Einstellungen, Formate, Hinweise, Datenordner");
 
   // Server startet mit kaputten Einstellungen nicht und nennt alle auf einmal
-  const broken = start({ NODE_ENV: "production", PORT: "1", DATA_DIR: dataDir, BASE_URL: "https://x.example/pfad", TRUST_PROXY: "viele" });
+  const broken = start({ NODE_ENV: "production", PORT: "1", DATA_DIR: dataDir, BASE_URL: "https://x.example/pfad", TRUST_PROXY: "viele", ALLOW_NO_MAIL: "1" });
   const err = await broken.ready.then(() => null, (e) => e);
   assert.ok(err && err.code === 1, "Server darf mit kaputten Einstellungen nicht starten");
   assert.match(err.out, /BASE_URL/); assert.match(err.out, /TRUST_PROXY/); assert.match(err.out, /2 Einstellung/);

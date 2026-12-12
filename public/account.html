@@ -29,6 +29,13 @@
   .plan-now .name { font: 700 26px var(--display); }
   .plan-now .spacer { flex: 1; }
   .plan-card table { margin-top: 4px; }
+  .sessions { list-style: none; margin: 0 0 12px; padding: 0; }
+  .sessions li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line, #e3e6e1); }
+  .sessions li:last-child { border-bottom: 0; }
+  .sessions .dev { flex: 1; min-width: 0; }
+  .data-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 4px 0; }
+  .data-row > div { flex: 1; min-width: 240px; }
+  .data-row + .data-row { border-top: 1px solid var(--line, #e3e6e1); padding-top: 14px; margin-top: 10px; }
   @media (max-width: 760px) { .acc { grid-template-columns: 1fr; } .acc nav { position: static; display: flex; overflow-x: auto; } }
 </style>
 </head>
@@ -45,7 +52,7 @@
   </div>
 
   <div class="acc">
-    <nav aria-label="Account sections"><a href="#profile">Profile</a><a href="#plan">Plan</a><a href="#email">Email</a></nav>
+    <nav aria-label="Account sections"><a href="#profile">Profile</a><a href="#plan">Plan</a><a href="#email">Email</a><a href="#devices">Devices</a><a href="#data">Your data</a></nav>
     <div>
       <section id="profile">
         <div class="sh"><h2>Public profile</h2></div>
@@ -73,6 +80,29 @@
             <input type="checkbox" id="newsletter">
             <span><strong>Send me news and updates</strong><br><span class="muted small">New features, tips and games we love. A few emails a month at most, unsubscribe any time. Important messages about your account always arrive.</span></span>
           </label>
+        </div>
+      </section>
+
+      <section id="devices">
+        <div class="sh"><h2>Devices</h2></div>
+        <div class="card" style="padding:18px 22px">
+          <p class="small muted" style="margin:0 0 8px">Browsers where you're signed in. Sign out any you don't recognize. AI apps are managed under <a href="/publish">Connect your AI</a>.</p>
+          <ul class="sessions" id="sessions"><li class="muted small">Loading…</li></ul>
+          <button class="btn small" type="button" id="signOutOthers" hidden>Sign out all other devices</button>
+        </div>
+      </section>
+
+      <section id="data">
+        <div class="sh"><h2>Your data</h2></div>
+        <div class="card" style="padding:18px 22px">
+          <div class="data-row">
+            <div><strong>Download your data</strong><br><span class="muted small">Your account details, games with all their files, comments, likes and activity, as one .tar.gz file.</span></div>
+            <a class="btn small" id="exportBtn" href="/api/me/export" download>Download</a>
+          </div>
+          <div class="data-row">
+            <div><strong>Delete account</strong><br><span class="muted small">Deletes your account, all your games, comments and likes right away. Links to your games stop working. This can't be undone.</span></div>
+            <button class="btn small danger" type="button" id="deleteBtn">Delete account</button>
+          </div>
         </div>
       </section>
     </div>
@@ -127,6 +157,44 @@ async function load() {
   $("#planTable").replaceChildren(Plans.table(me.limits));
 }
 load().catch(() => {});
+
+// Geräte (Sitzungen): einzeln oder alle anderen abmelden
+function renderSessions(list) {
+  const ul = $("#sessions");
+  ul.replaceChildren(...list.map(s => {
+    const out = UI.el("button", { class: "btn small", type: "button", textContent: "Sign out" });
+    out.addEventListener("click", async () => {
+      try {
+        const r = await UI.run(out, () => api(`/api/me/sessions/${s.id}`, { method: "DELETE" }), { done: "Signed out", toast: s.current ? null : "Device signed out" });
+        if (r.signedOut) { sessionStorage.setItem("ui-toast", "You're signed out."); location.href = "/"; return; }
+        renderSessions(r.sessions);
+      } catch {}
+    });
+    return UI.el("li", {},
+      UI.el("div", { class: "dev" }, UI.el("strong", { textContent: s.device }), s.current ? UI.el("span", { class: "pill", style: "margin-left:8px", textContent: "This device" }) : null,
+        UI.el("div", { class: "muted small", textContent: `Signed in ${s.createdAt ? UI.ago(s.createdAt) : "earlier"} · last active ${s.current ? "now" : (s.seenAt ? UI.ago(s.seenAt) : "unknown")}` })),
+      out);
+  }));
+  $("#signOutOthers").hidden = !list.some(s => !s.current);
+}
+api("/api/me/sessions").then(d => renderSessions(d.sessions)).catch(() => {});
+$("#signOutOthers").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  try { const r = await UI.run(btn, () => api("/api/me/sessions/sign-out-others", { method: "POST" }), { done: "Done" });
+    UI.toast(r.ended ? `Signed out on ${UI.plural(r.ended, "other device", "other devices")}` : "No other devices were signed in"); renderSessions(r.sessions); } catch {}
+});
+
+// Account löschen: zur Sicherheit die eigene E-Mail-Adresse eintippen
+$("#deleteBtn").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  const typed = await UI.ask(`This deletes your account, all your games (with their links, likes, comments and leaderboards) and your comments. It can't be undone. Tip: download your data first. Type your email address (${$("#emailAddr").textContent}) to confirm.`, { placeholder: "you@example.com", ok: "Delete account" });
+  if (typed == null) return;
+  try {
+    await UI.run(btn, () => api("/api/me/delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: typed }) }), { done: "Deleted" });
+    sessionStorage.setItem("ui-toast", "Your account was deleted. Thanks for trying us out!");
+    location.href = "/";
+  } catch {}
+});
 
 // Seitenleiste: aktuellen Abschnitt markieren
 const links = [...document.querySelectorAll(".acc nav a")];

@@ -75,7 +75,7 @@ function wsOpen(url, headers = {}) {
 
     // ---------- 2. Produktion: Login-Link, Admin, Proxy-IP, offener Test-Raum ----------
     const prodPort = require("./port")();
-    const prod = start({ NODE_ENV: "production", PORT: String(prodPort), BASE_URL: `http://localhost:${prodPort}`, ADMIN_EMAILS: "boss@example.com", TRUST_PROXY: "1" });
+    const prod = start({ NODE_ENV: "production", PORT: String(prodPort), BASE_URL: `http://localhost:${prodPort}`, ADMIN_EMAILS: "boss@example.com", TRUST_PROXY: "1", ALLOW_NO_MAIL: "1" });
     await prod.ready;
     const P = `http://localhost:${prodPort}`;
     const linkFor = async (email) => {

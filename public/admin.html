@@ -97,6 +97,14 @@
               <input type="number" id="notifyAt" min="0" max="1000">
               <label for="autoHideAt">Take offline automatically after … points<br><span class="muted small">Signed-in reporter = 1, anonymous = ½. 0 = never, notify only</span></label>
               <input type="number" id="autoHideAt" min="0" max="1000">
+              <label for="minSignedIn">…and only with at least … trusted reporters<br><span class="muted small">Signed in and old enough. Without them you only get notified. 0 = not needed</span></label>
+              <input type="number" id="minSignedIn" min="0" max="1000">
+              <label for="reporterMinAgeHours">Accounts count as trusted after … hours<br><span class="muted small">Younger accounts count ½, like anonymous</span></label>
+              <input type="number" id="reporterMinAgeHours" min="0" max="8760">
+              <label for="ignoreAfterDismissed">Ignore reporters after … dismissed reports<br><span class="muted small">Their reports still show here but don't count. 0 = never ignore</span></label>
+              <input type="number" id="ignoreAfterDismissed" min="0" max="1000">
+              <label for="protectDaysAfterReview">After you approve a game, keep it online for … days<br><span class="muted small">New reports only notify you. 0 = off</span></label>
+              <input type="number" id="protectDaysAfterReview" min="0" max="365">
               <label for="scanMode">Automatic check on upload</label>
               <select id="scanMode">
                 <option value="hold">Hold suspicious uploads for review</option>
@@ -326,7 +334,8 @@ async function loadOverview() {
   $("#killMsg").hidden = s.killSwitch;
 
   if (document.activeElement.closest(".set") == null) {
-    $("#notifyAt").value = s.notifyAt; $("#autoHideAt").value = s.autoHideAt; $("#scanMode").value = s.scanMode;
+    $("#notifyAt").value = s.notifyAt; $("#autoHideAt").value = s.autoHideAt;
+    for (const k of ["minSignedIn", "reporterMinAgeHours", "ignoreAfterDismissed", "protectDaysAfterReview"]) $("#" + k).value = s[k]; $("#scanMode").value = s.scanMode;
     $("#words").value = (s.blockedWords || []).join("\n");
   }
   $("#origins").textContent = overview.origins.separate
@@ -368,7 +377,8 @@ $("#killBtn").addEventListener("click", () => {
   })();
 });
 $("#saveSettings").addEventListener("click", (e) => { const b = e.currentTarget; act(async () => {
-  await post("/api/admin/settings", { notifyAt: $("#notifyAt").value, autoHideAt: $("#autoHideAt").value, scanMode: $("#scanMode").value, blockedWords: $("#words").value }, "PUT");
+  await post("/api/admin/settings", { notifyAt: $("#notifyAt").value, autoHideAt: $("#autoHideAt").value,
+    minSignedIn: $("#minSignedIn").value, reporterMinAgeHours: $("#reporterMinAgeHours").value, ignoreAfterDismissed: $("#ignoreAfterDismissed").value, protectDaysAfterReview: $("#protectDaysAfterReview").value, scanMode: $("#scanMode").value, blockedWords: $("#words").value }, "PUT");
   UI.done(b);
 }, "Rules saved"); });
 $("#markRead").addEventListener("click", () => act(() => post("/api/admin/notifications/read", {}), "All notifications marked as read"));
@@ -380,7 +390,8 @@ async function loadReports() {
   $("#reports").replaceChildren(...(list.length ? list.map(r => h("tr", { "data-report": r.id },
     h("td", {}, when(r.createdAt)),
     h("td", {}, h("strong", {}, r.gameTitle), h("div", { class: "muted small mono" }, r.gameId), h("div", { class: "small" }, pill(r.gameStatus)), h("div", { class: "muted small" }, r.ownerEmail)),
-    h("td", {}, reasons[r.reason] || r.reason),
+    h("td", {}, reasons[r.reason] || r.reason, h("div", { class: "muted small" }, r.signedIn ? "Signed in" : "Anonymous"),
+      r.weightWhy ? h("div", { class: "muted small", title: "This report counts less toward taking the game offline" }, { owner: "Own game, doesn't count", dismissed: "Reporter often dismissed, doesn't count", "new-account": "New account, counts ½" }[r.weightWhy] || "") : null),
     h("td", { class: "small" }, r.text || h("span", { class: "muted" }, "–"), r.email ? h("div", { class: "muted" }, "Contact: " + r.email) : null),
     h("td", {}, pill(r.status)),
     h("td", {}, gameButtons({ id: r.gameId, title: r.gameTitle, status: r.gameStatus }),
