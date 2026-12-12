@@ -40,17 +40,21 @@
   .data-row > div { flex: 1; min-width: 240px; }
   .data-row + .data-row { border-top: 1px solid var(--line, #e3e6e1); padding-top: 14px; margin-top: 10px; }
   .sub-h { font-size: 15px; margin: 18px 0 8px; }
-  .pgames { list-style: none; margin: 0; padding: 0; }
-  .pgames li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line, #e3e6e1); flex-wrap: wrap; }
-  .pgames li:last-child { border-bottom: 0; }
-  .pgames img { width: 40px; height: 30px; border-radius: 6px; object-fit: cover; image-rendering: pixelated; }
-  .pgames .t { flex: 1; min-width: 140px; font-weight: 500; }
-  .pgames label { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; cursor: pointer; }
-  .kv { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 10px 16px; align-items: center; margin: 0; }
+  /* Drei Spalten: Bezeichnung | Wert oder Feld | Hinweis rechts daneben (Jason 2026-12-12) */
+  .kv { display: grid; grid-template-columns: 140px minmax(0, 380px) minmax(0, 1fr); gap: 0; margin: 0; }
+  .kv > div { display: contents; }
+  .kv dt, .kv dd, .kv .help { padding: 8px 20px 8px 0; border-bottom: 1px solid var(--line, #e3e6e1); min-height: 62px; display: flex; align-items: center; }
+  .kv .help { padding-right: 0; }
+  .kv > div:last-child > * { border-bottom: 0; }
   .kv dt { color: var(--muted); font-size: 14px; }
-  .kv dd { margin: 0; overflow-wrap: anywhere; }
-  .kv input, .kv textarea { width: 100%; max-width: 420px; }
-  .kv .help { display: block; color: var(--muted); font-size: 13px; margin-top: 3px; }
+  .kv dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
+  .kv input, .kv textarea { width: 100%; margin: 0; }
+  .kv textarea { resize: vertical; min-height: 64px; }
+  .kv .help { color: var(--muted); font-size: 13px; line-height: 1.4; }
+  .plan-line { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .plan-line .name { font: 700 26px var(--display); }
+  .plan-line .spacer { flex: 1; }
+  .plan-sep { border: 0; border-top: 1px solid var(--line, #e3e6e1); margin: 18px 0; }
   .prof-head { display: flex; gap: 14px; align-items: center; margin-bottom: 16px; }
   .prof-head .avatar { width: 48px; height: 48px; border-radius: 10px; image-rendering: pixelated; }
   .edit-row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
@@ -62,7 +66,7 @@
   .seg i.f { background: var(--signal-deep); }
   .seg.warn i.f { background: var(--warn); }
   .seg.full i.f { background: var(--danger); }
-  @media (max-width: 760px) { .kv { grid-template-columns: 1fr; gap: 2px 0; } .kv dd { margin-bottom: 10px; } }
+  @media (max-width: 760px) { .kv { grid-template-columns: 1fr; } .kv dt { border: 0; padding-bottom: 0; min-height: 0; } .kv .help { padding-top: 0; min-height: 0; } .kv dd { border: 0; padding-bottom: 4px; } }
   @media (max-width: 760px) { .acc { grid-template-columns: 1fr; } .acc nav { position: static; display: flex; overflow-x: auto; } }
 </style>
 </head>
@@ -79,37 +83,27 @@
   </div>
 
   <div class="acc">
-    <nav aria-label="Account sections"><a href="#profile">Profile &amp; account</a><a href="#plan">Plan &amp; billing</a><a href="#usage">Usage</a><a href="#email">Emails</a><a href="#devices">Devices</a><a href="#data">Your data</a></nav>
+    <nav aria-label="Account sections"><a href="#profile">Profile &amp; account</a><a href="#plan">Plan &amp; usage</a><a href="#email">Emails</a><a href="#devices">Devices</a><a href="#data">Your data</a></nav>
     <div>
       <section id="profile">
         <div class="sh"><h2>Profile &amp; account</h2><span class="spacer"></span><button class="btn small" type="button" id="editBtn" hidden>Edit</button></div>
         <div class="card" style="padding:18px 22px" id="profCard"><p class="muted">Loading…</p></div>
-        <div class="card" style="padding:18px 22px;margin-top:12px" id="profLook" hidden>
-          <h3 class="sub-h" style="margin-top:0">Games on your profile</h3>
-          <p class="small muted" style="margin:0 0 6px">Only public games can show up. Hide the ones you don't want there, and pin one to the top.</p>
-          <ul class="pgames" id="pgames"></ul>
-        </div>
       </section>
 
       <section id="plan">
-        <div class="sh"><h2>Plan &amp; billing</h2></div>
-        <div class="card plan-card">
-          <div class="plan-now">
+        <div class="sh"><h2>Plan &amp; usage</h2></div>
+        <div class="card" style="padding:18px 22px">
+          <div class="plan-line">
             <div><span class="eyebrow">Your plan</span><div class="name" id="planName">Free</div></div>
             <span class="spacer"></span>
             <div class="plan-actions" id="planActions">
               <button class="btn primary" type="button" disabled id="getPro">Get Pro · coming soon</button>
-              <span class="muted small" id="planPrice">{{PRO_PRICE}}</span>
             </div>
           </div>
-          <p class="plan-status" id="planStatus" hidden></p>
-          <div id="planTable"></div>
+          <p class="plan-status muted small" id="planStatus" style="margin:8px 0 0">{{PRO_PRICE}}</p>
+          <hr class="plan-sep">
+          <div id="usage" style="scroll-margin-top:90px"><div class="usage" id="usageBox"><p class="muted">Loading…</p></div></div>
         </div>
-      </section>
-
-      <section id="usage">
-        <div class="sh"><h2>Usage</h2><span class="spacer"></span><a class="small" href="/dashboard">Your games</a></div>
-        <div class="card" style="padding:18px 22px"><div class="usage" id="usageBox"><p class="muted">Loading…</p></div></div>
       </section>
 
       <section id="email">
@@ -176,31 +170,33 @@ function renderProfile(me) {
   if (!me.handle && !editing && !me._askedName) { me._askedName = true; editing = true; }
   btn.hidden = editing;
   const mailLocked = me.test || me.adminEmail;
-  const dd = (...k) => UI.el("dd", {}, ...k);
-  const help = (t) => UI.el("span", { class: "help", textContent: t });
+  // Eine Zeile = Bezeichnung | Wert oder Feld | Hinweis rechts daneben (gleich in Ansicht und Bearbeiten)
+  const row = (label, value, hint, forId) => UI.el("div", {},
+    UI.el("dt", {}, forId ? UI.el("label", { htmlFor: forId, textContent: label }) : label),
+    UI.el("dd", {}, value), UI.el("span", { class: "help", textContent: hint || "" }));
   if (!editing) {
     card.replaceChildren(
       UI.el("dl", { class: "kv" },
-        UI.el("dt", { textContent: "Username" }), dd(me.handle ? UI.el("strong", { textContent: me.handle }) : UI.el("span", { class: "muted", textContent: "Not set yet" }), help("Shown on your games, comments and your profile page.")),
-        UI.el("dt", { textContent: "About you" }), dd(me.bio ? UI.el("span", { textContent: me.bio }) : UI.el("span", { class: "muted", textContent: "Nothing yet" })),
-        UI.el("dt", { textContent: "Email" }), dd(UI.el("span", { id: "emailAddr", textContent: me.email }), me.pendingEmail ? help(`Waiting for you to confirm ${me.pendingEmail}. Check that inbox.`) : help("Only you see this. You sign in with it.")),
-        UI.el("dt", { textContent: "Member since" }), dd(UI.el("span", { id: "since", textContent: me.createdAt ? longDay(me.createdAt) : "–" })),
-        UI.el("dt", { textContent: "Account ID" }), dd(UI.el("span", { class: "mono small", id: "accId", textContent: me.id || "" }), help("Give this to support if you need help."))));
+        row("Username", me.handle ? UI.el("strong", { textContent: me.handle }) : UI.el("span", { class: "muted", textContent: "Not set yet" }), "Shown on your games, comments and your profile page."),
+        row("About you", me.bio ? UI.el("span", { textContent: me.bio }) : UI.el("span", { class: "muted", textContent: "Nothing yet" }), "Shown on your profile page."),
+        row("Email", UI.el("span", { id: "emailAddr", textContent: me.email }), me.pendingEmail ? `Waiting for you to confirm ${me.pendingEmail}. Check that inbox.` : "Only you see this. You sign in with it."),
+        row("Member since", UI.el("span", { id: "since", textContent: me.createdAt ? longDay(me.createdAt) : "–" })),
+        row("Account ID", UI.el("span", { class: "mono small", id: "accId", textContent: me.id || "" }), "Give this to support if you need help.")));
     return;
   }
   const name = UI.el("input", { type: "text", id: "profHandle", value: me.handle || "", maxLength: 20, placeholder: "e.g. pixel_fox", autocomplete: "off" });
-  const bio = UI.el("textarea", { id: "profBio", rows: 2, maxLength: 200, placeholder: "A few words about you (optional, no links)" });
+  const bio = UI.el("textarea", { id: "profBio", rows: 2, maxLength: 200, placeholder: "A few words about you" });
   bio.value = me.bio || "";
   const mail = UI.el("input", { type: "email", id: "profEmail", value: me.email, autocomplete: "email", disabled: !!mailLocked });
   const save = UI.el("button", { class: "btn primary small", type: "submit", textContent: "Save" });
   const cancel = UI.el("button", { class: "btn small ghost", type: "button", textContent: "Cancel", hidden: !me.handle, onclick: () => { editing = false; renderProfile(me); } });
   const form = UI.el("form", {},
     UI.el("dl", { class: "kv" },
-      UI.el("dt", {}, UI.el("label", { htmlFor: "profHandle", textContent: "Username" })), dd(name, help("3 to 20 characters: letters, numbers and _. Also your profile link.")),
-      UI.el("dt", {}, UI.el("label", { htmlFor: "profBio", textContent: "About you" })), dd(bio),
-      UI.el("dt", {}, UI.el("label", { htmlFor: "profEmail", textContent: "Email" })), dd(mail, help(mailLocked ? (me.test ? "Test accounts have no real email address." : "Admin account: the operator sets this address.") : "A new address only counts after you click the link we send there.")),
-      UI.el("dt", { textContent: "Member since" }), dd(me.createdAt ? longDay(me.createdAt) : "–"),
-      UI.el("dt", { textContent: "Account ID" }), dd(UI.el("span", { class: "mono small", textContent: me.id || "" }))),
+      row("Username", name, "3 to 20 characters: letters, numbers and _. Also your profile link.", "profHandle"),
+      row("About you", bio, "Optional, up to 200 characters, no links.", "profBio"),
+      row("Email", mail, mailLocked ? (me.test ? "Test accounts have no real email address." : "Admin account: the operator sets this address.") : "A new address only counts after you click the link we send there.", "profEmail"),
+      row("Member since", me.createdAt ? longDay(me.createdAt) : "–"),
+      row("Account ID", UI.el("span", { class: "mono small", textContent: me.id || "" }), "Give this to support if you need help.")),
     UI.el("div", { class: "edit-row" }, cancel, save));
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -216,7 +212,7 @@ function renderProfile(me) {
           me.pendingEmail = r.sentTo;
         }
       }, { done: "Saved" });
-      editing = false; renderProfile(me); renderLook(me); UI.flash(card);
+      editing = false; renderProfile(me); UI.flash(card);
       UI.toast(me.pendingEmail === newMail && newMail !== me.email ? `Saved. We sent a confirmation link to ${newMail}.` : "Saved");
       // Von einer Spielseite hergekommen (Benutzername zum Kommentieren): zurück dorthin
       const back = new URLSearchParams(location.search).get("back");
@@ -227,31 +223,6 @@ function renderProfile(me) {
   name.focus();
 }
 $("#editBtn").addEventListener("click", () => { editing = true; renderProfile(window.ME); });
-
-// Welche öffentlichen Spiele das Profil zeigt (angeheftetes zuerst)
-async function saveLook(me, patch, msg) {
-  try { const r = await api("/api/profile", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(patch) });
-    Object.assign(me, { hiddenGames: r.hiddenGames, pinnedGame: r.pinnedGame }); UI.toast(msg); }
-  catch (e) { UI.fail(null, e.message); }
-  renderLook(me);
-}
-function renderLook(me) {
-  const box = $("#profLook");
-  box.hidden = !me.handle; // erst mit Benutzername gibt es ein öffentliches Profil
-  if (!me.handle) return;
-  const list = (me.games || []).filter(g => g.visibility === "public");
-  const hidden = new Set(me.hiddenGames || []);
-  $("#pgames").replaceChildren(...(list.length ? list.map(g => {
-    const show = UI.el("input", { type: "checkbox", checked: !hidden.has(g.id) });
-    show.addEventListener("change", () => saveLook(me, { hiddenGames: show.checked ? [...hidden].filter(id => id !== g.id) : [...hidden, g.id] }, show.checked ? "Shown on your profile" : "Hidden from your profile"));
-    const pin = UI.el("input", { type: "radio", name: "pin", checked: me.pinnedGame === g.id, disabled: hidden.has(g.id) });
-    pin.addEventListener("change", () => saveLook(me, { pinnedGame: g.id }, "Pinned to the top of your profile"));
-    const kids = [UI.el("img", { src: g.cover || UI.thumb(g.id), alt: "" }), UI.el("span", { class: "t", textContent: g.title }),
-      UI.el("label", {}, show, "Show"), UI.el("label", {}, pin, "Pin to top")];
-    if (me.pinnedGame === g.id) kids.push(UI.el("button", { class: "btn small ghost", type: "button", textContent: "Unpin", onclick: () => saveLook(me, { pinnedGame: null }, "Unpinned") }));
-    return UI.el("li", {}, ...kids);
-  }) : [UI.el("li", { class: "muted small", textContent: "No public games yet. Make a game public in your dashboard to show it here." })]));
-}
 
 // Nutzung gegen die Grenzen des Plans (früher im Dashboard; nur hier, nicht doppelt)
 const MB = 1048576;
@@ -289,10 +260,8 @@ async function load() {
   $("#accEmail").textContent = me.handle ? "Your profile, plan and settings in one place" : "Pick a username so others can see who made your games.";
   window.ME = me;
   renderUsage(me);
-  renderLook(me);
   renderProfile(me);
   renderPlan(me);
-  $("#planTable").replaceChildren(Plans.table(me.limits));
   return me;
 }
 
@@ -301,30 +270,35 @@ const longDay = (t) => new Date(t).toLocaleDateString("en-US", { year: "numeric"
 async function goTo(btn, path, body) {
   try { const r = await UI.run(btn, () => api(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) }), { done: "Opening" }); location.href = r.url; } catch {}
 }
+// Abgespeckt (Jason 2026-12-12): nur der eigene Plan, nächste Zahlung bzw. Laufzeit, Upgrade und "Compare plans" (Dialog)
 function renderPlan(me) {
   const pro = me.limits.plan === "pro", b = me.billing || {}, sub = b.subscription;
   const PRICE = me.limits.prices;
   $("#planName").textContent = pro ? "Pro" : "Free";
   const status = $("#planStatus"), actions = $("#planActions");
-  status.hidden = true; status.className = "plan-status muted small";
-  const say = (text, warn) => { status.textContent = text; status.hidden = false; if (warn) status.classList.add("warn"); };
+  status.className = "plan-status muted small";
+  const say = (text, warn) => { status.textContent = text; if (warn) status.classList.add("warn"); };
+  const compare = UI.el("button", { class: "btn ghost small", type: "button", id: "comparePlans", textContent: "Compare plans", onclick: () => Plans.open(me.limits) });
   const manage = (label = "Manage subscription") => { const btn = UI.el("button", { class: "btn", type: "button", textContent: label }); btn.addEventListener("click", () => goTo(btn, "/api/billing/portal")); return btn; };
   if (pro) {
     if (sub && sub.status === "past_due") say("Your last payment didn't go through. Update your payment method to keep Pro.", true);
     else if (sub && sub.cancelAtPeriodEnd && sub.periodEnd) say(`Pro ends on ${longDay(sub.periodEnd)}. You can turn renewal back on any time before then.`);
-    else if (sub && sub.periodEnd) say(`${sub.interval === "yearly" ? "Yearly" : "Monthly"} plan · renews on ${longDay(sub.periodEnd)}.`);
+    else if (sub && sub.periodEnd) say(`${sub.interval === "yearly" ? "Yearly" : "Monthly"} plan · next payment on ${longDay(sub.periodEnd)}.`);
     else if (b.manual) say("Pro was given to you by the team. Nothing to pay.");
-    actions.replaceChildren(...(b.canManage && sub ? [manage(sub.status === "past_due" ? "Update payment method" : "Manage subscription")] : []));
+    else say("Pro is active.");
+    actions.replaceChildren(compare, ...(b.canManage && sub ? [manage(sub.status === "past_due" ? "Update payment method" : "Manage subscription")] : []));
     return;
   }
+  say(`Free forever. Pro costs ${PRICE.both}.`);
   if (!b.enabled) {
-    actions.replaceChildren(UI.el("button", { class: "btn primary", type: "button", disabled: true, id: "getPro", textContent: "Get Pro · coming soon" }), UI.el("span", { class: "muted small", id: "planPrice", textContent: PRICE.both }));
+    actions.replaceChildren(compare, UI.el("button", { class: "btn primary", type: "button", disabled: true, id: "getPro", textContent: "Upgrade · coming soon" }));
   } else {
-    const monthly = UI.el("button", { class: "btn primary", type: "button", id: "getPro", textContent: `Get Pro · ${PRICE.monthly}` });
+    const monthly = UI.el("button", { class: "btn primary", type: "button", id: "getPro", textContent: `Upgrade · ${PRICE.monthly}` });
     const yearly = UI.el("button", { class: "btn", type: "button", id: "getProYearly", textContent: `Yearly · ${PRICE.yearlyShort}` });
     monthly.addEventListener("click", () => goTo(monthly, "/api/billing/checkout", { interval: "monthly" }));
     yearly.addEventListener("click", () => goTo(yearly, "/api/billing/checkout", { interval: "yearly" }));
-    actions.replaceChildren(monthly, yearly, UI.el("span", { class: "muted small", textContent: "Yearly saves 27%. Cancel any time." }));
+    actions.replaceChildren(compare, yearly, monthly);
+    say(`Free forever. Pro costs ${PRICE.both} (yearly saves ${PRICE.yearlySaves}%), cancel any time.`);
   }
   if (sub && b.canManage) { say(sub.status === "canceled" ? "Your Pro subscription has ended." : "Your Pro subscription isn't active."); actions.append(manage("Past invoices")); }
 }
@@ -337,11 +311,11 @@ async function afterCheckout(me) {
   history.replaceState(null, "", location.pathname + location.hash);
   if (q === "cancelled") return UI.toast("Checkout cancelled. Nothing was charged.");
   if (me.limits.plan === "pro") return UI.toast("Welcome to Pro!");
-  $("#planStatus").hidden = false; $("#planStatus").className = "plan-status small"; $("#planStatus").textContent = "Thanks! Your payment is being confirmed. Pro unlocks in a few seconds…";
+  $("#planStatus").className = "plan-status small"; $("#planStatus").textContent = "Thanks! Your payment is being confirmed. Pro unlocks in a few seconds…";
   for (let i = 0; i < 15; i++) {
     await new Promise(r => setTimeout(r, 2000));
     const m = await api("/api/me").catch(() => null);
-    if (m && m.limits.plan === "pro") { renderPlan(m); $("#planTable").replaceChildren(Plans.table(m.limits)); return UI.toast("Welcome to Pro!"); }
+    if (m && m.limits.plan === "pro") { renderPlan(m); return UI.toast("Welcome to Pro!"); }
   }
   $("#planStatus").textContent = "Your payment is still being confirmed. Reload this page in a minute. If Pro still doesn't show up, please contact us.";
 }

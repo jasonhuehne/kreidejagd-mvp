@@ -102,8 +102,16 @@ async function startServer(dataDir) {
     assert.equal(await page.locator("#profCard input, #profCard textarea").count(), 0, "Ansicht ohne Felder");
     assert.match(await page.textContent("#usageBox"), /Games\s*3 of/);
     assert.equal(await page.locator("#accents").count(), 0, "keine Profilfarbe");
-    assert.equal(await page.locator("#pgames li").count(), 3);
-    for (const id of ["profile", "plan", "usage", "email", "devices", "data"]) assert.ok(await page.locator("section#" + id).count(), id);
+    assert.equal(await page.locator("#pgames, #planTable").count(), 0, "keine Profil-Spieleliste, keine Vorteils-Tabelle");
+    for (const id of ["profile", "plan", "email", "devices", "data"]) assert.ok(await page.locator("section#" + id).count(), id);
+    assert.equal(await page.locator("section#plan #usage").count(), 1, "Plan und Nutzung zusammen");
+    // Hinweise stehen rechts neben dem Wert (gleiche Zeile)
+    const pos = await page.evaluate(() => { const dd = document.querySelector("#emailAddr").closest("dd"), h = dd.nextElementSibling;
+      const a = dd.getBoundingClientRect(), b = h.getBoundingClientRect(); return { right: b.left >= a.right, sameRow: Math.abs(a.top - b.top) < 2 }; });
+    assert.deepEqual(pos, { right: true, sameRow: true });
+    await page.click("#comparePlans");
+    await page.waitForSelector("#plansDlg[open] table.plantable");
+    await page.keyboard.press("Escape");
     // Bearbeiten: Zustandswechsel, Speichern, wieder Ansicht
     await page.click("#editBtn");
     assert.equal(await page.isHidden("#editBtn"), true);
