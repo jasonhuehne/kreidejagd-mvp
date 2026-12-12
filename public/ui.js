@@ -41,13 +41,15 @@
       el("div", { class: "thumb" + (g.cover ? " shot" : "") }, el("img", { src: g.cover || thumb(g.id), alt: "", loading: "lazy" })),
       el("div", { class: "meta" },
         el("strong", { textContent: g.title }),
-        g.tags && g.tags.length ? el("span", { class: "gtags" }, ...g.tags.slice(0, 3).map((t) => el("span", { class: "gtag", textContent: t }))) : null,
+        (g.tags && g.tags.length) || g.type ? el("span", { class: "gtags" }, ...typeTag(g), ...(g.tags || []).slice(0, 3).map((t) => el("span", { class: "gtag", textContent: t }))) : null,
         live ? el("span", { class: "pill live", textContent: `${live} playing` })
           : el("span", { class: "faint small", textContent: g.likes ? `♥ ${g.likes}` : plural(g.views || 0, "play", "plays") }),
       ),
     );
   }
   // Status-Ampel eines eigenen Spiels: grün online, gelb wird geprüft / lädt hoch, rot gesperrt oder Fehler
+  // Spieltyp als automatischer Tag vor den eigenen Tags (Jason 2026-12-12); nicht bearbeitbar
+  const typeTag = (g) => g.type ? [el("span", { class: "gtag auto", title: g.typeReason || "Set automatically from the game's code", textContent: g.type === "singleplayer" ? "Singleplayer" : "Multiplayer" })] : [];
   function lamp(g, override) {
     const st = override || g.status || "active";
     const [color, text, hint] = {
@@ -234,5 +236,5 @@
   const toastAfterReload = (text) => sessionStorage.setItem("ui-toast", text);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initHeader); else initHeader();
 
-  global.UI = { lamp, loading, loadError, load, errorText, thumb, el, ago, plural, gameCard, avatar, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, me, toastAfterReload };
+  global.UI = { lamp, typeTag, loading, loadError, load, errorText, thumb, el, ago, plural, gameCard, avatar, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, me, toastAfterReload };
 })(window);

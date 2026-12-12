@@ -8,6 +8,7 @@
 <link rel="icon" href="/img/mark.svg">
 <link rel="stylesheet" href="/style.css">
 <style>
+
   /* Kopf wie auf der Spielseite: Titelbild links, Angaben rechts, nur eben bearbeitbar */
   .gp { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(300px, 1fr); gap: 36px; align-items: start; margin-top: 18px; }
   @media (max-width: 860px) { .gp { grid-template-columns: 1fr; gap: 22px; } }
@@ -17,23 +18,9 @@
   .cvbtns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
   .cvsrc { margin-top: 6px; }
   .headline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
-  .quickedit { display: grid; gap: 12px; }
-  .qe-row { display: grid; gap: 4px; }
-  .qe-l { font-size: 13px; color: var(--muted); font-weight: 500; }
-  .qe-h { font-size: 12.5px; color: var(--faint); }
   .quickedit input.qe-title { font: 700 30px var(--display); letter-spacing: -.01em; padding: 4px 8px; margin-left: -9px; border: 1.5px solid transparent; background: transparent; border-radius: 8px; }
   .quickedit input.qe-title:hover, .quickedit input.qe-title:focus { border-color: var(--line-strong); background: var(--surface); }
-  .qe-desc-wrap { display: grid; gap: 2px; }
-  .qe-desc-wrap .count { justify-self: end; color: var(--faint); font-size: 12.5px; }
-  .qe-check { font-size: 14px; display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
-  .qe-act { display: flex; gap: 8px; justify-content: flex-end; }
   select.vis { max-width: 220px; }
-  .tagedit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border: 1.5px solid var(--line-strong); border-radius: 8px; padding: 6px 8px; background: var(--surface); }
-  .tagedit .gtag { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; padding: 2px 4px 2px 9px; background: var(--signal-soft); color: var(--ink); }
-  .tagedit .x { border: 0; background: none; cursor: pointer; font-size: 15px; line-height: 1; padding: 0 4px; color: var(--muted); }
-  .tagedit input { border: 0; padding: 4px; flex: 1; min-width: 140px; background: transparent; }
-  .tagedit input:focus { outline: none; }
-  .tagedit:focus-within { border-color: var(--ink); }
 
   /* Optionen als Liste, wie die Kontoseite */
   .opts-list { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 32px; align-items: start; margin-top: 44px; }
@@ -76,7 +63,6 @@
   .chart .key i.pk { border-top: 1.5px dashed var(--ink); }
   .statnums { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 4px 12px; }
   .statnums b { font-size: 15px; color: var(--ink); }
-  .uses { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
   .modbox { margin-top: 16px; }
   /* Customize (Lobby, Chat, Bestenliste) */
   .cz { display: grid; grid-template-columns: 300px 1fr; gap: 20px; align-items: start; }
@@ -144,7 +130,6 @@
 const $ = (s) => document.querySelector(s);
 const addr = location.pathname.split("/")[2];
 let G = null, limits = null;
-const NAMES = { lobby: "Lobby", chat: "Chat", leaderboard: "Leaderboard", state: "Shared state", host: "Host", moderation: "Kick & mute" };
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { "x-requested-with": "app", ...(opts.headers || {}) } });
   if (r.status === 401) { location.href = "/login?next=" + encodeURIComponent(location.pathname); throw new Error("not signed in"); }
@@ -198,9 +183,8 @@ function renderSections() {
   sec("link", "Link & address", "Where players find your game.", link);
   // Bausteine & Look (Customize)
   const czBox = UI.el("div");
-  sec("customize", "Building blocks & look", "Which parts of the platform your game uses, and how the ready-made lobby, chat and leaderboard behave. They take on your game's font and colors by themselves.",
-    UI.el("div", { class: "uses" }, ...(G.blocks || []).map(x => UI.el("span", { class: "pill", title: "Found in the game's code", textContent: NAMES[x] || x })),
-      !(G.blocks || []).length ? UI.el("span", { class: "muted small", textContent: "No building blocks found in the code." }) : null), czBox);
+  sec("customize", "Customize", "How the ready-made lobby, chat and leaderboard in your game behave. They take on your game's font and colors by themselves.",
+czBox);
   Customize.mount(czBox, G, { api });
   // Dateien & Versionen
   const replace = UI.el("label", { class: "btn small primary", title: "Choose an HTML file or a ZIP, or drop a folder here" }, "Upload new version", UI.el("input", { type: "file", id: "replace", accept: ".html,.htm,.zip,text/html,application/zip", hidden: true }));

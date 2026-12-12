@@ -1,6 +1,6 @@
 // Spiel bearbeiten (Jasons UI-Review 2026-12-12): eigene Tags, Edit-Seite /games/<adresse>/edit nur für den Ersteller,
-// schlanke Dashboard-Karte (Play/Copy/Boost/Edit/Delete + Quick Edit, Ampel), Löschen mit 5-s-Countdown,
-// Spielseite mit Quick Edit und Boost für eigene Spiele.
+// Dashboard-Karte in einer Reihe (Play, Copy, ⋯-Menü), "+ Detailed info" mit Save, Ampel, Löschen mit 5-s-Countdown,
+// Spielseite mit Boost und Edit-Link für eigene Spiele.
 // Start: node test/spielbearbeiten.js
 "use strict";
 const assert = require("assert");
@@ -83,33 +83,54 @@ async function startServer(dataDir) {
     await page.goto(B + "/dashboard");
     const card = `.game[data-id="${game.id}"]`;
     await page.waitForSelector(card);
-    assert.deepEqual((await page.locator(`${card} .actions .btn`).allTextContents()).map(x => x.trim().replace(/Pro$/, "")), ["Play", "Copy link", "Boost", "Edit", "Delete"]);
-    assert.equal(await page.locator(`${card} button.boost`).count(), 1, "Pro: Boost-Knopf");
+    // eine Reihe: Play, Copy link, ⋯ (Boost, Edit, Delete)
+    assert.deepEqual((await page.locator(`${card} .actions > .btn, ${card} .actions > details > summary`).allTextContents()).map(x => x.trim()), ["Play", "Copy link", "⋯"]);
+    const tops = await page.evaluate((c) => [...document.querySelectorAll(`${c} .actions > *`)].map(x => Math.round(x.getBoundingClientRect().top)), card);
+    assert.equal(new Set(tops).size, 1, "Aktionen in einer Reihe");
+    assert.ok(!(await page.isVisible(`${card} .del`)), "Delete steckt im Menü");
+    await page.click(`${card} details.menu > summary`);
+    assert.deepEqual((await page.locator(`${card} .pop .btn`).allTextContents()).map(x => x.trim().replace(/Pro$/, "")), ["Boost", "Edit game", "Delete"]);
     assert.equal(await page.getAttribute(`${card} a.edit`, "href"), `/games/${game.id}/edit`);
+    await page.click("h1"); // Klick daneben schließt das Menü
+    assert.ok(!(await page.isVisible(`${card} .del`)));
     assert.equal(await page.textContent(`${card} .lamp.green`), "Online", "Ampel grün");
-    assert.deepEqual(await page.locator(`${card} .gtag`).allTextContents(), ["quiz", "party game", "zeichnen"], "eigene Tags statt SDK-Bausteine");
-    assert.equal(await page.locator(`${card} .tag2, ${card} details, ${card} .menu`).count(), 0, "kein Menü, keine Baustein-Tags");
+    assert.deepEqual(await page.locator(`${card} .tags .gtag`).allTextContents(), ["Multiplayer", "quiz", "party game", "zeichnen"], "Spieltyp automatisch, dann eigene Tags, keine SDK-Bausteine");
+    assert.equal(await page.locator(`${card} .tags .gtag.auto`).count(), 1);
+    assert.equal(await page.locator(`${card} .tag2, ${card} input, ${card} > div select, ${card} .addtags`).count(), 0, "keine Eingabefelder, keine Sichtbarkeit, keine Baustein-Tags auf der Karte");
     assert.match(await page.textContent("#planTerm"), /Given by the team|Renews|Ends/, "Pro: Laufzeit");
     assert.match(await page.textContent("#usageTip"), /Games.*Storage.*Boosts/s, "Nutzung beim Überfahren");
-    // Quick Edit direkt auf der Karte
-    await page.fill(`${card} input.t`, "Quiz Night 2");
-    await page.press(`${card} input.t`, "Enter");
-    await page.waitForFunction(() => /Saved|renamed|Quiz Night 2/.test(document.getElementById("toasts").textContent));
+    // + Detailed info: Angaben, dazu Name/Sichtbarkeit/Beschreibung/Tags mit Save
+    await page.click(`${card} details.more > summary`);
+    await page.waitForSelector(`${card} .morebox dl`);
+    assert.doesNotMatch(await page.textContent(`${card} .morebox`), /Uses|Lobby, Chat|Next boost/, "keine Bausteine, kein Boost-Hinweis pro Spiel");
+    await page.fill(`${card} .morebox input.qe-title`, "Quiz Night 2");
+    await page.selectOption(`${card} .morebox select.vis`, "unlisted");
+    await page.fill(`${card} .morebox .taginput`, "party");
+    await page.press(`${card} .morebox .taginput`, "Enter");
+    await page.click(`${card} .morebox button[type=submit]`);
+    await page.waitForFunction(() => /only for people with the link/.test(document.getElementById("toasts").textContent));
+    let saved = await (await call(pia, "GET", `/api/games/${game.id}`)).json();
+    assert.equal(saved.title, "Quiz Night 2"); assert.equal(saved.visibility, "unlisted");
+    assert.deepEqual(saved.tags, ["quiz", "party game", "zeichnen", "party"]);
+    await page.waitForFunction((c) => document.querySelector(`${c} .t`).textContent === "Quiz Night 2", card);
+    assert.equal((await call(pia, "PATCH", `/api/games/${game.id}`, { visibility: "public", tags: ["quiz", "party game", "zeichnen"] })).status, 200);
     // Löschen: Countdown, Abbrechen lässt das Spiel stehen
+    await page.goto(B + "/dashboard");
+    await page.waitForSelector(card);
+    await page.click(`${card} details.menu > summary`);
     await page.click(`${card} .del`);
     await page.waitForSelector("dialog.ui-dlg[open]");
     assert.ok(await page.isDisabled("#uiOk"));
     assert.match(await page.textContent("#uiOk"), /Delete game \(5\)/);
     await page.click("#uiCancel");
     assert.equal((await call(pia, "GET", `/api/games/${game.id}`)).status, 200);
-    assert.equal((await (await call(pia, "GET", `/api/games/${game.id}`)).json()).title, "Quiz Night 2");
-    ok("Dashboard: Karte nur Play/Copy/Boost/Edit/Delete, Ampel, eigene Tags, Quick Edit, Laufzeit + Nutzung on hover, Löschen mit 5-s-Countdown");
+    ok("Dashboard: Karte in einer Reihe (Play, Copy, ⋯ mit Boost/Edit/Delete), Ampel, eigene Tags, + Detailed info mit Save, Laufzeit + Nutzung on hover, Löschen mit 5-s-Countdown");
 
     // Edit-Seite: Tags und Bausteine
     await page.goto(B + `/games/${game.id}/edit`);
     await page.waitForSelector("#qe .taginput");
     assert.equal(await page.textContent("#type"), "Multiplayer");
-    assert.deepEqual(await page.locator("#customize .uses .pill").allTextContents(), ["Lobby", "Chat"]);
+    assert.equal(await page.locator("#customize .pill").count(), 0, "keine Baustein-Tags");
     for (const id of ["link", "customize", "files", "stats", "comments", "delete"]) assert.equal(await page.locator("#" + id).count(), 1, "Abschnitt " + id);
     await page.fill("#qe .taginput", "trivia");
     await page.press("#qe .taginput", "Enter");
@@ -120,20 +141,36 @@ async function startServer(dataDir) {
 
     // Spielseite: eigenes Spiel mit Quick Edit und Boost
     await page.goto(B + `/games/${game.id}`);
-    await page.waitForSelector("#ownerTools:not([hidden]) #quickEdit");
+    await page.waitForSelector("#ownerTools:not([hidden]) #editGame");
+    assert.equal(await page.locator("#quickEdit, #ownerTools input").count(), 0, "Bearbeiten nur auf der Edit-Seite");
     assert.equal(await page.locator("#ownerTools .boost").count(), 1, "Boost für eigenes Spiel (Pro)");
     assert.equal(await page.getAttribute("#editGame", "href"), `/games/${game.id}/edit`);
-    await page.click("#quickEdit");
-    await page.fill("#qeBox input.qe-title", "Quiz Night 3");
-    await page.click("#qeBox button[type=submit]");
-    await page.waitForFunction(() => /Quiz Night 3/.test(document.querySelector("h1").textContent), null, { timeout: 8000 });
     const op = await (await ctxOf(otto)).newPage();
     await op.goto(B + `/games/${game.id}`);
     await op.waitForSelector("h1");
     await op.waitForTimeout(500);
     assert.ok(await op.locator("#ownerTools").isHidden(), "fremde Spieler sehen keine Bearbeiten-Werkzeuge");
-    assert.deepEqual(await op.locator("#tags .gtag").allTextContents(), ["quiz", "party game", "zeichnen", "trivia"]);
-    ok("Spielseite: eigenes Spiel mit Ampel, Quick Edit, Boost, Edit-Link; andere sehen nur die Tags");
+    assert.deepEqual(await op.locator("#tags .gtag").allTextContents(), ["Multiplayer", "quiz", "party game", "zeichnen", "trivia"]);
+    ok("Spielseite: eigenes Spiel mit Ampel, Boost, Edit-Link; andere sehen nur die Tags");
+
+    // Boost zählt für den Account: Wartezeit nur in der Nutzung, nicht pro Spiel
+    const other = await (await fetch(B + "/api/games?title=Second", { method: "POST", headers: { ...pia, "content-type": "text/html" }, body: "<!doctype html><title>Second</title><p>solo</p>" })).json();
+    assert.equal((await call(pia, "POST", `/api/games/${game.id}/boost`)).status, 200);
+    await page.goto(B + "/dashboard");
+    await page.waitForSelector(`.game[data-id="${other.id}"]`);
+    assert.equal(await page.textContent(`${card} .name .boosted`), "Boosted", "Boosted neben dem Namen");
+    assert.deepEqual(await page.locator(`.game[data-id="${other.id}"] .tags .gtag`).allTextContents(), ["Singleplayer"]);
+    for (const c of [card, `.game[data-id="${other.id}"]`]) {
+      await page.click(`${c} details.menu > summary`);
+      assert.deepEqual((await page.locator(`${c} .pop .btn`).allTextContents()).map(x => x.trim()), ["Edit game", "Delete"]);
+      assert.doesNotMatch(await page.textContent(c), /Next boost/);
+      await page.click("h1");
+    }
+    assert.match(await page.textContent("#usageTip"), /Boosts\s*next/);
+    await page.goto(B + `/games/${other.id}/edit`);
+    await page.waitForSelector("#qe");
+    assert.doesNotMatch(await page.textContent("body"), /Next boost/);
+    ok("Boost: „Boosted“ neben dem Namen, Wartezeit nur account-weit, nicht pro Spiel");
 
     assert.deepEqual(errors, []);
     ok("keine JavaScript-Fehler");

@@ -135,9 +135,10 @@ const ok = (m) => console.log("✓", m);
     assert.equal(await cz.locator(`.customize, .tag2`).count(), 0, "keine Baustein-Tags/Customize auf der Karte");
     // Edit-Seite: erst der Spieltyp (bestimmt die Größengrenze), dann die erkannten Bausteine
     await cz.goto(`${B}/games/${game.id}/edit`);
-    await cz.waitForSelector("#customize .uses .pill");
+    await cz.waitForSelector("#customize [role=tab]");
     assert.equal(await cz.textContent("#type"), "Multiplayer");
-    assert.deepEqual(await cz.locator("#customize .uses .pill").allTextContents(), ["Lobby", "Chat", "Leaderboard"]);
+    assert.equal(await cz.locator("#customize .uses, #customize .pill").count(), 0, "keine Baustein-Tags, nur Einstellungen");
+    assert.deepEqual(await cz.evaluate(() => [...document.querySelectorAll("#customize [role=tab]")].filter(b => b.offsetParent !== null).map(b => b.dataset.block)), ["lobby", "chat", "leaderboard"]);
     await cz.goto(`${B}/games/${plain.id}/edit`);
     await cz.waitForFunction(() => document.querySelector("#type") && document.querySelector("#type").textContent);
     assert.equal(await cz.textContent("#type"), "Singleplayer");
