@@ -157,7 +157,7 @@ async function load() {
   loadComments();
 }
 
-// Eigenes Spiel: Ampel, Boost und "Edit game" (Bearbeiten nur auf der Edit-Seite, Jason 2026-12-12)
+// Eigenes Spiel: Ampel, Boost und "Edit" (Bearbeiten nur auf der Edit-Seite, Jason 2026-12-12)
 let OWN = null;
 async function renderOwnerTools() {
   const box = $("#ownerTools");
@@ -166,7 +166,7 @@ async function renderOwnerTools() {
     OWN = { api: (path, opts = {}) => api(path, opts), limits: me.limits, reload: () => location.reload() };
     const boost = GameTools.boost(full, OWN);
     box.replaceChildren(UI.el("span", { class: "lbl", textContent: "Your game" }), UI.lamp(full), ...(boost ? [boost] : []),
-      UI.el("a", { class: "btn small ghost", id: "editGame", href: `/games/${addr}/edit`, textContent: "Edit game" }));
+      UI.el("a", { class: "btn small ghost", id: "editGame", href: `/games/${addr}/edit`, textContent: "Edit" }));
     box.hidden = false;
   } catch (e) { box.hidden = true; }
 }

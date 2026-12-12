@@ -89,7 +89,7 @@ async function startServer(dataDir) {
     assert.equal(new Set(tops).size, 1, "Aktionen in einer Reihe");
     assert.ok(!(await page.isVisible(`${card} .del`)), "Delete steckt im Menü");
     await page.click(`${card} details.menu > summary`);
-    assert.deepEqual((await page.locator(`${card} .pop .btn`).allTextContents()).map(x => x.trim().replace(/Pro$/, "")), ["Boost", "Edit game", "Delete"]);
+    assert.deepEqual((await page.locator(`${card} .pop .btn`).allTextContents()).map(x => x.trim().replace(/Pro$/, "")), ["Boost", "Edit", "Delete"]);
     assert.equal(await page.getAttribute(`${card} a.edit`, "href"), `/games/${game.id}/edit`);
     await page.click("h1"); // Klick daneben schließt das Menü
     assert.ok(!(await page.isVisible(`${card} .del`)));
@@ -158,19 +158,47 @@ async function startServer(dataDir) {
     assert.equal((await call(pia, "POST", `/api/games/${game.id}/boost`)).status, 200);
     await page.goto(B + "/dashboard");
     await page.waitForSelector(`.game[data-id="${other.id}"]`);
-    assert.equal(await page.textContent(`${card} .name .boosted`), "Boosted", "Boosted neben dem Namen");
+    assert.equal(await page.evaluate((c) => document.querySelector(`${c} .name .boosted`).firstChild.textContent, card), "Boosted", "Boosted neben dem Namen");
+    assert.ok(!(await page.isVisible(`${card} .name .boosted .tip`)));
+    await page.hover(`${card} .name .boosted`);
+    assert.match(await page.textContent(`${card} .name .boosted .tip`), /\d+ h left · until .*Included in your Pro plan/s, "Hinweis beim Überfahren");
+    assert.ok(await page.isVisible(`${card} .name .boosted .tip`));
     assert.deepEqual(await page.locator(`.game[data-id="${other.id}"] .tags .gtag`).allTextContents(), ["Singleplayer"]);
-    for (const c of [card, `.game[data-id="${other.id}"]`]) {
-      await page.click(`${c} details.menu > summary`);
-      assert.deepEqual((await page.locator(`${c} .pop .btn`).allTextContents()).map(x => x.trim()), ["Edit game", "Delete"]);
-      assert.doesNotMatch(await page.textContent(c), /Next boost/);
-      await page.click("h1");
-    }
+    // Menü: Boost immer da, mit Pro-Zeichen; laufender Boost lässt sich auf ein anderes Spiel umlegen
+    await page.click(`${card} details.menu > summary`);
+    assert.match(await page.textContent(`${card} .pop`), /Boosted · \d+ h left/);
+    await page.click("h1");
+    const oc = `.game[data-id="${other.id}"]`;
+    await page.click(`${oc} details.menu > summary`);
+    assert.deepEqual((await page.locator(`${oc} .pop .btn`).allTextContents()).map(x => x.trim()), ["Move boost herePro", "Edit", "Delete"]);
+    assert.equal(await page.locator(`${oc} .pop .boost .pro-badge`).count(), 1, "Pro-Zeichen am Boost");
+    assert.doesNotMatch(await page.textContent(oc), /Next boost/);
+    const until = (await (await call(pia, "GET", `/api/games/${game.id}`)).json()).boostedUntil;
+    await page.click(`${oc} .pop .boost`);
+    await page.waitForSelector("dialog.ui-dlg[open]");
+    assert.match(await page.textContent("dialog.ui-dlg"), /Move your boost from “Quiz Night \d” to “Second”/);
+    await page.click("#uiOk");
+    await page.waitForFunction(() => /Boost moved to “Second”/.test(document.getElementById("toasts").textContent));
+    assert.equal((await (await call(pia, "GET", `/api/games/${other.id}`)).json()).boostedUntil, until, "gleiche Endzeit");
+    assert.equal((await (await call(pia, "GET", `/api/games/${game.id}`)).json()).boostedUntil, null);
+    await page.waitForFunction((oc) => document.querySelector(`${oc} .name .boosted`), oc);
+    // ohne laufenden Boost (abgelaufen) und Wartezeit: Klick erklärt, kein Eintrag pro Spiel
     assert.match(await page.textContent("#usageTip"), /Boosts\s*next/);
     await page.goto(B + `/games/${other.id}/edit`);
     await page.waitForSelector("#qe");
     assert.doesNotMatch(await page.textContent("body"), /Next boost/);
-    ok("Boost: „Boosted“ neben dem Namen, Wartezeit nur account-weit, nicht pro Spiel");
+    // API: ohne move kein zweiter Boost, mit move umlegen
+    let rb = await call(pia, "POST", `/api/games/${game.id}/boost`, {});
+    assert.equal(rb.status, 409); assert.match((await rb.json()).error, /Move it/);
+    rb = await call(pia, "POST", `/api/games/${game.id}/boost`, { move: true });
+    assert.equal(rb.status, 200);
+    assert.equal((await (await call(pia, "GET", `/api/games/${game.id}`)).json()).boostedUntil, until);
+    const free = await (await fetch(B + "/api/games?title=Free%20One", { method: "POST", headers: { ...otto, "content-type": "text/html" }, body: "<!doctype html><title>Free One</title><p>x</p>" })).json();
+    const fp = await (await ctxOf(otto)).newPage();
+    await fp.goto(B + "/dashboard");
+    await fp.click(`.game[data-id="${free.id}"] details.menu > summary`);
+    assert.equal(await fp.locator(`.game[data-id="${free.id}"] .pop .pro-lock`).count(), 1, "Free: Boost mit Pro-Schloss im Menü");
+    ok("Boost im Menü immer sichtbar mit Pro-Zeichen; laufenden Boost auf anderes Spiel umlegen (gleiche Endzeit); Wartezeit nur account-weit");
 
     assert.deepEqual(errors, []);
     ok("keine JavaScript-Fehler");

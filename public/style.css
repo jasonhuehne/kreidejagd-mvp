@@ -305,3 +305,8 @@ header.site a.who .avatar { width: 26px; height: 26px; border-radius: 6px; }
 .quickedit input.qe-title, .quickedit textarea, .quickedit select { width: 100%; }
 .quickedit select.vis { width: auto; justify-self: start; }
 .gtag.auto { background: transparent; border: 1px solid var(--line-strong); color: var(--muted); }
+/* Hinweis beim Überfahren, z. B. am "Boosted"-Abzeichen */
+.hastip { position: relative; cursor: help; }
+.hastip > .tip { display: none; position: absolute; left: 0; top: calc(100% + 8px); z-index: 30; width: 260px; padding: 10px 12px; background: var(--surface); border: 1.5px solid var(--ink); border-radius: 10px; box-shadow: 0 4px 0 var(--ink); font: 400 13px/1.5 var(--font); color: var(--ink); text-align: left; white-space: normal; letter-spacing: 0; text-transform: none; }
+.hastip:hover > .tip, .hastip:focus > .tip, .hastip:focus-within > .tip { display: block; }
+.hastip > .tip .pro-badge { margin-right: 4px; }

@@ -28,7 +28,9 @@
   .opts-list nav a { text-decoration: none; color: var(--muted); font-weight: 500; padding: 8px 12px; border-radius: 8px; }
   .opts-list nav a:hover, .opts-list nav a.on { color: var(--ink); background: var(--sunk); }
   @media (max-width: 760px) { .opts-list { grid-template-columns: 1fr; } .opts-list nav { position: static; display: flex; overflow-x: auto; } }
-  .opts-list section { margin-bottom: 36px; scroll-margin-top: 90px; }
+  .opts-list section { margin-bottom: 36px; scroll-margin-top: 90px; overflow-anchor: none; }
+  .opts-list section:last-child { min-height: 50vh; }
+  #stats .card { min-height: 260px; } #files .card { min-height: 160px; }
   .opts-list section > h2 { font-size: 22px; margin: 0 0 4px; }
   .opts-list section > p.lead { margin: 0 0 12px; color: var(--muted); font-size: 14.5px; }
   .opts-list .card { padding: 18px 22px; }
@@ -233,13 +235,29 @@ $("#cvup").addEventListener("change", async (e) => {
 $("#cvshot").addEventListener("click", (e) => UI.run(e.currentTarget, () => api(`/api/games/${G.id}/cover/capture`, { method: "POST" }), { done: "Done" }).then(after("Screenshot taken")).catch(() => {}));
 $("#cvreset").addEventListener("click", (e) => UI.run(e.currentTarget, () => api(`/api/games/${G.id}/cover`, { method: "DELETE" }), { done: "Done" }).then(after("Back to the pattern picture")).catch(() => {}));
 
-// Sprungleiste: aktuellen Abschnitt markieren
+// Sprungleiste: aktuellen Abschnitt markieren. Ruhig beim Scrollen (Jason 2026-12-12): einmal pro Frame,
+// Abschnitt zählt ab der Bildschirmmitte, ganz unten immer der letzte; nach einem Klick bleibt die Wahl stehen,
+// bis das sanfte Scrollen fertig ist.
+let navLock = 0, navFrame = 0;
 function markNav() {
   const links = [...document.querySelectorAll("#optnav a")]; if (!links.length) return;
-  let cur = links[0]; for (const a of links) { const s = document.querySelector(a.hash); if (s && s.getBoundingClientRect().top < 140) cur = a; }
-  links.forEach(a => a.classList.toggle("on", a === cur));
+  if (Date.now() < navLock) return;
+  let cur = links[0];
+  const line = Math.min(innerHeight * 0.4, 260);
+  for (const a of links) { const s = document.querySelector(a.hash); if (s && s.getBoundingClientRect().top <= line) cur = a; }
+  if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) cur = links[links.length - 1];
+  setNav(cur);
 }
-addEventListener("scroll", markNav, { passive: true });
+function setNav(cur) { for (const a of document.querySelectorAll("#optnav a")) { const on = a === cur; if (a.classList.contains("on") !== on) a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); } }
+addEventListener("scroll", () => { if (!navFrame) navFrame = requestAnimationFrame(() => { navFrame = 0; markNav(); }); }, { passive: true });
+$("#optnav").addEventListener("click", (e) => {
+  const a = e.target.closest("a"); if (!a) return;
+  const t = document.querySelector(a.hash); if (!t) return;
+  e.preventDefault();
+  setNav(a); navLock = Date.now() + 900;
+  t.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  history.replaceState(null, "", a.hash);
+});
 
 load().catch((e) => {
   $("#gp").removeAttribute("aria-busy");
