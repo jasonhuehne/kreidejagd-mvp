@@ -81,6 +81,7 @@
   .morebox dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 0; align-content: start; }
   .morebox dt { color: var(--muted); } .morebox dd { margin: 0; overflow-wrap: anywhere; }
   .morebox .quickedit { margin: 0; }
+  .morebox .moreleft { display: grid; gap: 16px; align-content: start; justify-items: start; }
   @media (max-width: 820px) { .morebox { grid-template-columns: 1fr; } }
   .game > .modbox { grid-column: 1 / -1; margin: 4px 0 0; }
   .game .link { font: 13px var(--mono); color: var(--signal-deep); margin: 1px 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; text-decoration: none; }
@@ -412,10 +413,10 @@ function renderGame(g) {
     if (!more.open || $(".morebox", more).childElementCount) return;
     const kv = (k, v) => [UI.el("dt", { textContent: k }), UI.el("dd", {}, v)];
     $(".morebox", more).replaceChildren(
-      UI.el("dl", {},
+      UI.el("div", { class: "moreleft" }, UI.el("dl", {},
         ...kv("Size", `${size(g.bytes)} · ${UI.plural(g.fileCount || 1, "file", "files")}`),
-        ...kv("Updated", UI.ago(g.updatedAt)), ...kv("Created", UI.ago(g.createdAt)),
-        ...kv("More", UI.el("a", { href: editUrl, textContent: "Picture, address, files, customize, stats →" }))),
+        ...kv("Updated", UI.ago(g.updatedAt)), ...kv("Created", UI.ago(g.createdAt))),
+        UI.el("a", { class: "btn small advanced", href: editUrl, title: "Picture, address, files, customize, leaderboard, stats", textContent: "Advanced options" })),
       GameTools.quickEdit(g, ctx, { tags: true, onCancel: () => { more.open = false; } }));
   });
   // Zahlen: live, Aufrufe, Speicher gegen die Grenze pro Spiel

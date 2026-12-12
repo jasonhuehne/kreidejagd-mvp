@@ -102,6 +102,8 @@ async function startServer(dataDir) {
     // + Detailed info: Angaben, dazu Name/Sichtbarkeit/Beschreibung/Tags mit Save
     await page.click(`${card} details.more > summary`);
     await page.waitForSelector(`${card} .morebox dl`);
+    assert.equal(await page.getAttribute(`${card} .morebox a.btn.advanced`, "href"), `/games/${game.id}/edit`, "Advanced options als Knopf");
+    assert.doesNotMatch(await page.textContent(`${card} .morebox dl`), /More|Advanced/);
     assert.doesNotMatch(await page.textContent(`${card} .morebox`), /Uses|Lobby, Chat|Next boost/, "keine Bausteine, kein Boost-Hinweis pro Spiel");
     await page.fill(`${card} .morebox input.qe-title`, "Quiz Night 2");
     await page.selectOption(`${card} .morebox select.vis`, "unlisted");
