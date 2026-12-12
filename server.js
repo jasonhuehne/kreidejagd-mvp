@@ -1182,13 +1182,38 @@ async function handle(req, res) {
   // ----- Öffentliche API -----
   if (p === "/api/plans" && req.method === "GET") return json(res, 200, { plans: planOverview(), prices: PRICE_TEXT }); // Planvergleich auf der Startseite
   if (p === "/api/discover" && req.method === "GET") {
-    const order = perks.discoverOrder(store.publicGames().filter(g => !mod.offlineReason(g)));
-    return json(res, 200, { games: order.games.slice(0, 100).map(g => {
+    // Sortieren und Filtern (Discover-Seite): sort=popular|playing|new (ohne: zuletzt aktualisiert), tag, type, q, offset
+    const sort = url.searchParams.get("sort") || "", tag = (url.searchParams.get("tag") || "").toLowerCase().trim();
+    const type = url.searchParams.get("type") || "", q = (url.searchParams.get("q") || "").toLowerCase().trim().slice(0, 60);
+    const offset = Math.max(0, Math.min(10000, parseInt(url.searchParams.get("offset"), 10) || 0)), PAGE = 48;
+    let list = store.publicGames().filter(g => !mod.offlineReason(g)).filter(g => { const o = store.userById(g.ownerId); return !(o && o.blocked); });
+    const tagCounts = {};
+    for (const g of list) for (const t of g.tags || []) tagCounts[t] = (tagCounts[t] || 0) + 1;
+    if (tag) list = list.filter(g => (g.tags || []).includes(tag));
+    if (type === "multiplayer" || type === "singleplayer") list = list.filter(g => typeOf(g) === type);
+    if (q) list = list.filter(g => (g.title + " " + (g.description || "") + " " + (g.tags || []).join(" ")).toLowerCase().includes(q));
+    if (sort === "new") list.sort((a, b) => b.createdAt - a.createdAt);
+    if (sort === "playing") list.sort((a, b) => ((relay.gameStats(b.id) || {}).players || 0) - ((relay.gameStats(a.id) || {}).players || 0) || b.updatedAt - a.updatedAt);
+    if (sort === "popular") {
+      // Beliebt: Likes zählen viel, dazu Aufrufe und Raum-Beitritte der letzten 7 Tage, neue Spiele bekommen etwas Rückenwind
+      const since = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+      const score = (g) => {
+        let plays = 0; for (const [d, v] of Object.entries(store.statsOf(g.id))) if (d >= since) plays += (v.plays || 0) + (v.joins || 0);
+        const ageDays = (Date.now() - (g.createdAt || 0)) / 86400000;
+        return Object.keys(store.likesOf(g.id)).length * 5 + plays + Math.max(0, 14 - ageDays);
+      };
+      const sc = new Map(list.map(g => [g.id, score(g)]));
+      list.sort((a, b) => sc.get(b.id) - sc.get(a.id) || b.updatedAt - a.updatedAt);
+    }
+    // Boost: oben, aber nur in der ungefilterten Hauptliste (beliebt / Standard), nie beim Suchen
+    const order = !tag && !q && !type && (sort === "" || sort === "popular") ? perks.discoverOrder(list) : { games: list, boosted: new Set() };
+    const topTags = Object.entries(tagCounts).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 12).map(([t, n]) => ({ tag: t, games: n }));
+    return json(res, 200, { total: order.games.length, offset, more: order.games.length > offset + PAGE, tags: topTags, games: order.games.slice(offset, offset + (sort || tag || q || type || offset ? PAGE : 100)).map(g => {
       const v = gameView(g, req), owner = store.userById(g.ownerId);
       return { id: v.id, title: v.title, description: v.description, tags: v.tags, jams: v.jams, url: v.url, page: v.page, cover: v.cover, likes: v.likes, comments: v.comments,
         type: v.type, by: owner && owner.handle && !owner.blocked ? owner.handle : null, views: v.views, live: v.live, updatedAt: v.updatedAt,
         pro: v.pro, ...(order.boosted.has(g.id) ? { boosted: true } : {}) };
-    }).filter(g => { const o = store.userById(store.gameById(g.id).ownerId); return !(o && o.blocked); }) });
+    }) });
   }
 
   // ----- Spielseiten und Profile (öffentlich lesbar, Liken/Kommentieren nur mit Account) -----

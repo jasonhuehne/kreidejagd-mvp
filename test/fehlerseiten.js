@@ -83,7 +83,7 @@ async function signIn(base, email) {
     const errors = [];
     page.on("pageerror", (e) => errors.push(page.url() + " " + e.message));
     let failNext = true;
-    await page.route("**/api/discover", (route) => failNext ? (failNext = false, route.fulfill({ status: 500, contentType: "application/json", body: "{}" })) : route.continue());
+    await page.route(/\/api\/discover(\?|$)/, (route) => failNext ? (failNext = false, route.fulfill({ status: 500, contentType: "application/json", body: "{}" })) : route.continue());
     await page.goto(a.base + "/discover");
     await page.waitForSelector(".load-error");
     assert.match(await page.textContent(".load-error"), /Couldn't load the games/);
