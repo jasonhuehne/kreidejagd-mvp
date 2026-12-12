@@ -256,9 +256,11 @@
   const BANNER_KEY = "ui-banner-closed";
   function announcementBar() {
     const head = document.querySelector("header.site");
-    if (!head || location.pathname.startsWith("/admin")) return;
-    fetch("/api/announcement").then((r) => (r.ok ? r.json() : {})).then(({ banner: b }) => {
-      if (!b || !b.text || localStorage.getItem(BANNER_KEY) === b.id || document.getElementById("announce")) return;
+    if (!head) return;
+    const inAdmin = location.pathname.startsWith("/admin");
+    fetch("/api/announcement").then((r) => (r.ok ? r.json() : {})).then(({ banner: b, jam }) => {
+      jamNow(jam);
+      if (inAdmin || !b || !b.text || localStorage.getItem(BANNER_KEY) === b.id || document.getElementById("announce")) return;
       const close = el("button", { type: "button", class: "btn small ghost", "aria-label": "Close announcement", textContent: "✕" });
       const bar = el("div", { class: "announce", id: "announce", role: "region", "aria-label": "Announcement" },
         el("div", { class: "wrap row" }, el("span", { class: "announce-text", textContent: b.text }),
@@ -266,6 +268,18 @@
       close.onclick = () => { try { localStorage.setItem(BANNER_KEY, b.id); } catch { /* privat */ } bar.remove(); };
       (document.getElementById("viewAs") || head).after(bar);
     }).catch(() => {});
+  }
+  // Laufender Game Jam: eigener Menüpunkt mit seinem Namen, bunt hervorgehoben; verschwindet nach dem Ende
+  function jamNow(jam) {
+    const a = document.getElementById("jamNow");
+    if (!a || !jam) return;
+    a.href = "/jams/" + jam.slug;
+    a.querySelector(".jam-name").textContent = jam.title.length > 24 ? jam.title.slice(0, 23) + "…" : jam.title;
+    const end = new Date(jam.endsAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    a.title = `Game jam on now, until ${end}. Tag your game “${jam.tag}” to join.`;
+    a.setAttribute("aria-label", `Game jam on now: ${jam.title}`);
+    if (location.pathname === "/jams/" + jam.slug) { a.classList.add("on"); a.setAttribute("aria-current", "page"); }
+    a.hidden = false;
   }
   // Zeiten, die der Server in UTC schreibt, in der Ortszeit des Besuchers zeigen
   function localTimes() {

@@ -109,6 +109,7 @@ const call = (cookie, p, body, method = "POST") => fetch(APP + p, { method: body
     assert.equal((await call(boss, `/api/admin/jams/${open.id}`, { tag: "otherjam" }, "PUT")).status, 409, "Tag nach Start mit Teilnehmern nicht änderbar");
     r = await call(boss, `/api/admin/jams/${open.id}`, { endsAt: Date.now() - 1000, startsAt: now - 2 * HOUR }, "PUT");
     assert.equal(r.status, 200); assert.equal(r.jam.phase, "ended"); assert.equal(r.jam.entries, 1);
+    assert.equal((await (await fetch(APP + "/api/announcement")).json()).jam, null, "nach dem Ende kein Menüpunkt mehr");
     assert.equal((await (await fetch(APP + "/api/jams/winter-jam")).json()).games.length, 1);
     assert.equal((await patch(g2, { visibility: "public" })).status, 200);
     assert.match((await patch(g2, { tags: ["winterjam"] })).error, /ended/);
@@ -126,8 +127,9 @@ const call = (cookie, p, body, method = "POST") => fetch(APP + p, { method: body
     assert.equal(r.status, 201); assert.equal(r.post.status, "draft"); assert.match(r.post.body, /winterjam/); assert.match(r.post.body, /\/jams\/winter-jam/);
     await call(boss, `/api/admin/posts/${r.post.id}`, { status: "published" }, "PUT");
     assert.ok((await (await fetch(APP + "/jams/winter-jam")).text()).includes("Read the announcement"));
-    let b = (await (await fetch(APP + "/api/announcement")).json()).banner;
-    assert.match(b.text, /Winter Jam/); assert.equal(b.link, "/jams/winter-jam");
+    let an = await (await fetch(APP + "/api/announcement")).json();
+    assert.equal(an.banner, null, "kein automatischer Jam in der Leiste (steht im Menü)");
+    assert.deepEqual([an.jam.slug, an.jam.title], ["winter-jam", "Winter Jam"]);
     assert.equal((await call(boss, "/api/admin/announcement", { on: true, text: "", link: "" }, "PUT")).status, 400);
     assert.equal((await call(boss, "/api/admin/announcement", { on: true, text: "Hi", link: "javascript:alert(1)" }, "PUT")).status, 400);
     r = await call(boss, "/api/admin/announcement", { on: true, text: "New: game jams!", link: "/jams", linkText: "See jams" }, "PUT");
@@ -146,6 +148,11 @@ const call = (cookie, p, body, method = "POST") => fetch(APP + p, { method: body
     await page.click('#announce button[aria-label="Close announcement"]');
     await page.reload(); await page.waitForSelector(".gcard");
     assert.equal(await page.$("#announce"), null, "geschlossen bleibt geschlossen");
+    // Laufender Jam: eigener, bunter Menüpunkt mit Namen statt festem Reiter "Jams"
+    assert.equal(await page.isVisible("#jamNow"), true);
+    assert.equal((await page.textContent("#jamNow")).trim(), "Winter Jam");
+    assert.equal(await page.getAttribute("#jamNow", "href"), "/jams/winter-jam");
+    assert.equal(await page.$('nav.top .links a.link[href="/jams"]:not(#jamNow)'), null, "kein dauerhafter Reiter Jams");
     assert.equal(await page.textContent(`a.gcard[href*="${g1.id}"] .gtag.jam`).catch(() => null) || await page.textContent(".gcard .gtag.jam"), "winterjam");
     await page.goto(APP + "/jams/winter-jam");
     await page.waitForSelector("#jamEntries .gcard");

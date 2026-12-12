@@ -797,7 +797,7 @@ async function handleAdmin(req, res, p, admin, url) {
       if (pm[2] && req.method === "POST") return json(res, 201, { campaign: comms.campaignFromPost(admin, post, appUrl(req)) });
     }
     // ----- Game Jams und Ankündigungsleiste -----
-    if (p === "/api/admin/jams" && req.method === "GET") return json(res, 200, { jams: store.allJams().map(adminJam), announcement: mod.settings().announcement || null, banner: jams.banner(mod.settings()) });
+    if (p === "/api/admin/jams" && req.method === "GET") return json(res, 200, { jams: store.allJams().map(adminJam), announcement: mod.settings().announcement || null, banner: jams.banner(mod.settings()), current: jams.current() });
     if (p === "/api/admin/jams" && req.method === "POST") return json(res, 201, { jam: adminJam(jams.save(admin, await readJson(req))) });
     const jm = p.match(/^\/api\/admin\/jams\/(j_[a-f0-9]+)(\/post)?$/);
     if (jm) {
@@ -1096,7 +1096,7 @@ async function handle(req, res) {
         by: owner && owner.handle ? owner.handle : null, joinedAt: g.jamEntries[j.id] };
     }) });
   }
-  if (p === "/api/announcement" && req.method === "GET") return json(res, 200, { banner: jams.banner(mod.settings()) });
+  if (p === "/api/announcement" && req.method === "GET") return json(res, 200, { banner: jams.banner(mod.settings()), jam: jams.current() });
   if (p === "/blog/rss.xml" && req.method === "GET") return sendRss(req, res);
   const bm = p.match(/^\/blog(?:\/([a-z0-9-]{1,80}))?\/?$/);
   if (bm && req.method === "GET") return bm[1] ? sendPost(req, res, bm[1]) : sendBlogIndex(req, res);
