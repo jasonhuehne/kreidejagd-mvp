@@ -138,6 +138,7 @@ async function load() {
   const cover = $("#cover");
   cover.classList.toggle("shot", !!G.cover);
   cover.querySelector("img").src = G.cover || UI.thumb(G.id);
+  cover.querySelector("img").alt = G.cover ? `Screenshot of ${G.title}` : "";
   $("#title").textContent = G.title;
   const by = $("#by");
   by.replaceChildren(...(G.by ? [UI.avatar(G.by, 28), UI.el("span", {}, "by ", UI.el("a", { href: "/u/" + G.by, textContent: G.by })), G.pro ? UI.el("span", { class: "pro-badge", title: "Pro creator", textContent: "Pro" }) : null].filter(Boolean) : [UI.el("span", { textContent: "by a creator without a public profile" })]));
