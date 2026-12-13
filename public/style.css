@@ -116,7 +116,7 @@ pre { background: var(--ink); color: #e8efe9; border-radius: var(--radius-sm); p
 .pill.warn { background: var(--warn-soft); color: var(--warn); }
 
 /* ---------- Forms ---------- */
-input[type=email], input[type=text], input[type=number], input[type=search], select, textarea {
+input[type=email], input[type=text], input[type=number], input[type=search], input[type=datetime-local], select, textarea {
   font: inherit; font-size: 15px; color: inherit; background: var(--surface); border: 1.5px solid var(--line-strong); border-radius: 10px; padding: 10px 12px; }
 textarea { width: 100%; resize: vertical; }
 input::placeholder, textarea::placeholder { color: var(--faint); }
@@ -281,11 +281,20 @@ h4.pro-on { display: inline-flex; align-items: center; gap: 6px; padding: 3px 6p
 .viewas { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--warn-soft); border-bottom: 1.5px solid #eedcb1; padding: 8px max(16px, calc((100vw - 1120px) / 2 + 28px)); font-size: 14.5px; position: sticky; top: 66px; z-index: 39; }
 .viewas .tag { font: 400 11px var(--pixel); text-transform: uppercase; background: var(--warn); color: #fff; padding: 3px 7px; letter-spacing: .03em; }
 .viewas .spacer { flex: 1; }
-/* Ankündigungsleiste (Admin > Jams) */
-.announce { background: var(--signal-soft); border-bottom: 1.5px solid var(--line); font-size: 14.5px; }
-.announce > .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 6px; padding-bottom: 6px; }
+/* Ankündigungs-Banner direkt unter der Navigation (Admin > Announcements), wegklickbar */
+.announce { background: var(--signal-soft); border-bottom: 1.5px solid var(--ink, #1c2420); font-size: 14.5px; color: #1c2420; animation: announcein .25s ease-out; }
+.announce > .row { display: flex; align-items: center; gap: 10px 12px; padding-top: 7px; padding-bottom: 7px; }
 .announce .spacer { flex: 1; }
-.announce-link { font-weight: 600; color: var(--ink); }
+.announce-text { font-weight: 600; min-width: 0; }
+.announce-link { font-weight: 700; color: #1c2420; white-space: nowrap; text-underline-offset: 3px; }
+.announce-close { flex: none; width: 28px; height: 28px; border-radius: 999px; border: 1.5px solid transparent; background: transparent; color: #1c2420; font-size: 14px; line-height: 1; cursor: pointer; }
+.announce-close:hover, .announce-close:focus-visible { border-color: #1c2420; background: rgba(255, 255, 255, .55); }
+.announce-warning { background: var(--warn-soft); }
+.announce-jam { background: linear-gradient(90deg, #a9dc76, #ffd166, #ff8fab, #8ecdf7, #a9dc76); background-size: 300% 100%; animation: announcein .25s ease-out, jamflow 14s linear infinite; }
+.announce-jam .announce-link, .announce-jam .announce-text { text-shadow: 0 1px 0 rgba(255, 255, 255, .45); }
+@keyframes announcein { from { opacity: 0; transform: translateY(-4px); } }
+@media (max-width: 720px) { .announce > .row { font-size: 14px; flex-wrap: wrap; position: relative; padding-right: 40px; } .announce-close { position: absolute; right: 8px; top: 5px; } .announce .spacer { display: none; } }
+@media (prefers-reduced-motion: reduce) { .announce, .announce-jam { animation: none; } }
 .gtag.jam { background: var(--signal); color: var(--ink); }
 /* Laufender Game Jam im Menü: eigener Name, bunt, nur solange er offen ist */
 nav.top a.jam-now { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; padding: 4px 11px; border-radius: 999px; font: 700 13.5px/1.3 var(--font); color: #1c2420; text-decoration: none; white-space: nowrap;

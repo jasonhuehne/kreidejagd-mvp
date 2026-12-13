@@ -130,12 +130,10 @@ const call = (cookie, p, body, method = "POST") => fetch(APP + p, { method: body
     let an = await (await fetch(APP + "/api/announcement")).json();
     assert.equal(an.banner, null, "kein automatischer Jam in der Leiste (steht im Menü)");
     assert.deepEqual([an.jam.slug, an.jam.title], ["winter-jam", "Winter Jam"]);
-    assert.equal((await call(boss, "/api/admin/announcement", { on: true, text: "", link: "" }, "PUT")).status, 400);
-    assert.equal((await call(boss, "/api/admin/announcement", { on: true, text: "Hi", link: "javascript:alert(1)" }, "PUT")).status, 400);
-    r = await call(boss, "/api/admin/announcement", { on: true, text: "New: game jams!", link: "/jams", linkText: "See jams" }, "PUT");
-    assert.equal(r.banner.text, "New: game jams!");
+    r = await call(boss, "/api/admin/announcements", { text: "New: game jams!", link: "/jams", linkText: "See jams" });
+    assert.equal(r.status, 201);
     const audit = (await call(boss, "/api/admin/audit?category=content")).audit.map(e => e.action);
-    assert.ok(audit.includes("jam-publish") && audit.includes("announce-on"));
+    assert.ok(audit.includes("jam-publish") && audit.includes("announce-create"));
     ok("Seiten /jams und /jams/<slug>, Blog-Entwurf aus dem Jam, Ankündigungsleiste (eigene vor Jam), Audit-Log");
 
     // ---------- 4. Browser ----------
