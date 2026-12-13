@@ -235,8 +235,13 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     await ed.waitForSelector("#settings .gs-row");
     assert.match(await ed.textContent("#gsSummary"), /Set up as a multiplayer game.*1–8 players, friends join with a room code/, "minPlayers: 1 aus dem Code");
     assert.match(await ed.textContent("#gs-players-hint"), /From your game's code/);
-    const questions = await ed.$$eval("#settings .gs-row", (rows) => rows.filter((r) => r.offsetParent && !r.closest("details:not([open])")).map((r) => r.querySelector(".gs-q").textContent));
-    assert.deepEqual(questions, ["How many players?", "How do friends join?", "Someone comes after the start?", "Can players chat?", "Leaderboard counts for", "Scores so far"]);
+    const top = await ed.$$eval("#settings .gs > .gs-row", (rows) => rows.map((r) => r.querySelector(".gs-q").textContent));
+    assert.deepEqual(top, ["How many players?", "How do friends join?"]);
+    const groupsOf = () => ed.$$eval("#gsGroups > .gs-group", (l) => l.map((x) => x.dataset.group + (x.querySelector("[role=switch]") ? (x.querySelector("[role=switch]").checked ? ":on" : ":off") : "")));
+    assert.deepEqual(await groupsOf(), ["late:off", "chat:on", "leaderboard", "host", "reconnect"], "eine Zeile pro Funktion, Schalter nur wo aus Sinn ergibt");
+    assert.equal(await ed.locator('[data-group="late"] .gs-gbody').count(), 0, "aus = keine Details");
+    assert.ok(await ed.isVisible("#gs-kidSafe"), "Chat an = Details sichtbar");
+    assert.equal(await ed.isVisible("#gs-lbOrder, [data-group=leaderboard] [data-val=high]"), false, "Bestenliste zugeklappt");
     assert.equal(await ed.locator("section#leaderboard").count(), 0, "kein eigener Abschnitt Leaderboard mehr");
     await ed.waitForFunction(() => /No scores yet|Reset/.test(document.querySelector("#settings .lbpanel")?.textContent || ""));
     assert.equal(await ed.isDisabled("#gsSave"), true);
@@ -245,15 +250,16 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     await ed.click('#settings [data-val="link"]');
     await ed.selectOption("#gs-players-max", "4");
     await ed.click("#gs-kidSafe");
-    await ed.click("#gsMore summary");
-    await ed.click('#settings [data-val="10"]');
-    assert.match(await ed.textContent("#gsSummary"), /1–4 players, friends join with an invite link.*\(kid-safe\)/);
+    await ed.click('[data-group="chat"] [data-val="10"]');
+    await ed.click("#gs-sw-late");
+    assert.deepEqual(await groupsOf(), ["late:on", "watch:on", "chat:on", "leaderboard", "host", "reconnect"], "Nachzügler schauen zu: Zuschauer-Zeile erscheint");
+    assert.match(await ed.textContent("#gsSummary"), /1–4 players, friends join with an invite link, latecomers watch.*\(kid-safe\)/);
     await ed.click("#gsSave");
     await ed.waitForFunction(() => /New lobbies use these settings/.test(document.getElementById("toasts")?.textContent || ""));
     g = await (await fetch(`${B}/api/games/${game.id}`, { headers: H })).json();
-    assert.deepEqual({ join: g.settings.values.join, players: g.settings.values.players, kidSafe: g.settings.values.kidSafe, slowMode: g.settings.values.slowMode },
-      { join: "link", players: { min: 1, max: 4 }, kidSafe: true, slowMode: 10 });
-    assert.deepEqual(g.settings.saved.sort(), ["join", "kidSafe", "players", "slowMode"], "nur Angefasstes wird gespeichert");
+    assert.deepEqual({ join: g.settings.values.join, players: g.settings.values.players, kidSafe: g.settings.values.kidSafe, slowMode: g.settings.values.slowMode, afterStart: g.settings.values.afterStart },
+      { join: "link", players: { min: 1, max: 4 }, kidSafe: true, slowMode: 10, afterStart: "watch" });
+    assert.deepEqual(g.settings.saved.sort(), ["afterStart", "join", "kidSafe", "players", "slowMode"], "nur Angefasstes wird gespeichert");
     await ed.click("#gsReset");
     await ed.waitForFunction(() => /suggested settings/.test(document.getElementById("toasts")?.textContent || ""));
     // Ideen: Bausteine, die das Spiel noch nicht nutzt, mit Prompt zum Kopieren
@@ -261,7 +267,7 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     assert.deepEqual(ideas, ["screen", "teams", "timer", "submit"]);
     await ed.click('#gsIdeas [data-idea="teams"] button');
     assert.match(await ed.evaluate(() => navigator.clipboard.readText()), /teams/);
-    ok("Edit-Seite: Vorlage + fünf Fragen, More options, Pro-Schloss am Feld, speichert nur Angefasstes, Ideen mit Prompt");
+    ok("Edit-Seite: Vorlage, eine Zeile pro Funktion mit Schalter, Details nur wenn an, Pro-Schloss am Feld, speichert nur Angefasstes, Ideen mit Prompt");
 
     // Spiel mit Teams, Zügen und Timer: passende Fragen, Vorlage "team game"
     const tg = await (await fetch(B + "/api/games?title=Teams", { method: "POST", headers: { ...H, "content-type": "text/html" },
@@ -269,9 +275,11 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     await ed.goto(`${B}/games/${tg.id}/edit#settings`);
     await ed.waitForSelector("#gsSummary");
     assert.match(await ed.textContent("#gsSummary"), /team game.*2 teams/);
-    const q2 = await ed.$$eval("#settings .gs-row", (rows) => rows.filter((r) => !r.closest("details")).map((r) => r.querySelector(".gs-q").textContent));
-    assert.deepEqual(q2, ["How many players?", "How do friends join?", "Someone comes after the start?", "How do teams work?", "How long is a round?", "Time per turn"]);
-    await ed.selectOption("#gs-teamCount", "3"); await ed.click('#settings [data-val="host"]'); await ed.selectOption("#gs-roundTime", "45"); await ed.click('#settings [data-val="30"]');
+    assert.deepEqual(await groupsOf(), ["late:off", "teams", "round", "turn:off", "host", "reconnect"]);
+    await ed.click('[data-group="teams"] summary'); await ed.selectOption("#gs-teamCount", "3"); await ed.click('[data-group="teams"] [data-val="host"]');
+    await ed.click('[data-group="round"] summary'); await ed.selectOption("#gs-roundTime", "45");
+    assert.ok(await ed.isVisible("#gs-teamCount"), "aufgeklappte Gruppe bleibt nach Änderung offen");
+    await ed.click("#gs-sw-turn"); assert.match(await ed.textContent('[data-group="turn"]'), /30 s per turn/);
     await ed.click("#gsSave");
     await ed.waitForFunction(() => /New lobbies use these settings/.test(document.getElementById("toasts")?.textContent || ""));
     const tgv = (await (await fetch(`${B}/api/games/${tg.id}`, { headers: H })).json()).settings.values;
@@ -285,7 +293,7 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
       await new Promise((res) => setTimeout(res, 600));
       return { teams: room.settings.teams.count, round: Math.round(room.timer("round").duration / 1000), turn: Math.round(room.timer("turn")?.duration / 1000) }; });
     assert.deepEqual(r, { teams: 3, round: 45, turn: 30 });
-    ok("Teams-Spiel: Fragen zu Teams, Runde und Zügen; im Spiel gelten Rundenzeit, Zugzeit und Anzahl Teams");
+    ok("Teams-Spiel: Zeilen Teams, Rundenzeit, Zugzeit (Schalter); im Spiel gelten Rundenzeit, Zugzeit und Anzahl Teams");
 
     // Singleplayer: nichts einzustellen, aber Ideen
     const solo = await (await fetch(B + "/api/games?title=Solo", { method: "POST", headers: { ...H, "content-type": "text/html" }, body: "<!doctype html><title>Solo</title><p>solo</p>" })).json();
