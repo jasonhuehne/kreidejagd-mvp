@@ -8,6 +8,7 @@ const fs = require("fs");
 const path = require("path");
 const { createStore } = require("./lib/store");
 const { createAuth, createDevMailer, token: randomToken } = require("./lib/auth");
+const { createGoogleLogin } = require("./lib/google");
 const { attachRelay, cleanText, isOffensive } = require("./lib/relay");
 const QR = require("./public/qr.js");
 const { createLeaderboards } = require("./lib/leaderboard");
@@ -95,6 +96,10 @@ const mailer = createMailer({ devMailer: createDevMailer(), siteName: CONFIG.sit
 const oauth = createOAuth({ store, siteName: CONFIG.siteName });
 const metrics = createMetrics({ store }); // Kennzahlen für Beta/Investoren (Admin > Overview)
 const auth = createAuth({ store, mailer, secureCookies: !CONFIG.devMode, firstUserAdmin: CONFIG.devMode });
+// Schnell-Anmeldung mit Google: aus, bis GOOGLE_CLIENT_ID und GOOGLE_CLIENT_SECRET gesetzt sind (docs/go-live.md)
+const google = createGoogleLogin({ store, secureCookies: !CONFIG.devMode });
+const GOOGLE_G = `<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>`;
+const GOOGLE_BUTTON = google.enabled ? `<a class="btn big google-btn" id="googleBtn" href="/auth/google">${GOOGLE_G}<span>Continue with Google</span></a><div class="or-line"><span>or</span></div>` : "";
 const client = createClientInfo(CONFIG.trustProxy);
 const mod = createModeration({ store, log, killSwitchEnv: CONFIG.killSwitch || CONFIG.maintenance, onNotify: (...a) => onModNotify(...a) }); // onModNotify weiter unten (braucht comms)
 // Mails vom Admin (einzeln, Newsletter, Service-Hinweise) und Blog (lib/comms.js)
@@ -255,6 +260,7 @@ const games = createGames({
 // Spielseiten: Profile, Likes, Kommentare (lib/community.js) und Titelbilder (lib/cover.js)
 const community = createCommunity({
   store, isAdmin, allow, siteName: CONFIG.siteName, log,
+  ownHosts: [hostOf(CONFIG.appOrigin), hostOf(CONFIG.gamesOrigin), hostOf(CONFIG.baseUrl)].map(h => h && h.replace(/:\d+$/, "").replace(/^www\./, "")),
   blockedWords: () => mod.settings().blockedWords || [],
   notify: (kind, text, ref) => mod.notify(kind, text, ref),
 });
@@ -510,7 +516,8 @@ function serveStatic(req, res, rel, meta = null) {
     // meta: { title, head } für Vorschauen beim Teilen (Titel und og:-Angaben schon im HTML, nicht erst per Skript)
     if (ext === ".html" && meta) data = data.toString("utf8").replace(/<title>[^<]*<\/title>/, () => `<title>${esc(meta.title)}</title>`).replace("</head>", () => (meta.head || "") + "</head>");
     if (ext === ".html") data = data.toString("utf8").replace("{{HEADER}}", () => PARTIALS.header).replace("{{FOOTER}}", () => PARTIALS.footer)
-      .replaceAll("{{SITE_NAME_LC}}", CONFIG.siteName.toLowerCase()).replaceAll("{{SITE_NAME}}", CONFIG.siteName).replace(/\{\{PRO_PRICE(?:_([A-Z]+))?\}\}/g, (m, k) => PRICE_VARS[k || "BOTH"] || m);
+      .replaceAll("{{SITE_NAME_LC}}", CONFIG.siteName.toLowerCase()).replaceAll("{{SITE_NAME}}", CONFIG.siteName).replace(/\{\{PRO_PRICE(?:_([A-Z]+))?\}\}/g, (m, k) => PRICE_VARS[k || "BOTH"] || m)
+      .replace("{{GOOGLE_LOGIN}}", () => GOOGLE_BUTTON);
     res.writeHead(200, { "content-type": MIME[ext] || "application/octet-stream", "cache-control": "no-cache", ...APP_SECURITY_HEADERS });
     res.end(data);
   });
@@ -996,7 +1003,7 @@ async function handleOAuth(req, res, p, url, ip) {
 
 // Wartungsmodus: was trotzdem durchkommt. Dateien für Kopf/Fuß und Fehlerseite, Anmelden (damit Admins reinkommen),
 // und alles für angemeldete Admins. Spiele, WebSockets und Uploads bleiben aus (Notschalter, siehe createModeration).
-const MAINTENANCE_OPEN = /^\/(?:style\.css|ui\.js|fonts\/.*|img\/.*|login|auth\/(?:login|verify|logout)|api\/me)$/;
+const MAINTENANCE_OPEN = /^\/(?:style\.css|ui\.js|fonts\/.*|img\/.*|login|auth\/(?:login|verify|logout|google|google\/callback)|api\/me)$/;
 const maintenancePass = (req, p) => MAINTENANCE_OPEN.test(p) || isAdmin(viewer(req));
 
 // ---------- Routen ----------
@@ -1182,6 +1189,54 @@ async function handle(req, res) {
     auth.logout(req);
     return json(res, 200, { ok: true }, { "set-cookie": [auth.clearCookie(), auth.clearAdminCookie()] });
   }
+  // ----- Anmelden mit Google (lib/google.js) -----
+  // GET /auth/google?next=…&ref=… leitet zu Google, /auth/google/callback kommt zurück. ?link=1 (angemeldet): Google nur verknüpfen.
+  if (p === "/auth/google" && req.method === "GET") {
+    if (!google.enabled) return sendErrorPage(req, res, 404);
+    if (!allow("glogin:" + ip, SERVER_LIMITS.loginsPer10Min * 3, 10 * 60 * 1000)) return sendErrorPage(req, res, 429, { title: "Slow down", text: "Too many sign-in attempts. Please try again in a few minutes." });
+    const ref = url.searchParams.get("ref") || "";
+    const refGame = /^[a-z0-9-]{3,40}$/.test(ref) && findGame(ref) ? findGame(ref).game.id : null;
+    const me = url.searchParams.get("link") === "1" ? viewer(req) : null;
+    if (url.searchParams.get("link") === "1" && (!me || me.test)) { res.writeHead(302, { location: "/login?next=/account" }); return res.end(); }
+    const st = google.start({ appUrl: appUrl(req), next: me ? "/account" : safeNext(url.searchParams.get("next")), ref: refGame, linkTo: me ? me.id : null });
+    res.writeHead(302, { location: st.location, "set-cookie": st.cookie, "cache-control": "no-store", "referrer-policy": "no-referrer" });
+    return res.end();
+  }
+  if (p === "/auth/google/callback" && req.method === "GET") {
+    if (!google.enabled) return sendErrorPage(req, res, 404);
+    const back = (where) => { res.writeHead(302, { location: where, "set-cookie": google.clearCookie(), "cache-control": "no-store", "referrer-policy": "no-referrer" }); return res.end(); };
+    let g;
+    try {
+      if (url.searchParams.get("error")) throw new Error("cancelled");
+      g = await google.finish({ appUrl: appUrl(req), code: url.searchParams.get("code"), state: url.searchParams.get("state"), cookieState: google.stateCookie(req) });
+    } catch (e) {
+      const why = ["cancelled", "state", "unverified"].includes(e.message) ? e.message : "failed";
+      if (why === "failed") log.warn("Google-Anmeldung fehlgeschlagen", { err: { message: e.message } });
+      return back("/login?google=" + why);
+    }
+    // Nur verknüpfen (Konto > Sign-in): gleicher Browser, gleicher Account
+    if (g.linkTo) {
+      const me = viewer(req);
+      if (!me || me.id !== g.linkTo) return back("/login?google=state");
+      const other = store.userByGoogleSub(g.sub);
+      if (other && other.id !== me.id) return back("/account?google=taken#profile");
+      store.updateUser(me.id, { googleSub: g.sub, googleLinkedAt: Date.now() });
+      mod.audit(me.email, "account-google", me.email, "connected", { userId: me.id });
+      return back("/account?google=connected#profile");
+    }
+    const e = auth.normalizeEmail(g.email);
+    if (!e || e.endsWith("@test.invalid")) return back("/login?google=failed");
+    const r = auth.signInWithGoogle({ ...g, email: e }, req);
+    if (r.blocked) return back("/login?blocked=1");
+    if (r.isNew) mod.audit(r.user.email, "account-create", r.user.email, "via Google", { userId: r.user.id });
+    if (r.linkedGoogle) mod.audit(r.user.email, "account-google", r.user.email, "connected at sign-in", { userId: r.user.id });
+    mod.audit(r.user.email, "login", r.user.email, "Google", { userId: r.user.id });
+    store.updateUser(r.user.id, { lastLoginAt: Date.now() });
+    const next = safeNext(g.next);
+    res.writeHead(302, { location: next && !(r.isNew && next === "/dashboard") ? next : r.isNew ? "/welcome" : "/dashboard",
+      "set-cookie": [auth.sessionCookie(r.sid), google.clearCookie()], "cache-control": "no-store", "referrer-policy": "no-referrer" });
+    return res.end();
+  }
   // Admin war als Test-Nutzer unterwegs: zurück in die eigene Sitzung
   if (p === "/auth/return" && req.method === "POST") {
     if (req.headers["x-requested-with"] !== "app") return fail(res, 403, "Request rejected.");
@@ -1345,7 +1400,7 @@ async function handle(req, res) {
 
     if (p === "/api/me" && req.method === "GET") {
       return json(res, 200, { id: user.id, email: user.email, role: user.role, isAdmin: isAdmin(user), plan: user.plan, apiKeyHint: user.apiKeyHint || null,
-        handle: user.handle || null, bio: user.bio || "", hiddenGames: user.hiddenGames || [], pinnedGame: user.pinnedGame || null,
+        handle: user.handle || null, bio: user.bio || "", links: user.links || {}, google: { enabled: google.enabled, connected: !!user.googleSub }, hiddenGames: user.hiddenGames || [], pinnedGame: user.pinnedGame || null,
         createdAt: user.createdAt || null, adminEmail: CONFIG.adminEmails.includes(user.email),
         newsletter: !!user.newsletter, limits: userLimits(user), billing: billing.infoFor(user), onboarding: onboardingOf(user), test: !!user.test, viewAs: viewAsOf(req, user) });
     }
@@ -1375,7 +1430,12 @@ async function handle(req, res) {
       return json(res, 200, { newsletter: !!u.newsletter });
     }
     // ----- Datenschutz und Sicherheit im Konto: Geräte, Datenexport, Account löschen (nur im Browser) -----
-    if (p.startsWith("/api/me/") && /^\/api\/me\/(sessions|export|delete)/.test(p) && who.via !== "cookie") return fail(res, 403, "Only in the browser.");
+    if (p.startsWith("/api/me/") && /^\/api\/me\/(sessions|export|delete|google)/.test(p) && who.via !== "cookie") return fail(res, 403, "Only in the browser.");
+    // Google-Anmeldung trennen: danach geht nur noch der Mail-Link (der immer funktioniert)
+    if (p === "/api/me/google" && req.method === "DELETE") {
+      if (user.googleSub) { store.updateUser(user.id, { googleSub: null, googleLinkedAt: null }); mod.audit(user.email, "account-google", user.email, "disconnected", { userId: user.id }); }
+      return json(res, 200, { ok: true, google: { enabled: google.enabled, connected: false } });
+    }
     if (p === "/api/me/sessions" && req.method === "GET") return json(res, 200, { sessions: auth.sessionsOf(user.id, who.sessionId) });
     if (p === "/api/me/sessions/sign-out-others" && req.method === "POST") {
       const n = auth.endAllSessions(user.id, who.sessionId);
@@ -1445,8 +1505,8 @@ async function handle(req, res) {
     if (p === "/api/profile" && req.method === "PUT") {
       if (who.via !== "cookie") return fail(res, 403, "Only in the browser.");
       const b = await readJson(req);
-      const u = community.updateProfile(user, { handle: b.handle, bio: b.bio, hiddenGames: b.hiddenGames, pinnedGame: b.pinnedGame });
-      return json(res, 200, { handle: u.handle, bio: u.bio || "", hiddenGames: u.hiddenGames || [], pinnedGame: u.pinnedGame || null });
+      const u = community.updateProfile(user, { handle: b.handle, bio: b.bio, hiddenGames: b.hiddenGames, pinnedGame: b.pinnedGame, links: b.links });
+      return json(res, 200, { handle: u.handle, bio: u.bio || "", links: u.links || {}, hiddenGames: u.hiddenGames || [], pinnedGame: u.pinnedGame || null });
     }
     // Titelbild: eigenes Bild hochladen (PUT, Bilddatei als Body), neu aufnehmen (POST …/capture), zurück zum Pixelbild (DELETE)
     const cvm = p.match(/^\/api\/games\/([a-z0-9]+)\/cover(\/capture)?$/);

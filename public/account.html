@@ -49,6 +49,10 @@
   .kv input, .kv textarea { width: 100%; margin: 0; }
   .kv textarea { resize: vertical; min-height: 64px; }
   .kv .help { color: var(--muted); font-size: 13px; line-height: 1.4; }
+  .link-list { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  .link-fields { display: grid; gap: 6px; width: 100%; padding: 4px 0; }
+  .link-fields label { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .signin { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .plan-line { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
   .plan-line .name { font: 700 26px var(--display); }
   .plan-line .spacer { flex: 1; }
@@ -158,6 +162,28 @@ async function api(path, opts = {}) {
 // Profil & Account: eine Ansicht mit allen Daten. "Edit" schaltet in den Bearbeitungszustand, "Save" speichert alles
 // und zeigt wieder die Ansicht (Jason 2026-12-12). Einzige Stelle, an der man Profil und E-Mail ändert.
 let editing = false;
+// Social-Links: gleiche Reihenfolge wie lib/links.js. Gespeichert wird immer der saubere https-Link.
+const LINK_FIELDS = [["github", "GitHub", "username or github.com link"], ["itch", "itch.io", "username or your itch.io page"], ["x", "X", "@name or x.com link"],
+  ["bluesky", "Bluesky", "@name.bsky.social"], ["youtube", "YouTube", "@channel or youtube.com link"], ["twitch", "Twitch", "username or twitch.tv link"],
+  ["discord", "Discord", "invite link, e.g. discord.gg/abc123"], ["website", "Website", "https://your-site.com"]];
+function linksView(links) {
+  const have = LINK_FIELDS.filter(([k]) => links && links[k]);
+  if (!have.length) return UI.el("span", { class: "muted", textContent: "None yet" });
+  return UI.el("span", { class: "link-list", id: "linkList" }, ...have.map(([k, name]) =>
+    UI.el("a", { href: links[k], target: "_blank", rel: "nofollow noopener noreferrer ugc", textContent: name })));
+}
+// Anmeldewege: Mail-Link geht immer; Google nur, wenn der Betreiber es eingeschaltet hat
+function signInView(me) {
+  const g = me.google || {}, box = UI.el("span", { class: "signin", id: "signIn" }, UI.el("span", { textContent: "Email link" }));
+  if (g.connected) {
+    const off = UI.el("button", { class: "btn small ghost", type: "button", id: "googleOff", textContent: "Disconnect" });
+    off.addEventListener("click", async () => {
+      try { await UI.run(off, () => api("/api/me/google", { method: "DELETE" }), { done: "Disconnected" }); me.google = { ...g, connected: false }; renderProfile(me); UI.toast("Google disconnected. You can still sign in with an email link."); } catch {}
+    });
+    box.append(UI.el("span", { class: "pill", textContent: "Google connected" }), off);
+  } else if (g.enabled && !me.test) box.append(UI.el("a", { class: "btn small", id: "googleOn", href: "/auth/google?link=1", textContent: "Connect Google" }));
+  return box;
+}
 function renderProfile(me) {
   const card = $("#profCard"), btn = $("#editBtn");
   const link = $("#profLink");
@@ -177,7 +203,9 @@ function renderProfile(me) {
       UI.el("dl", { class: "kv" },
         row("Username", me.handle ? UI.el("strong", { textContent: me.handle }) : UI.el("span", { class: "muted", textContent: "Not set yet" }), "Shown on your games, comments and your profile page."),
         row("About you", me.bio ? UI.el("span", { textContent: me.bio }) : UI.el("span", { class: "muted", textContent: "Nothing yet" }), "Shown on your profile page."),
+        row("Links", linksView(me.links), "Shown on your profile page so other developers can find you."),
         row("Email", UI.el("span", { id: "emailAddr", textContent: me.email }), me.pendingEmail ? `Waiting for you to confirm ${me.pendingEmail}. Check that inbox.` : "Only you see this. You sign in with it."),
+        row("Sign-in", signInView(me), me.google && me.google.connected ? "Google signs you in to this account. The email link always works too." : me.google && me.google.enabled ? "Connect Google to sign in with one click." : ""),
         row("Member since", UI.el("span", { id: "since", textContent: me.createdAt ? longDay(me.createdAt) : "–" })),
         row("Account ID", UI.el("span", { class: "mono small", id: "accId", textContent: me.id || "" }), "Give this to support if you need help.")));
     return;
@@ -185,6 +213,11 @@ function renderProfile(me) {
   const name = UI.el("input", { type: "text", id: "profHandle", value: me.handle || "", maxLength: 20, placeholder: "e.g. pixel_fox", autocomplete: "off" });
   const bio = UI.el("textarea", { id: "profBio", rows: 2, maxLength: 200, placeholder: "A few words about you" });
   bio.value = me.bio || "";
+  const linkInputs = {};
+  const linkBox = UI.el("div", { class: "link-fields" }, ...LINK_FIELDS.map(([k, name, ph]) => {
+    linkInputs[k] = UI.el("input", { type: "text", id: "link-" + k, value: (me.links || {})[k] || "", placeholder: ph, maxLength: 200, autocomplete: "off", spellcheck: false });
+    return UI.el("label", {}, UI.el("span", { textContent: name }), linkInputs[k]);
+  }));
   const mail = UI.el("input", { type: "email", id: "profEmail", value: me.email, autocomplete: "email", disabled: !!mailLocked });
   const save = UI.el("button", { class: "btn primary small", type: "submit", textContent: "Save" });
   const cancel = UI.el("button", { class: "btn small ghost", type: "button", textContent: "Cancel", hidden: !me.handle, onclick: () => { editing = false; renderProfile(me); } });
@@ -192,7 +225,9 @@ function renderProfile(me) {
     UI.el("dl", { class: "kv" },
       row("Username", name, "3 to 20 characters: letters, numbers and _. Also your profile link.", "profHandle"),
       row("About you", bio, "Optional, up to 200 characters, no links.", "profBio"),
+      row("Links", linkBox, "Optional. Type your name or paste the link. Only https links; Discord needs an invite link."),
       row("Email", mail, mailLocked ? (me.test ? "Test accounts have no real email address." : "Admin account: the operator sets this address.") : "A new address only counts after you click the link we send there.", "profEmail"),
+      row("Sign-in", signInView(me)),
       row("Member since", me.createdAt ? longDay(me.createdAt) : "–"),
       row("Account ID", UI.el("span", { class: "mono small", textContent: me.id || "" }), "Give this to support if you need help.")),
     UI.el("div", { class: "edit-row" }, cancel, save));
@@ -201,9 +236,11 @@ function renderProfile(me) {
     const newMail = mail.value.trim().toLowerCase();
     try {
       await UI.run(save, async () => {
-        if (name.value.trim() !== (me.handle || "") || bio.value !== (me.bio || "")) {
-          const r = await api("/api/profile", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ handle: name.value.trim(), bio: bio.value }) });
-          me.handle = r.handle; me.bio = r.bio;
+        const links = {};
+        for (const [k] of LINK_FIELDS) if (linkInputs[k].value.trim() !== ((me.links || {})[k] || "")) links[k] = linkInputs[k].value.trim();
+        if (name.value.trim() !== (me.handle || "") || bio.value !== (me.bio || "") || Object.keys(links).length) {
+          const r = await api("/api/profile", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ handle: name.value.trim(), bio: bio.value, ...(Object.keys(links).length ? { links } : {}) }) });
+          me.handle = r.handle; me.bio = r.bio; me.links = r.links || {};
         }
         if (!mailLocked && newMail && newMail !== me.email) {
           const r = await api("/api/me/email-change", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: newMail }) });
@@ -303,6 +340,8 @@ function renderPlan(me) {
 
 // Zurück von der Bezahlseite: Stripe meldet die Zahlung per Webhook, das kann ein paar Sekunden dauern
 async function afterCheckout(me) {
+  const gq = new URLSearchParams(location.search).get("google");
+  if (gq === "connected" || gq === "taken") { history.replaceState(null, "", location.pathname + location.hash); UI.toast(gq === "connected" ? "Google connected. Next time, sign in with one click." : "That Google account already belongs to another account here."); }
   if (new URLSearchParams(location.search).get("email") === "changed") { history.replaceState(null, "", location.pathname + location.hash); UI.toast(`Your email is now ${me.email}`); }
   const q = new URLSearchParams(location.search).get("checkout");
   if (!q) return;
