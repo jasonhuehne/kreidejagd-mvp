@@ -510,8 +510,7 @@ function sendErrorPage(req, res, status, { text, title } = {}) {
   const btns = e.actions.map(([href, label, primary]) => `<a class="btn${primary ? " primary" : ""}" href="${href ? esc(href) : here}">${esc(label)}</a>`).join("");
   sendPage(req, res, { status, title: title || e.title, noindex: true, extraHead: status === 503 ? '<meta http-equiv="refresh" content="120">' : "",
     headers: { "cache-control": "no-store", ...(status === 503 ? { "retry-after": "120" } : {}) },
-    body: `<div class="wrap narrow error-page"><img class="error-mascot" src="/img/mascot-sad.svg" alt="" width="112" height="112"><span class="eyebrow">Error ${status}</span>
-<h1>${esc(title || e.title)}</h1><p class="muted">${esc(text || e.text)}</p><div class="row error-actions">${btns}</div></div>` });
+    body: `<div class="wrap narrow error-page"><img class="error-mascot" src="/img/mascot-sad.svg" alt="" width="112" height="112"><h1>${esc(title || e.title)}</h1><p class="muted">${esc(text || e.text)}</p><div class="row error-actions">${btns}</div></div>` });
 }
 
 // Gemeinsamer Kopf und Fuß aller Plattform-Seiten (eine Quelle, damit Navigation und Links überall gleich sind)
@@ -566,11 +565,11 @@ function sendBlogIndex(req, res) {
   const list = posts.length ? posts.map(p => `<a class="card post-card" href="/blog/${esc(p.slug)}"><span class="post-date">${fmtDate(p.publishedAt)}</span><h2>${esc(p.title)}</h2><p>${esc(comms.postExcerpt(p))}</p></a>`).join("")
     : `<div class="card empty-state"><p class="muted">No posts yet. Check back soon.</p></div>`;
   sendPage(req, res, { title: "Blog", description: `News, updates and stories from ${CONFIG.siteName}.`, canonical: `${appUrl(req)}/blog`, extraHead: BLOG_CSS,
-    body: `<div class="wrap narrow"><div class="blog-head"><span class="eyebrow">Blog</span><h1>News and updates</h1><p class="muted">What's new on ${esc(CONFIG.siteName)}, tips for building games with AI, and games we love. <a href="/blog/rss.xml">RSS</a></p></div><div class="posts">${list}</div></div>` });
+    body: `<div class="wrap narrow"><div class="blog-head"><h1>News and updates</h1><p class="muted">What's new on ${esc(CONFIG.siteName)}, tips for building games with AI, and games we love. <a href="/blog/rss.xml">RSS</a></p></div><div class="posts">${list}</div></div>` });
 }
 function sendPost(req, res, slug) {
   const p = store.postBySlug(slug);
-  if (!p || p.status !== "published") return sendPage(req, res, { status: 404, title: "Post not found", noindex: true, body: `<div class="wrap narrow error-page"><img class="error-mascot" src="/img/mascot-sad.svg" alt="" width="112" height="112"><span class="eyebrow">Error 404</span><h1>Post not found</h1><p class="muted">This post doesn't exist (anymore).</p><div class="row error-actions"><a class="btn primary" href="/blog">Back to the blog</a></div></div>` });
+  if (!p || p.status !== "published") return sendPage(req, res, { status: 404, title: "Post not found", noindex: true, body: `<div class="wrap narrow error-page"><img class="error-mascot" src="/img/mascot-sad.svg" alt="" width="112" height="112"><h1>Post not found</h1><p class="muted">This post doesn't exist (anymore).</p><div class="row error-actions"><a class="btn primary" href="/blog">Back to the blog</a></div></div>` });
   const url = `${appUrl(req)}/blog/${p.slug}`;
   sendPage(req, res, { title: p.title, description: comms.postExcerpt(p), canonical: url, extraHead: BLOG_CSS,
     og: { "og:type": "article", "og:url": url, "article:published_time": new Date(p.publishedAt).toISOString(), ...(p.cover ? { "og:image": p.cover.startsWith("/") ? appUrl(req) + p.cover : p.cover } : {}) },
@@ -613,7 +612,7 @@ function sendJamIndex(req, res) {
   const body = list.length ? group("open", "Open now") + group("upcoming", "Coming up") + group("ended", "Past jams")
     : `<div class="card empty-state"><img src="/img/mascot.svg" alt=""><h2>No jams yet</h2><p class="muted">The first game jam is coming. Follow the <a href="/blog">blog</a> to hear about it.</p></div>`;
   sendPage(req, res, { title: "Game jams", description: `Make a game in a set time, tag it and join. Game jams on ${CONFIG.siteName}.`, canonical: `${appUrl(req)}/jams`, extraHead: JAM_CSS,
-    body: `<div class="wrap narrow"><div class="jam-head"><span class="eyebrow">Game jams</span><h1>Make a game, join the jam</h1><p class="muted">Every jam has a tag. Put your game online, add the tag while the jam is open, and you're in. No sign-up form.</p></div>${body}</div>` });
+    body: `<div class="wrap narrow"><div class="jam-head"><h1>Make a game, join the jam</h1><p class="muted">Every jam has a tag. Put your game online, add the tag while the jam is open, and you're in. No sign-up form.</p></div>${body}</div>` });
 }
 function sendJam(req, res, slug) {
   const j = store.jamBySlug(slug);
@@ -627,7 +626,7 @@ function sendJam(req, res, slug) {
 <p class="muted small" style="margin:10px 0 0">The tag only works between ${jamTime(j.startsAt)} and ${jamTime(j.endsAt)}. Remove it and your game leaves the jam.</p></div>`;
   const url = `${appUrl(req)}/jams/${j.slug}`;
   sendPage(req, res, { title: j.title, description: j.summary || `Game jam on ${CONFIG.siteName}. Tag your game “${j.tag}” to join.`, canonical: url, extraHead: JAM_CSS + BLOG_CSS, og: { "og:url": url },
-    body: `<div class="wrap"><div class="jam-head"><a class="post-date" href="/jams">← All jams</a><span class="eyebrow" style="display:block;margin-top:10px">Game jam</span><h1>${esc(j.title)}</h1>
+    body: `<div class="wrap"><div class="jam-head"><a class="post-date" href="/jams">← All jams</a><h1>${esc(j.title)}</h1>
 <div class="jam-when"><span class="jam-phase ${ph}">${PHASE_TEXT[ph]}</span><span>${jamTime(j.startsAt)} – ${jamTime(j.endsAt)}</span></div>${j.summary ? `<p class="muted" style="font-size:18px;margin:12px 0 0">${esc(j.summary)}</p>` : ""}</div>
 ${join}${j.body ? `<div class="jam-body">${markdown.render(j.body)}</div>` : ""}${post && post.status === "published" ? `<p><a href="/blog/${esc(post.slug)}">Read the announcement on the blog →</a></p>` : ""}
 <h2 class="jam-sec">Entries <span class="muted" id="jamCount"></span></h2><div class="ggrid" id="jamEntries" data-jam="${esc(j.slug)}"></div></div>

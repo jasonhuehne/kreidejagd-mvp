@@ -54,7 +54,7 @@ async function load() {
   const bio = UI.el("p", { class: "bio", id: "bio", textContent: P.bio });
   bio.hidden = !P.bio;
   const head = UI.el("div", { class: "prof" }, UI.avatar(P.handle, 96),
-    UI.el("div", {}, UI.el("span", { class: "eyebrow", textContent: "Creator" }), P.pro ? UI.el("span", { class: "pro-badge", style: "margin-left:8px", title: "Pro creator", textContent: "Pro" }) : null, UI.el("h1", { id: "name", textContent: P.handle }),
+    UI.el("div", {}, P.pro ? UI.el("span", { class: "pro-badge", title: "Pro creator", textContent: "Pro" }) : null, UI.el("h1", { id: "name", textContent: P.handle }),
       UI.el("span", { class: "muted small", textContent: `Member since ${new Date(P.since).toLocaleDateString("en-US", { month: "long", year: "numeric" })} · ${UI.plural(P.games.length, "public game", "public games")}` })));
   // Social-Links: vom Server geprüft (nur https, bekannte Netzwerke), nofollow und ohne Referrer
   const links = (P.links || []).length ? UI.el("ul", { class: "slinks", id: "links", "aria-label": "Links" }, ...P.links.map((l) => UI.el("li", {},
