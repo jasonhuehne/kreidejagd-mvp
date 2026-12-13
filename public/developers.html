@@ -364,7 +364,7 @@ try {
 } catch (e) { /* not hosted, e.g. in a chat preview */ }
 
 Multiplayer.leaderboardBox("main");       // ready-made overlay with the top 10</pre>
-      <p class="muted small">Submit once at the end of a round, not during play. <span data-l="leaderboards" data-plan="free">1</span> leaderboard with <span data-l="leaderboardEntries" data-plan="free">100</span> entries on Free, <span data-l="leaderboards" data-plan="pro">10</span> with <span data-l="leaderboardEntries" data-plan="pro">1,000</span> on Pro, <span data-l="lbSubmitsPerMin">10</span> submissions per minute per network. Whether scores count for the whole game, one lobby or both is set in the dashboard under Customize, with the same code.</p>
+      <p class="muted small">Submit once at the end of a round, not during play. <span data-l="leaderboards" data-plan="free">1</span> leaderboard with <span data-l="leaderboardEntries" data-plan="free">100</span> entries on Free, <span data-l="leaderboards" data-plan="pro">10</span> with <span data-l="leaderboardEntries" data-plan="pro">1,000</span> on Pro, <span data-l="lbSubmitsPerMin">10</span> submissions per minute per network. Whether scores count for the whole game, one lobby or both is set on the game's edit page under Game settings, with the same code.</p>
     </section>
 
     <section class="doc" id="status">
@@ -389,7 +389,7 @@ body  { font-family: "Space Grotesk", sans-serif; background: #101820; color: #f
 ::part(button):hover   { filter: brightness(1.1); }
 ::part(player me)      { outline: 2px solid gold; }</pre>
       <p class="muted small">Parts: <code>lobby</code>, <code>lobby-header</code>, <code>lobby-title</code>, <code>code</code>, <code>players</code>, <code>player</code>, <code>me</code>, <code>avatar</code>, <code>host-tag</code>, <code>button</code>, <code>primary</code>, <code>start</code>, <code>invite</code>, <code>waiting</code>, <code>chat</code>, <code>chat-head</code>, <code>chat-lines</code>, <code>chat-input</code>, <code>chat-send</code>, <code>chat-message</code>, <code>mine</code>, <code>leaderboard</code>, <code>leaderboard-title</code>, <code>leaderboard-list</code>, <code>entry</code>, <code>rank</code>, <code>score</code>, <code>leaderboard-tabs</code>, <code>leaderboard-tab</code>, <code>active</code>, <code>new-lobby</code>, <code>join-code</code>. For a completely own interface, skip the ready-made views and use the calls above.</p>
-      <p class="muted small">Behaviour (invite by code or link only, new lobbies, Start locks, chat in the lobby, leaderboard scope) is switched in the dashboard under Customize, without a new upload.</p>
+      <p class="muted small">Rules (players per lobby, one lobby or codes or links, what happens to latecomers, chat off / lobby only / always, kid-safe chat, host rights, leaderboard scope) are set on the game's edit page under Game settings, without a new upload. The server enforces them, so they also apply to your own lobby screens. Read them in your code with <code>room.settings</code> instead of hard-coding numbers.</p>
     </section>
 
     <section class="doc" id="connector">

@@ -1,0 +1,125 @@
+// Game settings: Regeln pro Spiel (Spielerzahl, Beitritt, Chat, Host, Bestenliste) auf der Edit-Seite.
+// Bewusst einfach: eine Vorlage passend zum Spieltyp, wenige Fragen in Alltagssprache, der Rest unter "More options".
+// Kein Design: das Aussehen baut der Ersteller per Prompt im Spiel. Darunter "Your game could also…" mit Prompt-Sätzen
+// für Bausteine, die das Spiel noch nicht nutzt. GameSettings.mount(box, game, { api, limits })
+(function (global) {
+  "use strict";
+  const el = (...a) => UI.el(...a);
+
+  // Prompt-Sätze für Bausteine, die das Spiel noch nicht nutzt (zum Kopieren in den KI-Chat)
+  const IDEAS = [
+    ["screen", "Play on a TV, phones as controllers", "Turn my game into a party game: the big screen shows the game and players join with their phones by code or QR code, using Hostjam's screen mode."],
+    ["lobby", "A lobby where everyone waits", "Add a lobby to my game where players see who joined and the host starts the game, using Hostjam's lobby."],
+    ["leaderboard", "A leaderboard", "Add a leaderboard to my game so players can beat each other's best scores, using Hostjam's leaderboard."],
+    ["teams", "Teams", "Split the players in my game into teams, using Hostjam's teams."],
+    ["timer", "A round timer", "Add a round timer to my game that shows the same time for everyone, using Hostjam's timers."],
+    ["submit", "Secret answers and votes", "Add a round where everyone answers or votes secretly and the answers are revealed together, using Hostjam's submissions and votes."],
+    ["spectate", "Friends can watch", "Let friends watch my game as spectators without playing, using Hostjam's spectators."],
+    ["chat", "A chat", "Add a chat to my game so players can talk, using Hostjam's chat."],
+  ];
+  const SOLO_IDEA = ["multiplayer", "Play together", "Make my game multiplayer: friends join with a link and play together, using Hostjam multiplayer."];
+
+  const JOIN = [["same", "One lobby", "Everyone who opens the link lands in the same lobby."], ["code", "Room code", "Each group gets its own lobby with a short code and a link."], ["link", "Invite link", "Each group gets its own lobby; friends join with the link only."]];
+  const AFTER = [["lock", "Can't join", "Once the game starts, nobody new gets in. Players who drop out still get back in."], ["watch", "Watches", "Latecomers watch until the next round."], ["open", "Plays along", "Latecomers join the running game."]];
+  const CHAT = [["off", "No", "No chat in this game."], ["lobby", "In the lobby", "Players can talk while they wait. The chat closes when the game starts."], ["always", "Always", "Players can talk in the lobby and during the game."]];
+  const SCOPE = [["game", "Whole game", "All lobbies, kept permanently."], ["lobby", "Each lobby", "Only this lobby, gone when it closes."], ["both", "Both", "Tabs “This lobby” and “All time”."]];
+
+  function summary(v, uses, multi) {
+    if (!multi) return "";
+    const join = { same: "everyone lands in one lobby", code: "friends join with a room code", link: "friends join with an invite link" }[v.join];
+    const late = { lock: "latecomers wait for the next game", watch: "latecomers watch", open: "latecomers play along" }[v.afterStart];
+    const chat = uses("chat") ? { off: "no chat", lobby: "chat in the lobby", always: "chat is always on" }[v.chat] + (v.kidSafe && v.chat !== "off" ? " (kid-safe)" : "") : null;
+    return [`${v.players.min === v.players.max ? v.players.max : `${v.players.min}–${v.players.max}`} players`, join, late, chat].filter(Boolean).join(", ") + ".";
+  }
+
+  function mount(box, g, { api, limits }) {
+    const multi = g.type === "multiplayer";
+    const blocks = g.blocks || [];
+    const uses = (b) => blocks.includes(b);
+    let S = g.settings, v = JSON.parse(JSON.stringify(S.values)), dirty = new Set();
+    const cap = S.caps.maxPlayers;
+
+    const set = (k, val) => { v[k] = val; dirty.add(k); render(); };
+    // Auswahl als Knopfreihe (wie die Segment-Schalter der Seite); jede Option mit kurzem Hinweis darunter
+    function choice(key, opts) {
+      const hint = el("small", { class: "gs-hint", textContent: (opts.find((o) => o[0] === v[key]) || [])[2] || "" });
+      const seg = el("div", { class: "segmented gs-seg", role: "group" }, ...opts.map(([val, label]) => el("button", { type: "button", "data-val": String(val), "aria-pressed": String(v[key] === val), textContent: label, onclick: () => set(key, val) })));
+      return el("div", {}, seg, hint);
+    }
+    const check = (key, label) => { const cb = el("input", { type: "checkbox", id: "gs-" + key, checked: !!v[key] }); cb.addEventListener("change", () => set(key, cb.checked)); return el("label", { class: "gs-check" }, cb, el("span", { textContent: label })); };
+    const row = (q, control, note) => el("div", { class: "gs-row" }, el("div", { class: "gs-q", textContent: q }), el("div", {}, control, note ? el("small", { class: "gs-hint", textContent: note }) : null));
+
+    function players() {
+      const sel = (key, from) => {
+        const s = el("select", { id: "gs-players-" + key, "aria-label": key === "min" ? "At least" : "At most" });
+        for (let n = from; n <= 32; n++) s.append(el("option", { value: n, textContent: n > cap ? `${n} (Pro)` : String(n), disabled: n > cap }));
+        s.value = String(v.players[key]);
+        s.addEventListener("change", () => { const p = { ...v.players, [key]: +s.value }; if (p.min > p.max) p[key === "min" ? "max" : "min"] = p[key]; set("players", p); });
+        return s;
+      };
+      return el("div", {}, el("div", { class: "gs-inline" }, el("span", { textContent: "From" }), sel("min", 1), el("span", { textContent: "to" }), sel("max", 1),
+        cap < 32 ? UI.proLock(`Up to 32 players`, `Lobbies with up to 32 players.`) : null),
+        S.saved.includes("players") || dirty.has("players") ? null : el("small", { class: "gs-hint", textContent: "Suggested for your game. Until you save, numbers in your game's code count." }));
+    }
+
+    function render() {
+      const parts = [];
+      if (multi) {
+        parts.push(el("p", { class: "gs-sum", id: "gsSummary" }, el("span", { class: "pill gs-preset", textContent: "Set up as a " + S.preset.label }), " ", summary(v, uses, multi)));
+        parts.push(row("How many players?", players()));
+        parts.push(row("How do friends join?", choice("join", JOIN)));
+        parts.push(row("Someone comes after the start?", choice("afterStart", AFTER)));
+        if (uses("chat")) parts.push(row("Can players chat?", el("div", {}, choice("chat", CHAT), v.chat !== "off" ? check("kidSafe", "Kid-safe chat: hide phone numbers, emails and usernames") : null)));
+      }
+      if (uses("leaderboard")) parts.push(row("Leaderboard counts for", choice("lbScope", SCOPE)));
+      if (!parts.length) {
+        box.replaceChildren(el("p", { class: "muted", id: "gsEmpty", textContent: "Singleplayer games have nothing to set up here. Want more? See the ideas below." }), ideas());
+        return;
+      }
+      // More options: für Leute, die mehr wollen. Zugeklappt.
+      const more = [];
+      if (multi) {
+        const rc = [[20, "20 s"], [60, "1 min"], [300, "5 min"]];
+        const allowed = S.caps.reconnect;
+        more.push(row("Keep a spot when someone drops out", el("div", { class: "gs-inline" }, choice("reconnect", rc.filter(([s]) => allowed.includes(s))),
+          allowed.includes(300) ? null : UI.proLock("5 min", "Keep a player's spot for 5 minutes."))));
+        more.push(row("Host can", el("div", {}, check("hostKick", "Remove players"), uses("chat") ? check("hostMute", "Mute players in the chat") : null)));
+      }
+      if (multi && uses("chat") && v.chat !== "off") {
+        more.push(row("Chat slow mode", choice("slowMode", [[0, "Off"], [5, "5 s"], [10, "10 s"]]), "Time each player waits between two messages."));
+        if (uses("lobby") || uses("chat")) more.push(row("Chat window", check("chatOpen", "Starts open (otherwise a small bar to click)")));
+      }
+      if (uses("leaderboard")) more.push(row("Leaderboard on screen", choice("lbShow", [["manual", "When the game shows it"], ["always", "Always, in the corner"]])));
+      const details = el("details", { class: "gs-more", id: "gsMore", open: box.querySelector("#gsMore")?.open || false }, el("summary", { textContent: "More options" }), ...more);
+      const save = el("button", { class: "btn primary", type: "button", id: "gsSave", textContent: "Save", disabled: !dirty.size });
+      const reset = el("button", { class: "btn ghost", type: "button", id: "gsReset", textContent: "Reset to suggested", hidden: !S.saved.length && !dirty.size });
+      save.addEventListener("click", () => store(save, v));
+      reset.addEventListener("click", () => store(reset, null));
+      box.replaceChildren(el("div", { class: "card gs" }, ...parts, more.length ? details : null,
+        el("div", { class: "gs-actions" }, save, reset, el("span", { class: "muted small", textContent: dirty.size ? "Unsaved changes" : "" }))), ideas());
+    }
+
+    async function store(btn, values) {
+      // Nur speichern, was der Ersteller angefasst hat oder schon gespeichert war (der Rest folgt weiter der Vorlage)
+      const body = values === null ? null : Object.fromEntries([...new Set([...S.saved, ...dirty])].map((k) => [k, values[k]]));
+      try {
+        const saved = await api(`/api/games/${g.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ settings: body }) });
+        g = saved; S = saved.settings; v = JSON.parse(JSON.stringify(S.values)); dirty.clear(); render();
+        UI.toast(values ? "Saved. New lobbies use these settings." : "Back to the suggested settings.");
+      } catch (e) { UI.fail(btn, e.message); }
+    }
+
+    function ideas() {
+      const list = (multi ? IDEAS.filter(([b]) => !uses(b)) : [SOLO_IDEA, ...IDEAS.filter(([b]) => b === "leaderboard" && !uses(b))]).slice(0, 4);
+      if (!list.length) return el("span");
+      return el("div", { class: "card gs-ideas", id: "gsIdeas" },
+        el("div", { class: "sub", textContent: "Your game could also" }),
+        el("p", { class: "muted small", textContent: "Copy a sentence into the AI chat where you made your game, then put the new version online." }),
+        ...list.map(([b, title, prompt]) => el("div", { class: "gs-idea", "data-idea": b }, el("strong", { textContent: title }),
+          el("button", { type: "button", class: "btn small", textContent: "Copy prompt", title: prompt, onclick: (e) => UI.copy(prompt, e.currentTarget, "Prompt") }))));
+    }
+    render();
+  }
+
+  global.GameSettings = { mount };
+})(window);
