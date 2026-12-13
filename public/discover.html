@@ -94,7 +94,7 @@ function setTag(tag) { state.tag = state.tag === tag ? "" : tag; reload(); }
 function renderChips(tags) {
   const list = tags.slice();
   if (state.tag && !list.some(t => t.tag === state.tag)) list.unshift({ tag: state.tag });
-  chips.replaceChildren(UI.el("span", { class: "lbl", textContent: "Tags" }), ...list.map(({ tag, games }) => UI.el("button", { type: "button", class: "chip", "aria-pressed": String(state.tag === tag),
+  chips.replaceChildren(UI.el("span", { class: "lbl", textContent: "Popular tags" }), ...list.map(({ tag, games }) => UI.el("button", { type: "button", class: "chip", "aria-pressed": String(state.tag === tag),
     title: state.tag === tag ? "Remove this tag filter" : `Show games tagged #${tag}`, onclick: () => setTag(tag) },
     "#" + tag, state.tag === tag ? UI.el("span", { "aria-hidden": "true", textContent: " ×" }) : games ? UI.el("span", { class: "n", textContent: games }) : null)));
   chips.hidden = !list.length;
