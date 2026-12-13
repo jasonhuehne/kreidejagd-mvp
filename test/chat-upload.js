@@ -90,6 +90,20 @@ const textOf = (r) => r.content.map(c => c.text).join("\n");
     assert.equal(list.structuredContent.games.length, 2);
     ok("list_my_games: 2 Spiele");
 
+    // Game settings per Satz im Chat: nur genannte Werte ändern sich, ohne neuen Upload
+    const set1 = await client.callTool({ name: "update_game", arguments: { game_id: art.structuredContent.id, settings: { players: { min: 2, max: 6 }, chat: "off" } } });
+    assert.ok(!set1.isError, textOf(set1));
+    assert.match(textOf(set1), /2-6 players/);
+    const set2 = await client.callTool({ name: "update_game", arguments: { game_id: art.structuredContent.id, settings: { kidSafe: true } } });
+    assert.match(textOf(set2), /2-6 players.*chat: off \(kid-safe\)/);
+    const viewed = await (await fetch(BASE + "/api/games/" + art.structuredContent.id, { headers: { cookie: jason.cookie, "x-requested-with": "app" } })).json();
+    assert.deepEqual(viewed.settings.saved.sort(), ["chat", "kidSafe", "players"]);
+    const reset = await client.callTool({ name: "update_game", arguments: { game_id: art.structuredContent.id, settings: null } });
+    assert.ok(!reset.isError, textOf(reset));
+    assert.deepEqual((await (await fetch(BASE + "/api/games/" + art.structuredContent.id, { headers: { cookie: jason.cookie, "x-requested-with": "app" } })).json()).settings.saved, []);
+    assert.ok((await client.callTool({ name: "update_game", arguments: { game_id: art.structuredContent.id, settings: { join: "teleport" } } })).isError, "ungültiger Wert abgelehnt");
+    ok("update_game: Game settings per Satz, null setzt zurück");
+
     const upd = await client.callTool({ name: "update_game", arguments: { game_id: game.id, html: QUIZ.replace("<h1>Rechenduell</h1>", "<h1>Rechenduell 2</h1>"), visibility: "public" } });
     assert.ok(!upd.isError, textOf(upd));
     assert.equal(upd.structuredContent.url, game.url);
