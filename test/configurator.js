@@ -12,6 +12,7 @@ const WebSocket = require("ws");
 const { chromium } = require("playwright");
 const S = require("../lib/game-settings");
 const { attachRelay, kidSafeText } = require("../lib/relay");
+const { createLeaderboards, periodStart } = require("../lib/leaderboard");
 const { limitsFor } = require("../lib/limits");
 
 const ok = (m) => console.log("✓", m);
@@ -56,12 +57,39 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
       "ruf an [number hidden] oder mail [hidden] [hidden], add me on ***, 1200 Punkte");
     ok("Einstellungen: Vorlage je Spieltyp, Plan kappt, alte Customize-Werte übernommen, kindersicherer Filter");
 
+    // Schritt 2: Teams, Zuschauer, Bildschirme, Timer, Bestenlisten-Regeln
+    e = S.effectiveSettings({ settings: { teamCount: 8, watchers: 50, screens: 4, lbReset: "weekly", lbMin: 0, lbMax: 999, lbOrder: "low" } }, ["teams", "leaderboard"], free);
+    assert.deepEqual([e.values.teamCount, e.values.watchers, e.values.screens, e.values.lbReset], [4, 10, 2, "never"], "Free kappt");
+    assert.deepEqual(e.caps.lbReset, ["never"]);
+    assert.deepEqual(S.leaderboardRules(e), { order: "asc", reset: "never", min: 0, max: 999 });
+    e = S.effectiveSettings({ settings: { teamCount: 8, lbReset: "weekly", turnTime: 30 } }, ["teams", "turns"], pro);
+    assert.deepEqual([e.values.teamCount, e.values.lbReset, e.values.watchers, S.forGame(e).teams.count, S.forGame(e).turnTime], [8, "weekly", 50, 8, 30]);
+    assert.deepEqual(S.sanitizeSettings({ lbMin: 500, lbMax: 10, teamCount: 9, watchers: 7 }), { lbMin: 10, lbMax: 500 });
+    const mon = Date.UTC(2026, 11, 14), wed = Date.UTC(2026, 11, 16, 15);
+    assert.equal(periodStart("weekly", wed), mon); assert.equal(periodStart("daily", wed), Date.UTC(2026, 11, 16)); assert.equal(periodStart("monthly", wed), Date.UTC(2026, 11, 1)); assert.equal(periodStart("never", wed), null);
+    // Bestenliste: feste Wertung, erlaubter Bereich, abgelaufener Zeitraum = leer
+    const boards = new Map(), rulesOf = { g1: { order: "asc", min: 0, max: 100 }, g2: { reset: "daily" } };
+    const LB = createLeaderboards({ store: { leaderboard: (g, b) => boards.get(g + b), putLeaderboard: (g, b, v) => boards.set(g + b, v), leaderboardNames: () => [] },
+      rulesFor: (g) => rulesOf[g], limitsFor: () => ({ leaderboard: { maxBoards: 3, maxEntries: 10 } }) });
+    LB.submit("g1", "main", { name: "A", score: 50, order: "desc" }); LB.submit("g1", "main", { name: "B", score: 20 });
+    assert.deepEqual(LB.top("g1").entries.map((x) => x.name), ["B", "A"], "niedriger besser trotz order desc im Code");
+    assert.throws(() => LB.submit("g1", "main", { name: "C", score: 101 }), /outside the range/);
+    boards.set("g2main", { order: "desc", period: Date.UTC(2020, 0, 1), entries: [{ key: "old", name: "Old", score: 9, at: 1 }] });
+    assert.deepEqual(LB.top("g2").entries, [], "gestern = heute leer");
+    LB.submit("g2", "main", { name: "New", score: 1 });
+    assert.deepEqual(boards.get("g2main").entries.map((x) => x.name), ["New"]); assert.equal(boards.get("g2main").period, periodStart("daily"));
+    ok("Schritt 2: Teams/Zuschauer/Bildschirme gekappt, Bestenliste mit fester Wertung, Bereich und automatischem Neustart");
+
     // ---------------- Teil 2: Relay setzt durch ----------------
     const games = {
       one: { join: "same" },
       small: { players: { min: 2, max: 2 }, fixed: ["players"], chat: "off", hostKick: false },
       kids: { chat: "lobby", kidSafe: true, afterStart: "watch", players: { min: 3, max: 8 }, fixed: ["players"], slowMode: 5 },
       open: { afterStart: "open" },
+      teams: { teams: { count: 2, pick: "host", balance: false } },
+      fair: { teams: { count: 2, pick: "players", balance: true } },
+      nowatch: { watchers: 0, afterStart: "watch", screens: 1 },
+      quiet: { spectatorChat: false },
     };
     relaySrv = http.createServer();
     attachRelay(relaySrv, { settingsFor: (g) => games[g] || null });
@@ -105,6 +133,29 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     assert.equal(await closeCode(wsOpen(`${W}?game=one&room=X`), 300), "open");
     const n2 = wsOpen(`${W}?game=small&room=N2`); await n2.next("welcome");
     ok("Relay: \"Plays along\" lässt Nachzügler mitspielen");
+
+    const t1 = wsOpen(`${W}?game=teams&room=T1`), tw1 = await t1.next("welcome");
+    const t2 = wsOpen(`${W}?game=teams&room=T1`), tw2 = await t2.next("welcome");
+    t2.j({ t: "state", d: { ["$team:" + tw2.id]: "red" } });
+    assert.equal((await t2.next("error")).code, "not_allowed", "nur der Host verteilt Teams");
+    t1.j({ t: "state", d: { ["$team:" + tw1.id]: "red", ["$team:" + tw2.id]: "blue" } }); await t1.next("state");
+    t1.j({ t: "state", d: { ["$team:ghost"]: "green" } }); assert.equal((await t1.next("error")).code, "too_many_teams");
+    const f1 = wsOpen(`${W}?game=fair&room=F1`), fw1 = await f1.next("welcome");
+    const f2 = wsOpen(`${W}?game=fair&room=F1`), fw2 = await f2.next("welcome");
+    f1.j({ t: "state", d: { ["$team:" + fw1.id]: "red" } }); await f2.next("state");
+    f2.j({ t: "state", d: { ["$team:" + fw2.id]: "red" } }); assert.equal((await f2.next("error")).code, "team_full", "Teams bleiben gleich groß");
+    f2.j({ t: "state", d: { ["$team:" + fw2.id]: "blue" } }); assert.ok(await f2.next("state"));
+    const q1 = wsOpen(`${W}?game=nowatch&room=Q1`); await q1.next("welcome");
+    assert.equal(await closeCode(wsOpen(`${W}?game=nowatch&room=Q1&as=spectator`)), 4001, "keine Zuschauer erlaubt");
+    q1.j({ t: "lobby", d: { started: true, locked: true } }); await q1.next("lobby");
+    assert.equal(await closeCode(wsOpen(`${W}?game=nowatch&room=Q1`)), 4002, "\"Watches\" ohne Zuschauerplätze = gesperrt");
+    const sc = wsOpen(`${W}?game=nowatch&room=Q1&as=screen`); await sc.next("welcome");
+    assert.equal(await closeCode(wsOpen(`${W}?game=nowatch&room=Q1&as=screen`)), 4001, "nur 1 Bildschirm");
+    const v1 = wsOpen(`${W}?game=quiet&room=W1`); await v1.next("welcome");
+    const v2 = wsOpen(`${W}?game=quiet&room=W1&as=spectator`); await v2.next("welcome");
+    v2.j({ t: "chat", text: "hallo" }); assert.equal((await v2.next("error")).code, "not_allowed", "Zuschauer chatten nicht");
+    for (const w of [t1, t2, f1, f2, q1, sc, v1, v2]) w.close();
+    ok("Relay: Teams nur vom Host, höchstens N Teams, gleich groß; Zuschauer aus; Bildschirme begrenzt; Zuschauer ohne Chat");
     for (const w of [o1, o2, s1, s2, k1, k2, k3, k4, p1, p2, n1, n2]) w.close();
 
     // ---------------- Teil 3: Server-API ----------------
@@ -125,6 +176,8 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
 
     assert.equal((await patch(game.id, { settings: { players: { min: 2, max: 12 } } })).status, 403, "mehr als 8 Spieler = Pro");
     assert.equal((await patch(game.id, { settings: { reconnect: 300 } })).status, 403, "5 min = Pro");
+    assert.equal((await patch(game.id, { settings: { lbReset: "weekly" } })).status, 403, "Neustart = Pro");
+    assert.equal((await patch(game.id, { settings: { teamCount: 6 } })).status, 403, "mehr als 4 Teams = Pro");
     g = await (await patch(game.id, { settings: { join: "link", afterStart: "open", chatOpen: true, theme: "x" } })).json();
     assert.deepEqual(g.settings.saved.sort(), ["afterStart", "chatOpen", "join"]);
     assert.equal(g.settings.values.join, "link");
@@ -175,7 +228,7 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     const questions = await ed.$$eval("#settings .gs-row", (rows) => rows.filter((r) => r.offsetParent && !r.closest("details:not([open])")).map((r) => r.querySelector(".gs-q").textContent));
     assert.deepEqual(questions, ["How many players?", "How do friends join?", "Someone comes after the start?", "Can players chat?", "Leaderboard counts for"]);
     assert.equal(await ed.isDisabled("#gsSave"), true);
-    assert.equal(await ed.locator("#settings .pro-lock").count(), 2, "Pro-Schloss am Feld: 32 Spieler, 5 min");
+    assert.equal(await ed.locator("#settings .pro-lock").count(), 3, "Pro-Schloss am Feld: 32 Spieler, 5 min, Bestenliste neu starten");
     assert.equal(await ed.locator("#settings input[type=color], #stage, iframe").count(), 0, "kein Design, keine Vorschau");
     await ed.click('#settings [data-val="link"]');
     await ed.selectOption("#gs-players-max", "4");
@@ -197,6 +250,30 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     await ed.click('#gsIdeas [data-idea="teams"] button');
     assert.match(await ed.evaluate(() => navigator.clipboard.readText()), /teams/);
     ok("Edit-Seite: Vorlage + fünf Fragen, More options, Pro-Schloss am Feld, speichert nur Angefasstes, Ideen mit Prompt");
+
+    // Spiel mit Teams, Zügen und Timer: passende Fragen, Vorlage "team game"
+    const tg = await (await fetch(B + "/api/games?title=Teams", { method: "POST", headers: { ...H, "content-type": "text/html" },
+      body: "<!doctype html><title>Teams</title><script>Multiplayer.join().then(r => { r.makeTeams(); r.setTurnOrder(); r.startTimer('round'); });</script>" })).json();
+    await ed.goto(`${B}/games/${tg.id}/edit#settings`);
+    await ed.waitForSelector("#gsSummary");
+    assert.match(await ed.textContent("#gsSummary"), /team game.*2 teams/);
+    const q2 = await ed.$$eval("#settings .gs-row", (rows) => rows.filter((r) => !r.closest("details")).map((r) => r.querySelector(".gs-q").textContent));
+    assert.deepEqual(q2, ["How many players?", "How do friends join?", "Someone comes after the start?", "How do teams work?", "How long is a round?", "Time per turn"]);
+    await ed.selectOption("#gs-teamCount", "3"); await ed.click('#settings [data-val="host"]'); await ed.selectOption("#gs-roundTime", "45"); await ed.click('#settings [data-val="30"]');
+    await ed.click("#gsSave");
+    await ed.waitForFunction(() => /New lobbies use these settings/.test(document.getElementById("toasts")?.textContent || ""));
+    const tgv = (await (await fetch(`${B}/api/games/${tg.id}`, { headers: H })).json()).settings.values;
+    assert.deepEqual([tgv.teamCount, tgv.teamPick, tgv.roundTime, tgv.turnTime], [3, "host", 45, 30]);
+    // Im Spiel: makeTeams() nimmt 3 Teams, startTimer("round") 45 s, Zug-Timer läuft
+    const tp = await browser.newPage(); tp.on("pageerror", (e) => errors.push(e.message));
+    await tp.goto(tg.url);
+    await tp.waitForFunction(() => window.Multiplayer && document.readyState === "complete");
+    const r = await tp.evaluate(async () => { const room = await Multiplayer.join({ room: "TEAMS" }); window.r2 = room;
+      room.makeTeams(); room.setTurnOrder(); room.startTimer("round", 10);
+      await new Promise((res) => setTimeout(res, 600));
+      return { teams: room.settings.teams.count, round: Math.round(room.timer("round").duration / 1000), turn: Math.round(room.timer("turn")?.duration / 1000) }; });
+    assert.deepEqual(r, { teams: 3, round: 45, turn: 30 });
+    ok("Teams-Spiel: Fragen zu Teams, Runde und Zügen; im Spiel gelten Rundenzeit, Zugzeit und Anzahl Teams");
 
     // Singleplayer: nichts einzustellen, aber Ideen
     const solo = await (await fetch(B + "/api/games?title=Solo", { method: "POST", headers: { ...H, "content-type": "text/html" }, body: "<!doctype html><title>Solo</title><p>solo</p>" })).json();

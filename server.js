@@ -260,6 +260,8 @@ setInterval(() => {
 const gameLimits = (gameId) => { const g = store.gameById(gameId), u = g && store.userById(g.ownerId); return limitsFor(u && u.plan); };
 const leaderboards = createLeaderboards({
   store, limitsFor: gameLimits,
+  // Game settings: Wertung, automatischer Neustart, erlaubter Bereich (lib/game-settings.js)
+  rulesFor: (gameId) => { const g = store.gameById(gameId); return g ? gameSettings.leaderboardRules(settingsOfGame(g)) : {}; },
   cleanName: (n, max) => {
     if (isOffensive(String(n || ""), mod.settings().blockedWords || [])) return "";
     return cleanText(n || "", max, []).replace(/\[link removed\]/g, "").trim(); // Beleidigungen: Name wird abgelehnt
@@ -1707,6 +1709,10 @@ async function handle(req, res) {
           const l = limitsFor(user.plan), cap = l.relay.maxPlayersPerRoom;
           if (wanted && wanted.players && Number(wanted.players.max) > cap) return fail(res, 403, `More than ${cap} players per lobby is part of Pro.`);
           if (wanted && wanted.reconnect === 300 && l.plan !== "pro") return fail(res, 403, "Keeping a spot for 5 minutes is part of Pro.");
+          if (wanted && ["daily", "weekly", "monthly"].includes(wanted.lbReset) && !l.leaderboard.autoReset) return fail(res, 403, "Starting the leaderboard fresh every day, week or month is part of Pro.");
+          if (wanted && Number(wanted.teamCount) > l.party.maxTeams) return fail(res, 403, `More than ${l.party.maxTeams} teams is part of Pro.`);
+          if (wanted && Number(wanted.watchers) > l.party.maxSpectatorsPerRoom) return fail(res, 403, `More than ${l.party.maxSpectatorsPerRoom} watchers per lobby is part of Pro.`);
+          if (wanted && Number(wanted.screens) > l.party.maxScreensPerRoom) return fail(res, 403, `More than ${l.party.maxScreensPerRoom} screens per lobby is part of Pro.`);
           // Nur Einstellungen für das, was das Spiel nutzt: Singleplayer nur Bestenliste, ohne Bestenliste keine lb*-Werte
           const blocks = blocksOf(game), multi = typeOf(game) === "multiplayer", lb = blocks.includes("leaderboard");
           if (wanted !== null && !multi && !lb) return json(res, 409, { error: "This singleplayer game has no settings yet. Add multiplayer or a leaderboard first." });

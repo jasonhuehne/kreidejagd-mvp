@@ -22,6 +22,8 @@
   const JOIN = [["same", "One lobby", "Everyone who opens the link lands in the same lobby."], ["code", "Room code", "Each group gets its own lobby with a short code and a link."], ["link", "Invite link", "Each group gets its own lobby; friends join with the link only."]];
   const AFTER = [["lock", "Can't join", "Once the game starts, nobody new gets in. Players who drop out still get back in."], ["watch", "Watches", "Latecomers watch until the next round."], ["open", "Plays along", "Latecomers join the running game."]];
   const CHAT = [["off", "No", "No chat in this game."], ["lobby", "In the lobby", "Players can talk while they wait. The chat closes when the game starts."], ["always", "Always", "Players can talk in the lobby and during the game."]];
+  const PICK = [["players", "Players choose", "Players pick their own team."], ["host", "Host decides", "Only the host (or the game) puts players into teams."]];
+  const SECS = (n) => n >= 60 ? `${n / 60} min` : `${n} s`;
   const SCOPE = [["game", "Whole game", "All lobbies, kept permanently."], ["lobby", "Each lobby", "Only this lobby, gone when it closes."], ["both", "Both", "Tabs “This lobby” and “All time”."]];
 
   function summary(v, uses, multi) {
@@ -29,7 +31,8 @@
     const join = { same: "everyone lands in one lobby", code: "friends join with a room code", link: "friends join with an invite link" }[v.join];
     const late = { lock: "latecomers wait for the next game", watch: "latecomers watch", open: "latecomers play along" }[v.afterStart];
     const chat = uses("chat") ? { off: "no chat", lobby: "chat in the lobby", always: "chat is always on" }[v.chat] + (v.kidSafe && v.chat !== "off" ? " (kid-safe)" : "") : null;
-    return [`${v.players.min === v.players.max ? v.players.max : `${v.players.min}–${v.players.max}`} players`, join, late, chat].filter(Boolean).join(", ") + ".";
+    const teams = uses("teams") ? `${v.teamCount} teams` : null;
+    return [`${v.players.min === v.players.max ? v.players.max : `${v.players.min}–${v.players.max}`} players`, teams, join, late, chat].filter(Boolean).join(", ") + ".";
   }
 
   function mount(box, g, { api, limits }) {
@@ -47,6 +50,15 @@
       return el("div", {}, seg, hint);
     }
     const check = (key, label) => { const cb = el("input", { type: "checkbox", id: "gs-" + key, checked: !!v[key] }); cb.addEventListener("change", () => set(key, cb.checked)); return el("label", { class: "gs-check" }, cb, el("span", { textContent: label })); };
+    // Auswahlliste mit Zahlen; Werte über der Grenze des Plans ausgegraut mit "(Pro)"
+    function pick(key, values, label, max = Infinity) {
+      const s = el("select", { id: "gs-" + key, "aria-label": key });
+      for (const n of values) s.append(el("option", { value: n, textContent: label(n) + (n > max ? " (Pro)" : ""), disabled: n > max }));
+      s.value = String(v[key]);
+      s.addEventListener("change", () => set(key, +s.value));
+      return s;
+    }
+    const lock = (show, label, hint) => (show ? UI.proLock(label, hint) : null);
     const row = (q, control, note) => el("div", { class: "gs-row" }, el("div", { class: "gs-q", textContent: q }), el("div", {}, control, note ? el("small", { class: "gs-hint", textContent: note }) : null));
 
     function players() {
@@ -69,6 +81,16 @@
         parts.push(row("How many players?", players()));
         parts.push(row("How do friends join?", choice("join", JOIN)));
         parts.push(row("Someone comes after the start?", choice("afterStart", AFTER)));
+        if (uses("teams")) parts.push(row("How do teams work?", el("div", {},
+          el("div", { class: "gs-inline" }, pick("teamCount", [2, 3, 4, 5, 6, 7, 8], (n) => `${n} teams`, S.caps.maxTeams), lock(S.caps.maxTeams < 8, "Up to 8 teams", "Up to 8 teams per game.")),
+          el("div", { style: "margin-top:10px" }, choice("teamPick", PICK)), check("teamBalance", "Keep teams the same size"))));
+        if (uses("timer")) parts.push(row("How long is a round?", pick("roundTime", [0, 15, 30, 45, 60, 90, 120, 180], (n) => n ? SECS(n) : "The game decides"),
+          "Used for timers your game starts without a time, and always for the timer called “round”."));
+        if (uses("turns")) parts.push(row("Time per turn", choice("turnTime", [[0, "No limit"], [15, "15 s"], [30, "30 s"], [60, "1 min"], [120, "2 min"]]),
+          v.turnTime ? "When time is up, it's the next player's turn." : null));
+        if (uses("spectate") || v.afterStart === "watch") parts.push(row("Can friends watch?", el("div", {},
+          el("div", { class: "gs-inline" }, choice("watchers", [0, 5, 10, 20, 50].filter((n) => n <= S.caps.maxWatchers).map((n) => [n, n ? `Up to ${n}` : "No"])), lock(S.caps.maxWatchers < 50, "Up to 50", "Up to 50 watchers per lobby.")),
+          v.watchers && uses("chat") && v.chat !== "off" ? check("spectatorChat", "Watchers can chat") : null)));
         if (uses("chat")) parts.push(row("Can players chat?", el("div", {}, choice("chat", CHAT), v.chat !== "off" ? check("kidSafe", "Kid-safe chat: hide phone numbers, emails and usernames") : null)));
       }
       if (uses("leaderboard")) parts.push(row("Leaderboard counts for", choice("lbScope", SCOPE)));
@@ -88,6 +110,17 @@
       if (multi && uses("chat") && v.chat !== "off") {
         more.push(row("Chat slow mode", choice("slowMode", [[0, "Off"], [5, "5 s"], [10, "10 s"]]), "Time each player waits between two messages."));
         if (uses("lobby") || uses("chat")) more.push(row("Chat window", check("chatOpen", "Starts open (otherwise a small bar to click)")));
+      }
+      if (multi && uses("screen")) more.push(row("Screens per lobby", el("div", { class: "gs-inline" }, choice("screens", [1, 2, 3, 4].filter((n) => n <= S.caps.maxScreens).map((n) => [n, String(n)])),
+        lock(S.caps.maxScreens < 4, "Up to 4", "Up to 4 big screens per lobby.")), "Big screens (TV, laptop) that show the game. They don't count as players."));
+      if (uses("leaderboard")) {
+        more.push(row("Best score is", choice("lbOrder", [["auto", "Game decides"], ["high", "Highest"], ["low", "Lowest"]]), v.lbOrder === "low" ? "For times: the fastest wins." : null));
+        more.push(row("Start the leaderboard fresh", el("div", { class: "gs-inline" }, choice("lbReset", [["never", "Never"], ["daily", "Every day"], ["weekly", "Every week"], ["monthly", "Every month"]].filter(([r]) => S.caps.lbReset.includes(r))),
+          lock(S.caps.lbReset.length < 4, "Daily, weekly, monthly", "Start the leaderboard fresh every day, week or month.")), v.lbReset !== "never" ? "New day starts at midnight UTC, weeks on Monday." : null));
+        const num = (key, ph) => { const i = el("input", { type: "number", id: "gs-" + key, placeholder: ph, value: v[key] == null ? "" : String(v[key]), style: "width:110px" });
+          i.addEventListener("change", () => set(key, i.value === "" ? null : Number(i.value))); return i; };
+        more.push(row("Allowed scores", el("div", { class: "gs-inline" }, el("span", { textContent: "From" }), num("lbMin", "no limit"), el("span", { textContent: "to" }), num("lbMax", "no limit")),
+          "Scores outside this range are refused, so nobody can post made-up numbers."));
       }
       if (uses("leaderboard")) more.push(row("Leaderboard on screen", choice("lbShow", [["manual", "When the game shows it"], ["always", "Always, in the corner"]])));
       const details = el("details", { class: "gs-more", id: "gsMore", open: box.querySelector("#gsMore")?.open || false }, el("summary", { textContent: "More options" }), ...more);

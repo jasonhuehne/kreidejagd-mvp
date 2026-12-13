@@ -57,6 +57,8 @@
  *   room.makeTeams(["red", "blue"])                // nur Host: Spieler gleichmäßig und zufällig verteilen
  *   room.newSeed() / room.random("deck") / room.shuffle(array, "deck")  // gemeinsamer Zufall, überall gleich
  *   room.setTurnOrder(ids?) / room.turn / room.isMyTurn / room.nextTurn() / room.onTurn(id => …)
+ *     // Game settings "Time per turn": Timer "turn" läuft automatisch, danach ist der Nächste dran (room.timeLeft("turn"))
+ *     // Ohne Sekunden nimmt room.startTimer(name) die Rundenzeit aus den Game settings; makeTeams() deren Anzahl Teams
  *
  * Bestenliste (dauerhaft, pro Spiel, ohne Account; pro Name zählt der Bestwert):
  *   const lb = Multiplayer.leaderboard("main", { order: "desc" })   // "asc" z. B. für Zeiten
@@ -123,7 +125,9 @@
     chat_off: "Chat is turned off for this game (Game settings on the game's edit page).",
     chat_lobby_only: "Chat is only open in the lobby for this game; it closes when the game starts (Game settings).",
     not_enough_players: (m) => `The game can't start yet: it needs at least ${m.min} players (Game settings).`,
-    not_allowed: (m) => `The host isn't allowed to ${m.what} players in this game (Game settings).`,
+    not_allowed: (m) => m.what === "pick teams" ? "Only the host can pick teams in this game (Game settings)." : m.what === "chat as a watcher" ? "Watchers can't chat in this game (Game settings)." : `The host isn't allowed to ${m.what} players in this game (Game settings).`,
+    too_many_teams: (m) => `This game allows at most ${m.max} teams (Game settings). Use room.settings.teams.count.`,
+    team_full: (m) => `That team is full: teams are kept even, at most ${m.max} players each (Game settings).`,
   };
   // Spiel-Einstellungen, die die Plattform vor dem Beitritt mitgibt (window.HOST_INFO.settings); im Raum kommen sie vom Server
   const hostSettings = () => ((global.HOST_INFO && global.HOST_INFO.settings) || null);
@@ -264,16 +268,25 @@
             if (left > 5) { timerTimeouts.set(name, setTimeout(ring, left)); return; } // Uhr wurde nachjustiert
             timerFired.set(name, t.ends);
             emit(timerListeners, name);
+            if (name === "turn" && turnTime() && host === (me && me.id) && state[TURN]) room.nextTurn();
           }, Math.max(0, t.ends - serverNow())));
         }
       }
-      function checkTurn() { const t = currentTurn(); if (t !== lastTurn) { lastTurn = t; if (t) emit(turnListeners, t); } }
+      // Game settings "Time per turn": der Host startet bei jedem Zugwechsel den Timer "turn"; läuft er ab, geht es weiter
+      const turnTime = () => (settings && settings.turnTime > 0 ? settings.turnTime : 0);
+      function checkTurn() {
+        const t = currentTurn();
+        if (t === lastTurn) return;
+        lastTurn = t;
+        if (t && turnTime() && host === (me && me.id)) room.startTimer("turn", turnTime());
+        if (t) emit(turnListeners, t);
+      }
       // ----- Abgaben -----
       function subOf(key) { let s = subs.get(key); if (!s) { s = { revealed: false, d: {}, hidden: new Set() }; subs.set(key, s); } return s; }
       const subFrom = (v) => ({ revealed: !!v.revealed, d: { ...(v.d || {}) }, hidden: new Set(v.hidden || []) });
       const hasSub = (s, id) => !!s && (Object.prototype.hasOwnProperty.call(s.d, id) || s.hidden.has(id));
       // ----- Teams ("$team:<peerId>" im Raumzustand, ein Schlüssel pro Spieler: keine Überschneidungen) -----
-      const TEAM = "$team:";
+      const TEAM = "$team:", TEAM_NAMES = ["red", "blue", "green", "yellow", "purple", "orange", "pink", "teal"];
       const teamOf = (id) => state[TEAM + id] || null;
       // ----- Gemeinsamer Zufall: gleicher Name + gleicher Seed = gleiche Zahlen auf allen Geräten -----
       const seedOf = (label) => `${state.$seed || roomId}:${label || ""}`;
@@ -335,7 +348,8 @@
           for (const id of playerIds()) { const t = teamOf(id); if (t) (out[t] || (out[t] = [])).push(id); }
           return out;
         },
-        makeTeams(names = ["red", "blue"]) {
+        // Ohne Namen: so viele Teams wie in den Game settings (room.settings.teams.count), sonst zwei
+        makeTeams(names = TEAM_NAMES.slice(0, Math.max(2, (settings && settings.teams && settings.teams.count) || 2))) {
           const ids = room.shuffle(playerIds(), "teams:" + Date.now()), changes = {};
           for (const k of Object.keys(state)) if (k.startsWith(TEAM)) changes[k] = null;
           ids.forEach((id, i) => { changes[TEAM + id] = String(names[i % names.length]); });
@@ -367,7 +381,11 @@
         get qrUrl() { return `${room.joinUrl}.svg`; },
         qrSvg() { return global.QR ? global.QR.svg(room.joinUrl, { title: "QR code to join" }) : ""; }, // QR-Code als <svg>-Text
         now() { return serverNow(); },
-        startTimer(name, seconds) { const ms = Math.max(0, Number(seconds) || 0) * 1000; room.setState({ [TIMER + name]: { ends: Math.round(serverNow() + ms), duration: ms } }); },
+        // Ohne Sekunden: Rundenzeit aus den Game settings. Hat der Ersteller sie festgelegt, gilt sie für den Timer "round" immer.
+        startTimer(name, seconds) {
+          const rt = settings && settings.roundTime > 0 ? settings.roundTime : 0;
+          if (rt && (seconds == null || (name === "round" && (settings.fixed || []).includes("roundTime")))) seconds = rt;
+          const ms = Math.max(0, Number(seconds) || 0) * 1000; room.setState({ [TIMER + name]: { ends: Math.round(serverNow() + ms), duration: ms } }); },
         pauseTimer(name) { const t = state[TIMER + name]; if (t && !t.paused) room.setState({ [TIMER + name]: { paused: true, left: timerLeft(name), duration: t.duration } }); },
         resumeTimer(name) { const t = state[TIMER + name]; if (t && t.paused) room.setState({ [TIMER + name]: { ends: Math.round(serverNow() + (t.left || 0)), duration: t.duration } }); },
         stopTimer(name) { room.setState({ [TIMER + name]: null }); },
