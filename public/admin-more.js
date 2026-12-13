@@ -191,11 +191,6 @@
   const localInput = (t) => { if (!t) return ""; const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
   async function loadJams() {
     const d = await api("/api/admin/jams");
-    const a = d.announcement || {};
-    if (!$("#annText").closest(".form").contains(document.activeElement)) {
-      $("#annOn").checked = !!a.on; $("#annText").value = a.text || ""; $("#annLink").value = a.link || ""; $("#annLinkText").value = a.linkText || "";
-    }
-    $("#annNow").textContent = (d.banner ? `Bar shows: “${d.banner.text}”.` : "The bar is off.") + (d.current ? ` Menu highlights the jam “${d.current.title}”.` : " No jam in the menu right now.");
     $("#jamRows").replaceChildren(...(d.jams.length ? d.jams.map(j => h("tr", { "data-jam": j.slug },
       h("td", {}, h("strong", {}, j.title), h("div", { class: "muted small mono" }, "/jams/" + j.slug)),
       h("td", { class: "mono" }, j.tag),
@@ -245,15 +240,64 @@
       UI.toast("Blog draft created. Check it and publish.");
     } catch (err) { UI.fail(b, err.message); }
   });
+  // ---------- Ankündigungs-Banner ----------
+  let ann_ = null;
+  const ANN_PHASE = { live: ["active", "Live"], scheduled: ["open", "Scheduled"], ended: ["closed", "Ended"], off: ["closed", "Off"] };
+  const ANN_STYLE = { news: "News", jam: "Colorful", warning: "Heads-up" };
+  async function loadAnnouncements() {
+    const d = await api("/api/admin/announcements");
+    const n = d.live.length;
+    $("#nAnnounce").hidden = !n; $("#nAnnounce").textContent = n;
+    $("#annLiveNow").textContent = n ? `Visitors see “${d.live[0].text}”${n > 1 ? ` (and ${n - 1} more after closing it)` : ""}.` : "No banner is showing right now.";
+    $("#annRows").replaceChildren(...(d.announcements.length ? d.announcements.map(a => h("tr", { "data-ann": a.id },
+      h("td", {}, h("strong", {}, a.text), a.link ? h("div", { class: "muted small mono" }, `${a.linkText || "Learn more"} → ${a.link}`) : null),
+      h("td", { class: "small" }, ANN_STYLE[a.style] || a.style),
+      h("td", { class: "small" }, a.startsAt || a.endsAt ? [a.startsAt ? when(a.startsAt) : "now", " – ", a.endsAt ? when(a.endsAt) : "open end"].join("") : "Always"),
+      h("td", {}, pill(...ANN_PHASE[a.phase])),
+      h("td", {}, h("button", { class: "btn small act-edit", onclick: () => editAnn(a) }, "Edit"),
+        h("button", { class: "btn small", onclick: () => act(async () => { await post(`/api/admin/announcements/${a.id}`, { on: !a.on }, "PUT"); await loadAnnouncements(); }, a.on ? "Banner turned off" : "Banner turned on") }, a.on ? "Turn off" : "Turn on"),
+        h("button", { class: "btn small ghost", onclick: async () => {
+          if (!await UI.confirm(`Delete the announcement “${a.text}”?`, { ok: "Delete", danger: true })) return;
+          act(async () => { await api(`/api/admin/announcements/${a.id}`, { method: "DELETE" }); if (ann_ && ann_.id === a.id) $("#annEditor").hidden = true; await loadAnnouncements(); }, "Announcement deleted");
+        } }, "Delete")),
+    )) : [h("tr", {}, h("td", { colspan: 5, class: "muted" }, "No announcements yet. Create the first one."))]));
+  }
+  function annPreview() {
+    const style = $("#annStyle").value, text = $("#annText").value.trim() || "Your announcement text", link = $("#annLink").value.trim();
+    $("#annPreview").replaceChildren(h("div", { class: "announce announce-" + style }, h("div", { class: "wrap row" },
+      style === "jam" ? h("span", { class: "jam-dot", "aria-hidden": "true" }) : null,
+      h("span", { class: "announce-text" }, text),
+      link ? h("span", { class: "announce-link" }, ($("#annLinkText").value.trim() || "Learn more") + " →") : null,
+      h("span", { class: "spacer" }), h("span", { class: "announce-close", "aria-hidden": "true", style: "display:grid;place-items:center" }, "✕"))));
+  }
+  function editAnn(a) {
+    ann_ = a || null;
+    $("#annEditor").hidden = false;
+    $("#annTitleH").textContent = a ? "Edit announcement" : "New announcement";
+    $("#annText").value = a ? a.text : ""; $("#annLink").value = a ? a.link : ""; $("#annLinkText").value = a ? a.linkText : "";
+    $("#annStart").value = localInput(a && a.startsAt); $("#annEnd").value = localInput(a && a.endsAt);
+    $("#annStyle").value = a ? a.style : "news"; $("#annOn").checked = a ? a.on : true;
+    annPreview(); $("#annText").focus();
+  }
+  for (const id of ["#annText", "#annLink", "#annLinkText", "#annStyle"]) $(id).addEventListener("input", annPreview);
+  $("#annNew").addEventListener("click", () => editAnn(null));
+  $("#annClose").addEventListener("click", () => { $("#annEditor").hidden = true; ann_ = null; });
   $("#annSave").addEventListener("click", async (e) => {
     const b = e.currentTarget;
+    const body = { text: $("#annText").value, link: $("#annLink").value, linkText: $("#annLinkText").value, style: $("#annStyle").value, on: $("#annOn").checked,
+      startsAt: $("#annStart").value ? new Date($("#annStart").value).getTime() : null, endsAt: $("#annEnd").value ? new Date($("#annEnd").value).getTime() : null };
     try {
-      const d = await post("/api/admin/announcement", { on: $("#annOn").checked, text: $("#annText").value, link: $("#annLink").value, linkText: $("#annLinkText").value }, "PUT");
-      UI.done(b); UI.toast(d.announcement.on ? "Announcement is live" : "Announcement saved (off)"); loadJams();
+      const d = ann_ ? await post(`/api/admin/announcements/${ann_.id}`, body, "PUT") : await post("/api/admin/announcements", body);
+      await loadAnnouncements();
+      const a = (await api("/api/admin/announcements")).announcements.find(x => x.id === d.announcement.id) || d.announcement;
+      editAnn(a); UI.done(b);
+      UI.toast(a.phase === "live" ? "Banner is live" : a.phase === "scheduled" ? `Banner scheduled for ${when(a.startsAt)}` : a.phase === "ended" ? "Saved. The end time has passed, so it doesn't show." : "Saved (off)");
     } catch (err) { UI.fail(b, err.message); }
   });
+  for (const g of document.querySelectorAll("[data-goto]")) g.addEventListener("click", () => document.querySelector(`#tabs button[data-tab="${g.dataset.goto}"]`).click());
 
   loaders.mail = loadMail;
   loaders.blog = loadBlog;
   loaders.jams = loadJams;
+  loaders.announcements = loadAnnouncements;
 })();

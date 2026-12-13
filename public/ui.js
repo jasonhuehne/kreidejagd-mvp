@@ -253,21 +253,39 @@
     const head = document.querySelector("header.site");
     if (head) head.after(bar); else document.body.prepend(bar);
   }
-  // Ankündigungsleiste unter dem Header (Admin > Jams: eigene Ankündigung oder offener Jam); schließbar, bleibt zu bis zur nächsten
+  // Ankündigungs-Banner direkt unter der Navigation (Admin > Announcements). Immer höchstens eines: das neueste,
+  // das der Besucher noch nicht weggeklickt hat. Weggeklickt bleibt weg, bis eine neue Ankündigung kommt.
   const BANNER_KEY = "ui-banner-closed";
+  function closedBanners() {
+    let v = null;
+    try { v = localStorage.getItem(BANNER_KEY); } catch { /* privat */ }
+    if (!v) return [];
+    try { const a = JSON.parse(v); return Array.isArray(a) ? a.map(String) : [String(a)]; } catch { return [v]; } // alt: eine ID als Text
+  }
+  function showBanner(b, head) {
+    const close = el("button", { type: "button", class: "announce-close", "aria-label": "Close announcement", title: "Close", textContent: "✕" });
+    const bar = el("div", { class: "announce announce-" + (b.style || "news"), id: "announce", role: "region", "aria-label": "Announcement", "data-id": b.id },
+      el("div", { class: "wrap row" },
+        b.style === "jam" ? el("span", { class: "jam-dot", "aria-hidden": "true" }) : null,
+        el("span", { class: "announce-text", textContent: b.text }),
+        b.link ? el("a", { class: "announce-link", href: b.link, textContent: (b.linkText || "Learn more") + " →", ...(/^https:/.test(b.link) && !b.link.startsWith(location.origin) ? { rel: "noopener" } : {}) }) : null,
+        el("span", { class: "spacer" }), close));
+    close.onclick = () => {
+      try { localStorage.setItem(BANNER_KEY, JSON.stringify([...closedBanners().filter((x) => x !== b.id), b.id].slice(-30))); } catch { /* privat */ }
+      bar.remove();
+    };
+    (document.getElementById("viewAs") || head).after(bar);
+  }
   function announcementBar() {
     const head = document.querySelector("header.site");
     if (!head) return;
     const inAdmin = location.pathname.startsWith("/admin");
-    fetch("/api/announcement").then((r) => (r.ok ? r.json() : {})).then(({ banner: b, jam }) => {
+    fetch("/api/announcement").then((r) => (r.ok ? r.json() : {})).then(({ banners, banner, jam }) => {
       jamNow(jam);
-      if (inAdmin || !b || !b.text || localStorage.getItem(BANNER_KEY) === b.id || document.getElementById("announce")) return;
-      const close = el("button", { type: "button", class: "btn small ghost", "aria-label": "Close announcement", textContent: "✕" });
-      const bar = el("div", { class: "announce", id: "announce", role: "region", "aria-label": "Announcement" },
-        el("div", { class: "wrap row" }, el("span", { class: "announce-text", textContent: b.text }),
-          b.link ? el("a", { class: "announce-link", href: b.link, textContent: (b.linkText || "Learn more") + " →" }) : null, el("span", { class: "spacer" }), close));
-      close.onclick = () => { try { localStorage.setItem(BANNER_KEY, b.id); } catch { /* privat */ } bar.remove(); };
-      (document.getElementById("viewAs") || head).after(bar);
+      if (inAdmin || document.getElementById("announce")) return;
+      const closed = closedBanners();
+      const b = (banners || (banner ? [banner] : [])).find((x) => x && x.text && !closed.includes(x.id));
+      if (b) showBanner(b, head);
     }).catch(() => {});
   }
   // Laufender Game Jam: eigener Menüpunkt mit seinem Namen, bunt hervorgehoben; verschwindet nach dem Ende

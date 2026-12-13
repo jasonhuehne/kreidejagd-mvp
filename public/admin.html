@@ -52,6 +52,8 @@
   .cat-billing { background: var(--warn-soft); color: var(--warn); } .cat-mail, .cat-content { background: #e8eef8; color: #2f5596; }
   .linkish { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; cursor: pointer; }
   .linkish:hover { color: var(--signal-deep); }
+  .form label.qe-check { display: flex; gap: 8px; align-items: center; font-weight: 600; } .form label.qe-check input { width: auto; }
+  .announce-prev .announce { border: 1.5px solid var(--ink); border-radius: var(--radius-sm); overflow: hidden; } .announce-prev .announce:not(.announce-jam) { animation: none; } .announce-prev .announce .wrap { padding-left: 14px; padding-right: 10px; }
   .form { display: grid; gap: 12px; } .form label { display: grid; gap: 4px; font-weight: 600; font-size: 14px; } .form input, .form select, .form textarea { font-weight: 400; width: 100%; }
   .form textarea { font-family: var(--mono); font-size: 14px; }
   .row-btns { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -87,6 +89,7 @@
       <button data-tab="mail">Mail</button>
       <button data-tab="blog">Blog</button>
       <button data-tab="jams">Jams</button>
+      <button data-tab="announcements">Announcements <span class="n" id="nAnnounce" hidden></span></button>
     </div>
 
     <section data-panel="overview">
@@ -251,19 +254,34 @@
       </div>
     </section>
 
-    <section data-panel="jams" hidden>
-      <div class="card" style="margin-bottom:18px">
-        <h2>Announcement bar</h2>
-        <p class="muted small">Shows under the header on every page (not in games). Visitors can close it. An open jam shows up by itself as a colorful menu item with its name, so you don't need the bar for that.</p>
+    <section data-panel="announcements" hidden>
+      <p class="muted small" style="margin:0 0 14px">Banners show right under the navigation on every page (not in games and not here in the admin). Visitors can close a banner, and it stays closed for them. One banner at a time: the newest live one they haven't closed. To show news again to everyone, create a new announcement instead of editing the old one.</p>
+      <div class="filters"><button class="btn primary" id="annNew" type="button">New announcement</button><span class="muted small" id="annLiveNow"></span></div>
+      <div class="card"><table><thead><tr><th>Announcement</th><th>Style</th><th>When</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="annRows"></tbody></table></div>
+      <div class="card" id="annEditor" hidden style="margin-top:18px">
+        <h2 id="annTitleH">New announcement</h2>
         <div class="form">
-          <label class="qe-check"><input type="checkbox" id="annOn"> Show my own announcement</label>
-          <label>Text <span class="muted small">(max. 200 characters)</span><input type="text" id="annText" maxlength="200"></label>
+          <label>Text <span class="muted small">(max. 200 characters)</span><input type="text" id="annText" maxlength="200" placeholder="New: game jams! Make a game in 48 hours."></label>
           <div class="cols"><label>Link <span class="muted small">(optional, https://… or /path)</span><input type="text" id="annLink" maxlength="300" placeholder="/jams"></label>
-          <label>Link text <input type="text" id="annLinkText" maxlength="40" placeholder="Learn more"></label></div>
-          <div class="row-btns"><button class="btn primary" id="annSave" type="button">Save</button></div>
-          <p class="muted small" id="annNow"></p>
+          <label>Link text <span class="muted small">(optional)</span><input type="text" id="annLinkText" maxlength="40" placeholder="Learn more"></label></div>
+          <div class="cols">
+            <label>Starts <span class="muted small">(optional, empty = now)</span><input type="datetime-local" id="annStart"></label>
+            <label>Ends <span class="muted small">(optional, empty = until you turn it off)</span><input type="datetime-local" id="annEnd"></label>
+          </div>
+          <label>Style <select id="annStyle"><option value="news">News (green)</option><option value="jam">Colorful (like the jam menu item)</option><option value="warning">Heads-up (yellow, e.g. maintenance)</option></select></label>
+          <label class="qe-check"><input type="checkbox" id="annOn" checked> On</label>
+          <p class="muted small" style="margin:0">Preview. Times above are your local time.</p>
+          <div id="annPreview" class="announce-prev"></div>
+          <div class="row-btns">
+            <button class="btn primary" id="annSave" type="button">Save</button>
+            <button class="btn ghost" id="annClose" type="button">Close</button>
+          </div>
         </div>
       </div>
+    </section>
+
+    <section data-panel="jams" hidden>
+      <p class="muted small" style="margin:0 0 14px">An open jam shows up by itself as a colorful menu item with its name. For extra news, use <button class="linkish" type="button" data-goto="announcements">Announcements</button>.</p>
       <div class="filters"><button class="btn primary" id="jamNew" type="button">New jam</button><a class="btn small ghost" href="/jams" target="_blank">Open jams page</a></div>
       <div class="card"><table><thead><tr><th>Jam</th><th>Tag</th><th>When</th><th>Status</th><th>Entries</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="jamRows"></tbody></table></div>
       <div class="card" id="jamEditor" hidden style="margin-top:18px">
@@ -328,7 +346,7 @@ const ACTIONS = { report: "Report", "auto-hide": "Taken offline automatically", 
   "game-upload": "Game uploaded", "game-update": "New version", "game-title": "Title changed", "game-visibility": "Visibility changed", "game-address": "Address changed", "game-delete-own": "Game deleted by owner",
   "mail-direct": "Email sent", "mail-draft": "Mail drafted", "newsletter-send": "Newsletter sent", "mail-notice": "Service notice sent", subscribe: "Newsletter on", unsubscribe: "Newsletter off",
   "post-create": "Post created", "post-edit": "Post edited", "post-publish": "Post published", "post-unpublish": "Post unpublished", "post-delete": "Post deleted",
-  "jam-create": "Jam created", "jam-edit": "Jam edited", "jam-publish": "Jam published", "jam-unpublish": "Jam unpublished", "jam-delete": "Jam deleted", "announce-on": "Announcement on", "announce-off": "Announcement off" };
+  "jam-create": "Jam created", "jam-edit": "Jam edited", "jam-publish": "Jam published", "jam-unpublish": "Jam unpublished", "jam-delete": "Jam deleted", "announce-on": "Announcement on", "announce-off": "Announcement off", "announce-create": "Announcement created", "announce-edit": "Announcement edited", "announce-delete": "Announcement deleted" };
 let reasons = {}, overview = null, tab = "overview";
 
 // Kleiner DOM-Helfer: Texte immer per textContent, damit Titel/Meldungen keinen Code einschleusen
@@ -684,7 +702,7 @@ const loaders = { overview: loadOverview, reports: loadReports, games: loadGames
 async function refresh(auto = false) {
   await loadOverview().catch(() => {});
   // Audit-Log nicht automatisch neu laden (sonst springt "Load more" zurück)
-  if (tab !== "overview" && !(auto && (tab === "audit" || tab === "mail" || tab === "blog" || tab === "jams"))) await loaders[tab]().catch((e) => console.warn(e));
+  if (tab !== "overview" && !(auto && (tab === "audit" || tab === "mail" || tab === "blog" || tab === "jams" || tab === "announcements"))) await loaders[tab]().catch((e) => console.warn(e));
 }
 $("#tabs").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-tab]"); if (!b) return;
