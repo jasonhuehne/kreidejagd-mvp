@@ -71,7 +71,7 @@
       };
       return el("div", {}, el("div", { class: "gs-inline" }, el("span", { textContent: "From" }), sel("min", 1), el("span", { textContent: "to" }), sel("max", 1),
         cap < 32 ? UI.proLock(`Up to 32 players`, `Lobbies with up to 32 players.`) : null),
-        S.saved.includes("players") || dirty.has("players") ? null : el("small", { class: "gs-hint", textContent: "Suggested for your game. Until you save, numbers in your game's code count." }));
+        S.saved.includes("players") || dirty.has("players") ? null : el("small", { class: "gs-hint", id: "gs-players-hint", textContent: (S.fromCode || []).includes("players") ? "From your game's code. Save here to change it without a new upload." : "Suggested for your game." }));
     }
 
     function render() {

@@ -274,7 +274,7 @@ const games = createGames({
   blockedWords: () => mod.settings().blockedWords || [],
   uploadsPaused: () => mod.settings().killSwitch,
   // genutzte Bausteine und fremde Server (für Admin und Spielseite) bei jedem Upload neu erkennen
-  checkUpload: (draft, files) => ({ ...mod.checkUpload(draft, files), blocks: detectBlocks(files), codeHosts: hostsIn(files, OWN_HOSTS) }),
+  checkUpload: (draft, files) => ({ ...mod.checkUpload(draft, files), blocks: detectBlocks(files), codeSettings: gameSettings.fromCode(files), codeHosts: hostsIn(files, OWN_HOSTS) }),
   afterSave: (g) => { if (mod.offlineReason(g)) relay.closeGame(g.id); covers.afterUpload(g); },
   tagsChanged: (g, tags, vis) => jams.tagsChanged(g, tags, vis),
 });
@@ -384,6 +384,29 @@ function makeUrl(g, req) { return `${appUrl(req)}/make?game=${g.id}`; }
 
 // Spiel-Einstellungen (lib/game-settings.js): Vorlage aus dem Spieltyp + im Dashboard Gespeichertes, gekappt auf den Plan
 const settingsOfGame = (g) => gameSettings.effectiveSettings(g, blocksOf(g), gameLimits(g.id));
+// Game settings speichern (Dashboard und Connector). wanted: alle gespeicherten Werte (Dashboard) bzw. nur Änderungen (merge,
+// Connector: "max. 6 Spieler" lässt den Rest stehen). null = zurück zur Vorlage. Pro-Werte nur mit Pro, sonst GameError 403.
+function saveSettings(user, game, wanted, { merge = false } = {}) {
+  const l = limitsFor(user.plan), cap = l.relay.maxPlayersPerRoom;
+  if (wanted !== null && (typeof wanted !== "object" || Array.isArray(wanted))) throw new GameError(400, "Settings must be an object.");
+  if (wanted && wanted.players && Number(wanted.players.max) > cap) throw new GameError(403, `More than ${cap} players per lobby is part of Pro.`);
+  if (wanted && wanted.reconnect === 300 && l.plan !== "pro") throw new GameError(403, "Keeping a spot for 5 minutes is part of Pro.");
+  if (wanted && ["daily", "weekly", "monthly"].includes(wanted.lbReset) && !l.leaderboard.autoReset) throw new GameError(403, "Starting the leaderboard fresh every day, week or month is part of Pro.");
+  if (wanted && Number(wanted.teamCount) > l.party.maxTeams) throw new GameError(403, `More than ${l.party.maxTeams} teams is part of Pro.`);
+  if (wanted && Number(wanted.watchers) > l.party.maxSpectatorsPerRoom) throw new GameError(403, `More than ${l.party.maxSpectatorsPerRoom} watchers per lobby is part of Pro.`);
+  if (wanted && Number(wanted.screens) > l.party.maxScreensPerRoom) throw new GameError(403, `More than ${l.party.maxScreensPerRoom} screens per lobby is part of Pro.`);
+  // Nur Einstellungen für das, was das Spiel nutzt: Singleplayer nur Bestenliste, ohne Bestenliste keine lb*-Werte
+  const blocks = blocksOf(game), multi = typeOf(game) === "multiplayer", lb = blocks.includes("leaderboard");
+  if (wanted !== null && !multi && !lb) throw new GameError(409, "This singleplayer game has no settings yet. Add multiplayer or a leaderboard first.");
+  if (wanted && merge) wanted = { ...(gameSettings.savedOf(game) || {}), ...wanted };
+  let clean = wanted === null ? null : gameSettings.sanitizeSettings(wanted, cap);
+  if (clean) clean = Object.fromEntries(Object.entries(clean).filter(([k]) => (k.startsWith("lb") ? lb : multi)));
+  if (clean && !Object.keys(clean).length) clean = null;
+  if (wanted !== null && !clean && Object.keys(wanted).length && !gameSettings.sanitizeSettings(wanted, cap)) throw new GameError(400, "These settings aren't valid.");
+  store.updateGame(game.id, { settings: clean, ui: null });
+  return store.gameById(game.id);
+}
+
 // Für die fertigen Ansichten des SDK (Lobby, Chat, Bestenliste), nur die, die das Spiel nutzt
 const viewUi = (g, eff = settingsOfGame(g)) => uiForBlocks(gameSettings.toUi(eff.values), blocksOf(g));
 
@@ -1706,21 +1729,7 @@ async function handle(req, res) {
         // Spiel-Einstellungen ("Game settings"). null = zurück zur Vorlage. Alte Customize-Schalter (ui) werden übersetzt.
         const wanted = b.settings !== undefined ? b.settings : b.ui !== undefined ? (b.ui === null ? null : gameSettings.fromUi(sanitizeUi(b.ui)) || {}) : undefined;
         if (wanted !== undefined) {
-          const l = limitsFor(user.plan), cap = l.relay.maxPlayersPerRoom;
-          if (wanted && wanted.players && Number(wanted.players.max) > cap) return fail(res, 403, `More than ${cap} players per lobby is part of Pro.`);
-          if (wanted && wanted.reconnect === 300 && l.plan !== "pro") return fail(res, 403, "Keeping a spot for 5 minutes is part of Pro.");
-          if (wanted && ["daily", "weekly", "monthly"].includes(wanted.lbReset) && !l.leaderboard.autoReset) return fail(res, 403, "Starting the leaderboard fresh every day, week or month is part of Pro.");
-          if (wanted && Number(wanted.teamCount) > l.party.maxTeams) return fail(res, 403, `More than ${l.party.maxTeams} teams is part of Pro.`);
-          if (wanted && Number(wanted.watchers) > l.party.maxSpectatorsPerRoom) return fail(res, 403, `More than ${l.party.maxSpectatorsPerRoom} watchers per lobby is part of Pro.`);
-          if (wanted && Number(wanted.screens) > l.party.maxScreensPerRoom) return fail(res, 403, `More than ${l.party.maxScreensPerRoom} screens per lobby is part of Pro.`);
-          // Nur Einstellungen für das, was das Spiel nutzt: Singleplayer nur Bestenliste, ohne Bestenliste keine lb*-Werte
-          const blocks = blocksOf(game), multi = typeOf(game) === "multiplayer", lb = blocks.includes("leaderboard");
-          if (wanted !== null && !multi && !lb) return json(res, 409, { error: "This singleplayer game has no settings yet. Add multiplayer or a leaderboard first." });
-          let clean = wanted === null ? null : gameSettings.sanitizeSettings(wanted, cap);
-          if (clean) clean = Object.fromEntries(Object.entries(clean).filter(([k]) => (k.startsWith("lb") ? lb : multi)));
-          if (clean && !Object.keys(clean).length) clean = null;
-          if (wanted !== null && !clean && Object.keys(wanted).length && !gameSettings.sanitizeSettings(wanted, cap)) return fail(res, 400, "These settings aren't valid.");
-          store.updateGame(game.id, { settings: clean, ui: null });
+          try { saveSettings(user, game, wanted); } catch (e) { if (e instanceof GameError) return fail(res, e.status, e.message); throw e; }
         }
         if (b.commentsOff !== undefined) store.updateGame(game.id, { commentsOff: !!b.commentsOff });
         const hide = b.hideBanner !== undefined ? b.hideBanner : b.hideMakeYourOwn; // hideMakeYourOwn: alter Name, gleiche Bedeutung
@@ -1872,6 +1881,8 @@ const mcp = createMcpHandler({
   guide: (req) => guideText(appUrl(req)),
   baseUrl: appUrl,
   metrics,
+  // Game settings per Satz im Chat ("max. 6 Spieler"): nur die genannten Werte ändern sich
+  setSettings: (user, gameId, settings) => saveSettings(user, games.owned(user, gameId), settings, { merge: settings !== null }),
 });
 
 const relay = attachRelay(server, {

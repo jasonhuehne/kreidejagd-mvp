@@ -307,6 +307,20 @@ When the host changes (`onHost`), the new host continues from `room.state`; noth
 
 **Without the {{SITE_NAME}} blocks** (Claude preview): pick a host deterministically (lowest id among you and `peers()`), and the host puts the shared game into its own presence. Use `room.setState` when it exists, this fallback otherwise.
 
+**Game settings come from the creator, not from your code:** the creator sets players per lobby, how friends join, latecomers, chat, teams, watchers and round/turn time on the game's edit page, and the server enforces them. Read them from `room.settings` instead of hard-coding numbers, so a change there works without a new upload:
+
+```js
+const s = room.settings;                       // null in the chat preview
+const max = s ? s.players.max : 6;             // e.g. "Waiting for players (3/6)"
+if (s && s.chat === "off") hideChatButton();
+if (room.isHost && room.makeTeams) room.makeTeams();     // host splits players into the creator's team count
+room.startTimer("round");                      // uses the creator's round time
+```
+
+Numbers you put into `lobby({ minPlayers, maxPlayers })` are the starting values until the creator saves their own. When the user later asks for a rule ("max 6 players", "no chat", "kid-safe chat", "3 teams", "30 seconds per turn"), don't change the code: call `update_game` with only `settings` (e.g. `{ players: { min: 2, max: 6 } }`, `{ chat: "off" }`, `{ kidSafe: true }`). Only the values you pass change; the game keeps its link and running lobbies keep their old rules.
+
+**Own lobby screen:** if the game draws its own lobby instead of `Multiplayer.lobby()`, show the player count against `room.settings.players`, let only the host start (`room.isHost`), start with `room.setLobby({ started: true, locked: true })` and show the server's answer: with too few players it says `not_enough_players`.
+
 ## Limits (the server enforces them)
 
 {{MAX_PLAYERS}} players per room (screens and spectators don't count; up to {{MAX_SCREENS}} screens and {{MAX_SPECTATORS}} spectators per room). Messages up to {{MAX_MESSAGE_KB}} KB, about {{MSGS_PER_SECOND}} per second per player (more are dropped). Presence up to {{MAX_PRESENCE_KB}} KB, shared state up to {{STATE_KB}} KB, chat lines up to {{CHAT_CHARS}} characters and {{CHAT_PER_SECOND}} per second. Rooms without any message for {{IDLE_MIN}} minutes close. Design for these numbers; never work around them by sending more often.
@@ -324,7 +338,7 @@ When the host changes (`onHost`), the new host continues from `room.state`; noth
 
 ## Publishing
 
-- **With the {{SITE_NAME}} connector:** when the user says to put the game online, call `publish_game` and give them the link. Single file: pass `html`. Several files: pass `files`, a list of `{ path, content, encoding }` including `index.html` (text as is, images and sounds as base64 with `encoding: "base64"`). For changes later use `update_game` with the same id: send only the files that changed (`html` replaces index.html, `remove_files` deletes files). The link stays the same. Both tools return the game's page too (cover picture, description, likes, comments): share it when the user wants feedback. Always pass `description` (1-2 inviting sentences: what players do, for how many) and `tags` (2-5 short words like `party`, `quiz`, `drawing`) that you write yourself from the game, so it looks good on its page and on Discover without extra work for the user. Pass them to `update_game` to change them later.
+- **With the {{SITE_NAME}} connector:** when the user says to put the game online, call `publish_game` and give them the link. Single file: pass `html`. Several files: pass `files`, a list of `{ path, content, encoding }` including `index.html` (text as is, images and sounds as base64 with `encoding: "base64"`). For changes later use `update_game` with the same id: send only the files that changed (`html` replaces index.html, `remove_files` deletes files). The link stays the same. Both tools return the game's page too (cover picture, description, likes, comments): share it when the user wants feedback. Always pass `description` (1-2 inviting sentences: what players do, for how many) and `tags` (2-5 short words like `party`, `quiz`, `drawing`) that you write yourself from the game, so it looks good on its page and on Discover without extra work for the user. Pass them to `update_game` to change them later. To change Game settings (players, chat, teams, timers …) pass `settings` to `update_game`; they apply to new lobbies without a new upload.
 - **Own address (Pro plan only):** by default a game gets a random link like `/g/k7m2xq9p/`. If the user asks for a specific name or link, pass `address` (e.g. `"star-hunt"`) to `publish_game` or `update_game`: 3 to 30 characters, only a-z, 0-9 and hyphens, not taken and not reserved. After a change only the new address and the random link work; links with the old address stop working, so share the new link. On the free plan the call fails with a message about Pro: then publish without `address` and tell the user.
 - **Who can play:** `visibility` is `"public"` (default, listed on Discover), `"unlisted"` (only people with the link) or `"private"` (Pro plan only: only people with the secret link that the tool returns; the creator can make a new secret link in the dashboard, which stops the old one). For private games always share the exact returned link, and use only relative paths for files (`img/star.png`, not `/img/star.png`), because the secret part of the link sits in the path.
 - **No account yet:** the first time the user wants to publish, tell them to create a free account at {{BASE_URL}}/login (one email, no password). Players never need an account.

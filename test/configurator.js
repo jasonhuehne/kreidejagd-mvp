@@ -51,6 +51,15 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     e = S.effectiveSettings({ settings: { reconnect: 300 } }, ["teams"], pro);
     assert.equal(e.preset.id, "teams"); assert.equal(e.values.reconnect, 300); assert.deepEqual(e.caps.reconnect, [20, 60, 300]);
     assert.deepEqual(S.effectiveSettings({ ui: { lobby: { newLobby: false } } }, ["lobby"], free).saved, ["join"], "alte Customize-Werte zählen als gespeichert");
+    // Startwerte aus dem Code: zwischen Vorlage und Dashboard
+    const code = S.fromCode([["index.html", Buffer.from("<script>Multiplayer.lobby({ minPlayers: 3, maxPlayers: 5 })</script>")], ["a.png", Buffer.from("maxPlayers: 9")]]);
+    assert.deepEqual(code, { players: { min: 3, max: 5 } });
+    assert.equal(S.fromCode([["index.html", Buffer.from("<p>hi</p>")]]), null);
+    e = S.effectiveSettings({ codeSettings: code }, ["lobby"], free);
+    assert.deepEqual([e.values.players, e.fromCode], [{ min: 3, max: 5 }, ["players"]]);
+    e = S.effectiveSettings({ codeSettings: code, settings: { players: { min: 2, max: 4 } } }, ["lobby"], free);
+    assert.deepEqual([e.values.players, e.fromCode], [{ min: 2, max: 4 }, []], "Dashboard gewinnt gegen den Code");
+    assert.equal(S.effectiveSettings({ codeSettings: { players: { max: 20 } } }, ["lobby"], free).values.players.max, 8, "Code auf den Plan gekappt");
     assert.deepEqual(S.toUi({ join: "same", afterStart: "open", chat: "off", chatOpen: true, lbScope: "lobby", lbShow: "always" }),
       { lobby: { invite: "code", newLobby: false, lockOnStart: false, chat: false }, chat: { open: true }, leaderboard: { scope: "lobby", show: "always" } });
     assert.equal(kidSafeText("ruf an 0176 1234567 oder mail kid@example.com, @cool_kid, add me on Snapchat, 1200 Punkte"),
@@ -224,7 +233,8 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     ed.on("pageerror", (e) => errors.push(e.message));
     await ed.goto(`${B}/customize?game=${game.id}`);
     await ed.waitForSelector("#settings .gs-row");
-    assert.match(await ed.textContent("#gsSummary"), /Set up as a multiplayer game.*2–8 players, friends join with a room code/);
+    assert.match(await ed.textContent("#gsSummary"), /Set up as a multiplayer game.*1–8 players, friends join with a room code/, "minPlayers: 1 aus dem Code");
+    assert.match(await ed.textContent("#gs-players-hint"), /From your game's code/);
     const questions = await ed.$$eval("#settings .gs-row", (rows) => rows.filter((r) => r.offsetParent && !r.closest("details:not([open])")).map((r) => r.querySelector(".gs-q").textContent));
     assert.deepEqual(questions, ["How many players?", "How do friends join?", "Someone comes after the start?", "Can players chat?", "Leaderboard counts for", "Scores so far"]);
     assert.equal(await ed.locator("section#leaderboard").count(), 0, "kein eigener Abschnitt Leaderboard mehr");
@@ -237,12 +247,12 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     await ed.click("#gs-kidSafe");
     await ed.click("#gsMore summary");
     await ed.click('#settings [data-val="10"]');
-    assert.match(await ed.textContent("#gsSummary"), /2–4 players, friends join with an invite link.*\(kid-safe\)/);
+    assert.match(await ed.textContent("#gsSummary"), /1–4 players, friends join with an invite link.*\(kid-safe\)/);
     await ed.click("#gsSave");
     await ed.waitForFunction(() => /New lobbies use these settings/.test(document.getElementById("toasts")?.textContent || ""));
     g = await (await fetch(`${B}/api/games/${game.id}`, { headers: H })).json();
     assert.deepEqual({ join: g.settings.values.join, players: g.settings.values.players, kidSafe: g.settings.values.kidSafe, slowMode: g.settings.values.slowMode },
-      { join: "link", players: { min: 2, max: 4 }, kidSafe: true, slowMode: 10 });
+      { join: "link", players: { min: 1, max: 4 }, kidSafe: true, slowMode: 10 });
     assert.deepEqual(g.settings.saved.sort(), ["join", "kidSafe", "players", "slowMode"], "nur Angefasstes wird gespeichert");
     await ed.click("#gsReset");
     await ed.waitForFunction(() => /suggested settings/.test(document.getElementById("toasts")?.textContent || ""));
