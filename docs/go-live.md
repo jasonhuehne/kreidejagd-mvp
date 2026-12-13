@@ -58,6 +58,28 @@ und schreibt ins Log, was.
 2. `flyctl secrets set RESEND_API_KEY=re_… MAIL_FROM="Hostjam <login@hostjam.io>"`, danach `ALLOW_NO_MAIL` entfernen, falls gesetzt (`flyctl secrets unset ALLOW_NO_MAIL`).
 3. Testen: mit einer fremden Adresse anmelden, Mail kommt von login@hostjam.io.
 
+### 4b. Anmelden mit Google (optional, aus bis die Schlüssel gesetzt sind)
+
+Ohne `GOOGLE_CLIENT_ID` und `GOOGLE_CLIENT_SECRET` fehlt der Knopf „Continue with Google“ einfach, der Mail-Link geht immer.
+Wir fragen nur `openid email` ab (Google-Konto-ID, E-Mail, ob bestätigt): das sind keine „sensiblen“ Scopes, eine
+Sicherheitsprüfung durch Google ist nicht nötig. Nur wenn Logo und App-Name auf Googles Auswahlseite erscheinen sollen,
+prüft Google die Marke (Brand Verification, meist wenige Tage).
+
+1. ☐ [console.cloud.google.com](https://console.cloud.google.com) → neues Projekt „Hostjam“.
+2. ☐ **Google Auth Platform → Branding**: App-Name „Hostjam“, Support-Mail, Logo (optional), Startseite `https://hostjam.io`,
+   Datenschutz `https://hostjam.io/legal/privacy`, Nutzungsbedingungen `https://hostjam.io/legal/terms`, autorisierte Domain `hostjam.io`.
+3. ☐ **Audience**: User type **External**, danach **Publish app** („In production“). Im Testmodus können sich nur eingetragene Testnutzer anmelden.
+4. ☐ **Data Access**: Scopes `openid` und `.../auth/userinfo.email` (nichts weiter).
+5. ☐ **Clients → Create client** → Typ **Web application**, Name „Hostjam Web“.
+   - Authorized redirect URI: `https://hostjam.io/auth/google/callback` (für die Fly-Demo zusätzlich `https://spielhafen-demo-jh.fly.dev/auth/google/callback`).
+   - Authorized JavaScript origins bleiben leer (wir leiten serverseitig weiter).
+6. `flyctl secrets set GOOGLE_CLIENT_ID=….apps.googleusercontent.com GOOGLE_CLIENT_SECRET=GOCSPX-…`
+7. Testen: abmelden, /login → „Continue with Google“. Ein bestehender Account mit derselben (bei Google bestätigten) Adresse
+   wird verknüpft, sonst entsteht ein neuer. Im Konto unter Sign-in steht „Google connected“ mit „Disconnect“.
+
+Die Adresse in der Weiterleitung kommt aus `BASE_URL`/`APP_ORIGIN`; sie muss exakt mit der eingetragenen Redirect-URI übereinstimmen.
+Fehlt nur einer der beiden Werte, startet der Server nicht und sagt, was fehlt.
+
 ## 5. Backups außer Haus
 
 1. ☐ Cloudflare R2 (10 GB gratis): Bucket `hostjam-backups`, API-Token mit Schreibrecht auf diesen Bucket.

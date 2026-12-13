@@ -14,6 +14,10 @@
   form input { width: 100%; }
   form .btn { width: 100%; }
   #msg .notice { text-align: left; }
+  .google-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; margin-top: 22px; background: #fff; color: #1f1f1f; border: 1px solid #747775; }
+  .google-btn:hover { background: #f6f8f6; color: #1f1f1f; }
+  .or-line { display: flex; align-items: center; gap: 12px; margin: 16px 0 -8px; color: var(--muted); font-size: 14px; }
+  .or-line::before, .or-line::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
   .devlink { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 </style>
 </head>
@@ -25,6 +29,7 @@
     <img class="m" id="face" src="/img/mascot.svg" alt="">
     <h1>Sign in or sign up</h1>
     <p class="muted" style="margin:0">We'll email you a sign-in link. No password needed. Your players never need an account.</p>
+    {{GOOGLE_LOGIN}}
     <form id="f">
       <label class="field">Email
         <input type="email" id="email" required placeholder="you@example.com" autocomplete="email">
@@ -43,6 +48,17 @@
   const qs = new URLSearchParams(location.search);
   const show = (text, cls) => { msg.replaceChildren(UI.el("div", { class: "notice " + (cls || ""), textContent: text })); return msg.firstChild; };
   if (qs.has("expired")) show("This sign-in link has expired or was already used. Just request a new one.", "err");
+  // Mit Google: Ziel und Herkunftsspiel mitgeben, Fehler nach der Rückkehr erklären
+  const gb = document.getElementById("googleBtn");
+  if (gb) {
+    const p = new URLSearchParams();
+    if (qs.get("next")) p.set("next", qs.get("next"));
+    try { const ref = sessionStorage.getItem("ref"); if (ref) p.set("ref", ref); } catch {}
+    if ([...p].length) gb.href = "/auth/google?" + p;
+  }
+  const GOOGLE_ERR = { cancelled: "Google sign-in was cancelled. Try again or use your email.", state: "That Google sign-in took too long or came from another tab. Please try again.",
+    unverified: "Your Google account's email address isn't verified. Verify it with Google or sign in with an email link.", failed: "Google sign-in didn't work right now. Please try again or use your email." };
+  if (GOOGLE_ERR[qs.get("google")]) show(GOOGLE_ERR[qs.get("google")], "err");
   if (qs.has("blocked")) { show("This account is blocked. Contact support if you think this is a mistake.", "err"); document.getElementById("face").src = "/img/mascot-sad.svg"; }
   document.getElementById("f").addEventListener("submit", async (e) => {
     e.preventDefault();
