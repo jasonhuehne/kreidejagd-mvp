@@ -53,6 +53,8 @@ async function startServer(dataDir) {
     for (let i = 0; i < 50; i++) await up(otto, "Filler " + i, SP("Filler " + i));
     // Likes machen "Doodle Duel" beliebt
     for (const h of [pia, otto]) assert.equal((await fetch(B + `/api/page/game/${draw.id}/like`, { method: "POST", headers: { ...h, "content-type": "application/json" }, body: JSON.stringify({ on: true }) })).status, 200);
+    // Ein Like für "Solo Puzzle": sein Tag soll vor dem gleich häufigen "quiz" stehen
+    assert.equal((await fetch(B + `/api/page/game/${solo.id}/like`, { method: "POST", headers: { ...pia, "content-type": "application/json" }, body: JSON.stringify({ on: true }) })).status, 200);
     const get = async (q) => (await fetch(B + "/api/discover" + q)).json();
 
     let d = await get("");
@@ -67,7 +69,9 @@ async function startServer(dataDir) {
     assert.equal(d.games[0].title, "Filler 49");
     d = await get("?tag=party");
     assert.deepEqual(d.games.map(g => g.id).sort(), [quiz.id, draw.id].sort());
-    assert.deepEqual(d.tags.slice(0, 1), [{ tag: "party", games: 2 }], "häufigste Tags zuerst");
+    assert.deepEqual(d.tags.slice(0, 1), [{ tag: "party", games: 2 }], "beliebteste Tags zuerst");
+    assert.deepEqual(d.tags.map(t => t.tag), ["party", "drawing", "puzzle", "quiz"], "gespielte/gelikte Tags vor gleich häufigen");
+    assert.ok(d.tags.length <= 10);
     d = await get("?type=singleplayer&q=puzzle");
     assert.deepEqual(d.games.map(g => g.id), [solo.id]);
     d = await get("?q=doodle");
