@@ -12,9 +12,10 @@ const path = require("path");
 const ROOT = path.join(__dirname, "..");
 // Port-Bereich pro Suite (je 700 Ports, test/port.js wählt daraus 600). Alles bleibt unter 32768, dem Beginn der
 // Linux-Ports für ausgehende Verbindungen und listen(0): Sonst kann ein Test-Server auf einen schon belegten Port treffen.
-const portBase = (i) => { const p = 4000 + i * 700; if (p + 700 > 32768) throw new Error("Zu viele Suiten für die Test-Ports"); return p; };
+// Jede Suite bekommt 650 Ports (test/port.js nutzt 600 davon), alles unterhalb der Linux-Ephemeral-Ports ab 32768: reicht für 48 Suiten
+const portBase = (i) => { const p = 1100 + i * 650; if (p + 600 > 32768) throw new Error("Zu viele Suiten für die Test-Ports"); return p; };
 const ALL = ["discover", "qr", "make-own", "metrics", "store", "backup", "betrieb", "konto", "limits", "hosting", "moderation", "chat-upload", "multi-file", "security", "oauth", "bausteine", "leaderboard",
-  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten", "bezahlung", "privat", "kontoseite", "aufraeumen", "einspruch", "entwickler", "spielbearbeiten", "party", "jams", "ankuendigungen", "google-login", "fremde-apis"];
+  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten", "bezahlung", "privat", "kontoseite", "aufraeumen", "einspruch", "entwickler", "spielbearbeiten", "party", "jams", "ankuendigungen", "google-login", "fremde-apis", "faq"];
 const SLOW = ["ui", "spielseiten", "onboarding", "hosting", "demo-spiel"]; // langsamste zuletzt in der Liste = zuerst gestartet
 const SDK = ["fremde-apis", "party", "bausteine", "leaderboard", "configurator", "hosting", "demo-spiel", "vorlage", "wortfilter", "security", "multi-file", "privat", "qr", "make-own"];
 const DASHBOARD = ["ui", "hosting", "multi-file", "pro-vorteile", "address", "leaderboard", "onboarding", "privat", "kontoseite", "spielbearbeiten", "qr", "make-own"];
@@ -44,7 +45,7 @@ const RULES = [
   [/^public\/(customize|game-tools)\.js$|^public\/game-edit\.html$/, ["configurator", "spielbearbeiten", "spielseiten", "ui", "jams"]],
   [/^public\/(discover|game-page|profile)\.html$/, ["google-login", "discover", "spielseiten", "pro-vorteile", "fehlerseiten", "kontoseite", "spielbearbeiten", "qr", "make-own"]],
   [/^public\/example-game\.html$/, ["hosting"]],
-  [/^public\/(index|developers)\.html$/, ["ui", "onboarding", "fehlerseiten", "entwickler"]],
+  [/^public\/(index|developers)\.html$/, ["ui", "onboarding", "fehlerseiten", "entwickler", "faq"]],
   [/^public\/login\.html$/, ["google-login", "security", "ui", "rechtsseiten", "metrics"]],
   [/^public\/verify\.html$/, ["security", "ui"]],
   [/^public\/join\.html$/, ["party"]],

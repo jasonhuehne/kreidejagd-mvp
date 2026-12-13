@@ -425,6 +425,8 @@ function onboardingOf(user) {
 // Preise nur aus lib/limits.js: im HTML als {{PRO_PRICE}} ($9/month or $79/year), {{PRO_PRICE_MONTHLY}}, {{PRO_PRICE_YEARLY}}
 const PRICE_TEXT = priceText();
 const PRICE_VARS = { BOTH: PRICE_TEXT.both, MONTHLY: PRICE_TEXT.monthly, YEARLY: PRICE_TEXT.yearly };
+// FAQ der Startseite (lib/faq.js): Akkordeon + FAQPage-JSON-LD, einmal beim Start gerendert
+const FAQ = require("./lib/faq").render({ site: CONFIG.siteName, price: PRICE_TEXT.both });
 // Free und Pro nebeneinander (Planvergleich im Dashboard); Werte nur aus lib/limits.js
 function planOverview() {
   const out = {};
@@ -529,7 +531,7 @@ function serveStatic(req, res, rel, meta = null) {
     if (ext === ".html" && meta) data = data.toString("utf8").replace(/<title>[^<]*<\/title>/, () => `<title>${esc(meta.title)}</title>`).replace("</head>", () => (meta.head || "") + "</head>");
     if (ext === ".html") data = data.toString("utf8").replace("{{HEADER}}", () => PARTIALS.header).replace("{{FOOTER}}", () => PARTIALS.footer)
       .replaceAll("{{SITE_NAME_LC}}", CONFIG.siteName.toLowerCase()).replaceAll("{{SITE_NAME}}", CONFIG.siteName).replace(/\{\{PRO_PRICE(?:_([A-Z]+))?\}\}/g, (m, k) => PRICE_VARS[k || "BOTH"] || m)
-      .replace("{{GOOGLE_LOGIN}}", () => GOOGLE_BUTTON);
+      .replace("{{GOOGLE_LOGIN}}", () => GOOGLE_BUTTON).replace("{{FAQ}}", () => FAQ.html).replace("{{FAQ_JSONLD}}", () => FAQ.jsonld);
     res.writeHead(200, { "content-type": MIME[ext] || "application/octet-stream", "cache-control": "no-cache", ...APP_SECURITY_HEADERS });
     res.end(data);
   });
