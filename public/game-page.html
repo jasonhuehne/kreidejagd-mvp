@@ -150,7 +150,7 @@ async function load() {
   $("#external").textContent = ext.length ? "This game talks to outside services, which can see your IP address: " + ext.slice(0, 8).join(", ") + (ext.length > 8 ? " and " + (ext.length - 8) + " more" : "") + "." : "";
   // Jam-Tag führt zur Jam-Seite (Teilnahme an einem Game Jam)
   $("#tags").replaceChildren(...UI.typeTag(G), ...(G.tags || []).map((t) => { const j = (G.jams || []).find((x) => x.tag === t);
-    return j ? UI.el("a", { class: "gtag jam", href: "/jams/" + j.slug, title: "Entry in the game jam “" + j.title + "”", textContent: t + " · jam entry" }) : UI.el("span", { class: "gtag", textContent: t }); }));
+    return j ? UI.el("a", { class: "gtag jam", href: "/jams/" + j.slug, title: "Entry in the game jam “" + j.title + "”", textContent: t + " · jam entry" }) : UI.el("a", { class: "gtag", href: "/discover?tag=" + encodeURIComponent(t), title: "More games tagged #" + t, textContent: t }); }));
   $("#play").href = G.url;
   $("#make").hidden = !G.make; if (G.make) $("#make").href = G.make;
   $("#reportGame").href = "/report?game=" + G.id;
