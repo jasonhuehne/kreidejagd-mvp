@@ -204,6 +204,26 @@ async function startServer(dataDir) {
     assert.equal(await fp.locator(`.game[data-id="${free.id}"] .pop .pro-lock`).count(), 1, "Free: Boost mit Pro-Schloss im Menü");
     ok("Boost im Menü immer sichtbar mit Pro-Zeichen; laufenden Boost auf anderes Spiel umlegen (gleiche Endzeit); Wartezeit nur account-weit");
 
+    // Ungelistetes Spiel (Fall "Color Rush"): Boost/"Move boost here" sichtbar, aber ausgegraut mit Grund, Klick erklärt es
+    const hidden = await (await fetch(B + "/api/games?title=Color%20Rush", { method: "POST", headers: { ...pia, "content-type": "text/html" }, body: "<!doctype html><title>Color Rush</title><p>x</p>" })).json();
+    assert.equal((await call(pia, "PATCH", `/api/games/${hidden.id}`, { visibility: "unlisted" })).status, 200);
+    rb = await call(pia, "POST", `/api/games/${hidden.id}/boost`, { move: true });
+    assert.equal(rb.status, 409); assert.match((await rb.json()).error, /Only public games can be boosted\. “Color Rush” is unlisted; make it public first\./);
+    const hc = `.game[data-id="${hidden.id}"]`;
+    await page.goto(B + "/dashboard");
+    await page.click(`${hc} details.menu > summary`);
+    assert.match(await page.textContent(`${hc} .pop .boost.blocked`), /Move boost here.*Public games only/s, "Grund direkt im Menü");
+    assert.equal(await page.getAttribute(`${hc} .pop .boost`, "aria-disabled"), "true");
+    await page.click(`${hc} .pop .boost`, { force: true }); // aria-disabled: Playwright klickt sonst nicht, echte Nutzer schon
+    await page.waitForFunction(() => /“Color Rush” is unlisted\. Only public games can be boosted/.test(document.getElementById("toasts").textContent));
+    assert.equal(await page.locator("dialog.ui-dlg[open]").count(), 0, "kein Bestätigungsdialog");
+    for (const url of [`/games/${hidden.id}`, `/games/${hidden.id}/edit`]) {
+      await page.goto(B + url);
+      await page.waitForSelector(".boost.blocked");
+      assert.match(await page.textContent(".boost.blocked"), /Public games only/, `ausgegrauter Boost auf ${url}`);
+    }
+    ok("Ungelistetes Spiel: Boost ausgegraut mit Grund (Menü, Spielseite, Edit-Seite), Klick erklärt, API-Meldung klar");
+
     assert.deepEqual(errors, []);
     ok("keine JavaScript-Fehler");
     console.log("\nAlle Prüfungen bestanden.");

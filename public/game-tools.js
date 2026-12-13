@@ -102,14 +102,18 @@
   function boost(g, ctx, { small = true, menu = false } = {}) {
     const limits = ctx.limits, perks = limits.perks || {}, hours = limits.boostHours || 24;
     // Im Menü immer sichtbar (Jason 2026-12-12): Free = Pro-Hinweis beim Klick, laufender Boost = umlegen
-    const blocked = g.visibility !== "public" ? "Only public games can be boosted. Make it public first." : g.status && g.status !== "active" ? "Only games that are online can be boosted." : null;
-    if (!menu && blocked) return null;
+    // Nicht boostbar (privat/ungelistet oder nicht online): Knopf bleibt sichtbar, aber ausgegraut mit Grund (sonst wirkt es kaputt)
+    const vis = g.visibility === "unlisted" ? "unlisted" : "private";
+    const blocked = g.visibility !== "public" ? { why: `“${g.title}” is ${vis}. Only public games can be boosted, because boosts show on Discover. Make it public first.`, short: "Public games only" }
+      : g.status && g.status !== "active" ? { why: `“${g.title}” isn't online right now. Only online games can be boosted.`, short: "Game is offline" } : null;
     if (!perks.boost) return UI.proLock("Boost", `Put “${g.title}” at the top of Discover for ${hours} hours.`);
-    if (g.boostedUntil && g.boostedUntil > Date.now()) return menu ? el("span", { class: "menunote", role: "menuitem", textContent: `Boosted · ${hoursLeft(g.boostedUntil)} left` }) : boostedPill(g);
+    if (g.boostedUntil && g.boostedUntil > Date.now() && !blocked) return menu ? el("span", { class: "menunote", role: "menuitem", textContent: `Boosted · ${hoursLeft(g.boostedUntil)} left` }) : boostedPill(g);
     const running = limits.boostActive && limits.boostActive.id !== g.id ? limits.boostActive : null;
-    const b = UI.proMark(el("button", { type: "button", class: "btn boost" + (small ? " small" : ""), role: menu ? "menuitem" : null, title: `Shows “${g.title}” at the top of Discover for ${hours} hours, marked as boosted. One boost at a time; you can move it to another game any time.`, textContent: running ? "Move boost here" : "Boost" }));
+    const b = UI.proMark(el("button", { type: "button", class: "btn boost" + (small ? " small" : "") + (blocked ? " blocked" : ""), role: menu ? "menuitem" : null, "aria-disabled": blocked ? "true" : null,
+      title: blocked ? blocked.why : `Shows “${g.title}” at the top of Discover for ${hours} hours, marked as boosted. One boost at a time; you can move it to another game any time.`, textContent: running ? "Move boost here" : "Boost" }));
+    if (blocked) b.append(el("span", { class: "why", textContent: blocked.short }));
     b.addEventListener("click", async () => {
-      if (blocked) { UI.toast(blocked, "info"); return; }
+      if (blocked) { UI.toast(blocked.why, "info"); return; }
       const q = running ? `Move your boost from “${running.title}” to “${g.title}”? It keeps running for the ${hoursLeft(running.until)} that are left, then ends as planned.`
         : `Boost “${g.title}”? It shows at the top of Discover for ${hours} hours, marked as boosted. You have one boost at a time and can move it to another game any time.`;
       if (!await UI.confirm(q, { ok: running ? "Move boost" : "Boost now" })) return;
