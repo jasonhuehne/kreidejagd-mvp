@@ -62,9 +62,13 @@
     }[st] || ["red", "Offline", ""];
     return el("span", { class: "lamp " + color, title: hint, textContent: text });
   }
-  // Pixel avatar for a username (no profile pictures: nothing to upload, nothing to moderate)
-  function avatar(handle, size = 32) {
-    return el("img", { class: "avatar", src: thumb("u:" + String(handle).toLowerCase()), alt: "", width: size, height: size });
+  // Avatar for a username: the own profile picture if there is one (pic = URL from the API), else the pixel avatar.
+  // Falls back to the pixel avatar if the picture can't be loaded (removed by the team, account blocked …).
+  function avatar(handle, size = 32, pic = null) {
+    const pixel = thumb("u:" + String(handle).toLowerCase());
+    const img = el("img", { class: "avatar" + (pic ? " pic" : ""), src: pic || pixel, alt: "", width: size, height: size });
+    if (pic) img.addEventListener("error", () => { img.classList.remove("pic"); img.src = pixel; }, { once: true });
+    return img;
   }
   // ---------- Pro-only features: one look everywhere ----------
   // A greyed-out control with a lock and a PRO badge. Shown only to Free accounts, instead of the real control.
@@ -219,7 +223,7 @@
       for (const n of document.querySelectorAll("[data-signed-out]")) n.hidden = !!u;
       for (const n of document.querySelectorAll("[data-admin]")) n.hidden = !(u && u.isAdmin);
       const who = document.getElementById("who");
-      if (who && u) who.replaceChildren(u.handle ? avatar(u.handle, 26) : el("img", { class: "avatar", src: "/img/mascot.svg", alt: "", width: 26, height: 26 }),
+      if (who && u) who.replaceChildren(u.handle ? avatar(u.handle, 26, u.avatar) : el("img", { class: "avatar", src: "/img/mascot.svg", alt: "", width: 26, height: 26 }),
         el("span", { class: "name", textContent: u.handle || u.email }));
       if (u && u.viewAs) viewAsBanner(u);
     });

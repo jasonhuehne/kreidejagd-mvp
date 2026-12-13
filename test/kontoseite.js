@@ -99,7 +99,7 @@ async function startServer(dataDir) {
     // Ansicht: alle Daten oben, keine Eingabefelder, bis man "Edit" drückt
     assert.equal(await page.textContent("#emailAddr"), "anna.new@example.com");
     assert.match(await page.textContent("#profCard"), /anna_games[\s\S]*Member since[\s\S]*Account ID/);
-    assert.equal(await page.locator("#profCard input, #profCard textarea").count(), 0, "Ansicht ohne Felder");
+    assert.equal(await page.locator("#profCard input:not([type=file]), #profCard textarea").count(), 0, "Ansicht ohne Felder (Bild-Upload ist ein Knopf)");
     assert.match(await page.textContent("#usageBox"), /Games\s*3 of/);
     assert.doesNotMatch(await page.textContent("#usageBox"), /Fullest game|Lobbies/, "nur Werte, die sich ändern");
     assert.equal(await page.locator("#accents").count(), 0, "keine Profilfarbe");

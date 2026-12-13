@@ -37,6 +37,7 @@ const { ADDRESS_MIN, ADDRESS_MAX } = require("./lib/address");
 const { createCommunity, CommunityError, cleanMultiline } = require("./lib/community");
 const { createPerks } = require("./lib/perks");
 const { createCovers } = require("./lib/cover");
+const { createAvatars } = require("./lib/avatar");
 const onboarding = require("./lib/onboarding");
 const { createBackups, backupConfig, applyStagedRestore, writePidFile } = require("./lib/backup");
 const { createCleanup } = require("./lib/cleanup");
@@ -280,8 +281,9 @@ const games = createGames({
 });
 
 // Spielseiten: Profile, Likes, Kommentare (lib/community.js) und Titelbilder (lib/cover.js)
+const avatars = createAvatars({ store, dataDir: CONFIG.dataDir });
 const community = createCommunity({
-  store, isAdmin, allow, siteName: CONFIG.siteName, log,
+  store, avatarUrl: avatars.url, isAdmin, allow, siteName: CONFIG.siteName, log,
   ownHosts: [hostOf(CONFIG.appOrigin), hostOf(CONFIG.gamesOrigin), hostOf(CONFIG.baseUrl)].map(h => h && h.replace(/:\d+$/, "").replace(/^www\./, "")),
   blockedWords: () => mod.settings().blockedWords || [],
   notify: (kind, text, ref) => mod.notify(kind, text, ref),
@@ -444,7 +446,7 @@ function gamePage(g, req, me) {
   return {
     id: v.id, title: v.title, description: v.description || "", tags: v.tags, visibility: v.visibility, url: v.url, page: v.page, cover: v.cover, type: v.type, typeReason: v.typeReason, status: v.status,
     uses: v.blocks.map(b => BLOCK_LABELS[b] || b), jams: v.jams, external: externalHosts(g), views: v.views, live: v.live, createdAt: v.createdAt, updatedAt: v.updatedAt,
-    by: owner && owner.handle && !owner.blocked ? owner.handle : null, pro: v.pro,
+    by: owner && owner.handle && !owner.blocked ? owner.handle : null, byAvatar: avatars.url(owner), pro: v.pro,
     ...community.likeInfo(g.id, me), comments: v.comments, commentsOff: v.commentsOff, ...(v.makeOwn ? { make: makeUrl(g, req) } : {}),
     viewer: me ? { signedIn: true, handle: me.handle || null, mine, admin: isAdmin(me), canComment: !v.commentsOff || mine || isAdmin(me) } : { signedIn: false },
     ...(mine || (me && isAdmin(me)) ? { notice: g.visibility === "private" ? "private" : g.visibility !== "public" ? "unlisted" : (mod.offlineReason(g) || null) } : {}),
@@ -780,7 +782,7 @@ async function handleAdmin(req, res, p, admin, url) {
       id: u.id, email: u.email, handle: u.handle || null, role: isAdmin(u) ? "admin" : "user", plan: u.plan, createdAt: u.createdAt,
       lastLoginAt: u.lastLoginAt || null, lastActive: comms.lastActive(u), newsletter: !!u.newsletter,
       blocked: !!u.blocked, blockedNote: u.blockedNote || "", games: store.gamesByOwner(u.id).length,
-      reports: store.allReports().filter(r => r.ownerId === u.id).length, test: !!u.test,
+      reports: store.allReports().filter(r => r.ownerId === u.id).length, test: !!u.test, avatar: u.avatar && u.avatar.file ? `/api/admin/users/${u.id}/avatar` : null,
     })) });
   }
   // ----- Test-Accounts: neuen Nutzer ohne Mail anlegen und sich darin umsehen (Onboarding, Dashboard) -----
@@ -804,6 +806,7 @@ async function handleAdmin(req, res, p, admin, url) {
     if (tu[2] && req.method === "POST") return viewAs(u, "account-test-view");
     if (!tu[2] && req.method === "DELETE") {
       for (const g of store.gamesByOwner(u.id)) relay.closeGame(g.id);
+      avatars.remove(u.id);
       store.deleteUser(u.id);
       mod.audit(actor, "account-test-delete", u.email, "", { userId: u.id });
       return json(res, 200, { ok: true });
@@ -855,6 +858,15 @@ async function handleAdmin(req, res, p, admin, url) {
   }
 
   // ----- Mails -----
+  // Profilbild ansehen (auch bei gesperrten Accounts oder ohne Benutzernamen), entfernen über action "remove-avatar"
+  const avu = p.match(/^\/api\/admin\/users\/([\w-]+)\/avatar$/);
+  if (avu && req.method === "GET") {
+    const u = store.userById(avu[1]);
+    const img = avatars.readFor(u);
+    if (!img) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { "content-type": img.type, "cache-control": "no-store", "content-security-policy": "default-src 'none'; sandbox", "x-content-type-options": "nosniff" });
+    return res.end(img.data);
+  }
   const mu = p.match(/^\/api\/admin\/users\/([\w-]+)\/mail$/);
   if (mu && req.method === "POST") {
     const u = store.userById(mu[1]);
@@ -1025,6 +1037,10 @@ async function handleAdmin(req, res, p, admin, url) {
       oauth.disconnectAll(u.id); // verbundene KI-Apps verlieren sofort den Zugang
       auth.endAllSessions(u.id); // und alle Geräte sind abgemeldet
       for (const g of store.gamesByOwner(u.id)) relay.closeGame(g.id);
+    } else if (b.action === "remove-avatar") {
+      avatars.remove(u.id);
+      mod.audit(actor, "user-avatar-remove", u.email, note, { userId: u.id });
+      return json(res, 200, { ok: true });
     } else if (b.action === "unblock") {
       store.updateUser(u.id, { blocked: false, blockedNote: note });
     } else if (b.action === "plan") {
@@ -1404,6 +1420,14 @@ async function handle(req, res) {
     res.writeHead(200, { "content-type": img.type, "cache-control": "public, max-age=86400", "content-security-policy": "default-src 'none'; sandbox", "x-content-type-options": "nosniff", "cross-origin-resource-policy": "same-origin" });
     return res.end(img.data);
   }
+  // Profilbilder (lib/avatar.js): nur das aktuelle Bild eines sichtbaren Profils
+  const avm = p.match(/^\/avatars\/([A-Za-z0-9_]{1,40})\/([a-z0-9.-]{1,40})$/);
+  if (avm && req.method === "GET") {
+    const img = avatars.read(avm[1], avm[2]);
+    if (!img) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { "content-type": img.type, "cache-control": "public, max-age=86400", "content-security-policy": "default-src 'none'; sandbox", "x-content-type-options": "nosniff", "cross-origin-resource-policy": "same-origin" });
+    return res.end(img.data);
+  }
   const gp = p.match(/^\/api\/page\/game\/([a-z0-9-]+)(\/comments|\/like)?$/);
   if (gp) {
     const found = findGame(gp[1]), game = found && found.game, me = viewer(req);
@@ -1512,7 +1536,7 @@ async function handle(req, res) {
 
     if (p === "/api/me" && req.method === "GET") {
       return json(res, 200, { id: user.id, email: user.email, role: user.role, isAdmin: isAdmin(user), plan: user.plan, apiKeyHint: user.apiKeyHint || null,
-        handle: user.handle || null, bio: user.bio || "", links: user.links || {}, google: { enabled: google.enabled, connected: !!user.googleSub }, hiddenGames: user.hiddenGames || [], pinnedGame: user.pinnedGame || null,
+        handle: user.handle || null, avatar: avatars.url(user), bio: user.bio || "", links: user.links || {}, google: { enabled: google.enabled, connected: !!user.googleSub }, hiddenGames: user.hiddenGames || [], pinnedGame: user.pinnedGame || null,
         createdAt: user.createdAt || null, adminEmail: CONFIG.adminEmails.includes(user.email),
         newsletter: !!user.newsletter, limits: userLimits(user), billing: billing.infoFor(user), onboarding: onboardingOf(user), test: !!user.test, viewAs: viewAsOf(req, user) });
     }
@@ -1575,6 +1599,7 @@ async function handle(req, res) {
       if (String(b.confirm || "").trim().toLowerCase() !== user.email) return fail(res, 400, "Type your email address to confirm.");
       if (CONFIG.adminEmails.includes(user.email)) return fail(res, 409, "This is a platform admin account (ADMIN_EMAILS). Remove it there first.");
       try { await billing.cancelForDeletion(user); } catch (e) { if (e instanceof BillingError) return fail(res, e.status, e.message); throw e; }
+      avatars.remove(user.id);
       const r = account.deleteAccount(user);
       return json(res, 200, { ok: true, ...r }, { "set-cookie": [auth.clearCookie(), auth.clearAdminCookie()] });
     }
@@ -1613,12 +1638,23 @@ async function handle(req, res) {
       if (gd && req.method === "DELETE") return oauth.disconnect(user.id, gd[1]) ? json(res, 200, { ok: true }) : fail(res, 404, "Not found.");
       return fail(res, 404, "Unknown path.");
     }
+    // Profilbild: eigenes Bild (PUT, Bilddatei als Body, im Browser quadratisch zugeschnitten), zurück zum Pixel-Avatar (DELETE)
+    if (p === "/api/me/avatar" && (req.method === "PUT" || req.method === "DELETE")) {
+      if (who.via !== "cookie") return fail(res, 403, "Only in the browser.");
+      if (req.method === "DELETE") { avatars.remove(user.id); return json(res, 200, { avatar: null }); }
+      if (!allow("avatar:" + user.id, 20, 3600 * 1000)) return fail(res, 429, "Too many uploads. Please try again later.");
+      let img;
+      try { img = await readBody(req, COMMUNITY.avatarMaxBytes + 1024); } catch (e) { if (e.status === 413) throw new CommunityError(413, `The picture can be at most ${COMMUNITY.avatarMaxBytes / 1024} KB.`); throw e; }
+      const u = avatars.upload(user, img);
+      mod.audit(user.email, "avatar-upload", u.handle ? "@" + u.handle : user.email, "", { userId: user.id });
+      return json(res, 200, { avatar: avatars.url(u), hasPicture: true });
+    }
     // Öffentliches Profil: Benutzername (auch Profil-Adresse /u/<name>) und kurze Info; die E-Mail bleibt privat
     if (p === "/api/profile" && req.method === "PUT") {
       if (who.via !== "cookie") return fail(res, 403, "Only in the browser.");
       const b = await readJson(req);
       const u = community.updateProfile(user, { handle: b.handle, bio: b.bio, hiddenGames: b.hiddenGames, pinnedGame: b.pinnedGame, links: b.links });
-      return json(res, 200, { handle: u.handle, bio: u.bio || "", links: u.links || {}, hiddenGames: u.hiddenGames || [], pinnedGame: u.pinnedGame || null });
+      return json(res, 200, { handle: u.handle, avatar: avatars.url(u), bio: u.bio || "", links: u.links || {}, hiddenGames: u.hiddenGames || [], pinnedGame: u.pinnedGame || null });
     }
     // Titelbild: eigenes Bild hochladen (PUT, Bilddatei als Body), neu aufnehmen (POST …/capture), zurück zum Pixelbild (DELETE)
     const cvm = p.match(/^\/api\/games\/([a-z0-9]+)\/cover(\/capture)?$/);
