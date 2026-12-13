@@ -879,7 +879,7 @@
 
   // ---------- Lobby ----------
   // Farbe pro Spieler aus der ID: gleiche Person = gleiche Farbe auf allen Geräten
-  const AV_COLORS = ["#a9dc76", "#f3d36b", "#8fc7e8", "#f2a6a0", "#c9b2ee", "#f6b878", "#9fdcc8", "#e8e3a0"];
+  const AV_COLORS = ["#56a758", "#f3d36b", "#8fc7e8", "#f2a6a0", "#c9b2ee", "#f6b878", "#9fdcc8", "#e8e3a0"];
   function avatar(p) {
     let h = 0; for (const ch of String(p.peer)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     const a = el("span", { className: "av", textContent: (p.name || "?").trim().charAt(0).toUpperCase() || "?", part: "avatar" });

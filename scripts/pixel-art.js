@@ -7,9 +7,10 @@ const path = require("path");
 
 const PAL = {
   k: "#1f2a22", // Kontur
-  g: "#a9dc76", // Körper (Signalgrün)
-  l: "#d3efb4", // Licht
-  d: "#7fb956", // Schatten
+  g: "#56a758", // Körper (Signalgrün)
+  l: "#8fcf84", // Licht
+  d: "#3d8541", // Schatten
+  f: "#b5e38f", // Spross (frisches Hellgrün)
   w: "#ffffff", // Augenweiß
   c: "#f0a99b", // Wangen
   y: "#f4c84a", // Funken / Stern
@@ -22,8 +23,8 @@ const PAL = {
 const BODY = [
   "................",
   ".....kk..kk.....",
-  "....kggkkggk....",
-  ".....kkggkk.....",
+  "....kfgkkgfk....",
+  ".....kkddkk.....",
   ".......kk.......",
   "...kkkkkkkkkk...",
   "..klllggggggdk..",
@@ -106,8 +107,8 @@ const ICON_SHARE = [
 // Logo-Zeichen: kleiner Block mit Spross (austauschbar, solange es keinen Namen gibt)
 const MARK = [
   ".kk..kk.",
-  "kggkkggk",
-  ".kkggkk.",
+  "kfgkkgfk",
+  ".kkddkk.",
   "...kk...",
   "kkkkkkkk",
   "kgwggwgk",

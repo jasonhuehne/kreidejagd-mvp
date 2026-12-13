@@ -4,8 +4,8 @@
   // Deterministic pixel thumbnail for a game, until we have real screenshots.
   // Same id -> same picture. Muted colours so the grid stays calm.
   const PALETTES = [
-    ["#2f4a3d", "#a9dc76", "#f4c84a"], ["#3a3f5c", "#9fb4ff", "#f0a99b"], ["#5a3a3a", "#f0a99b", "#f4e3b0"],
-    ["#2e4b52", "#8fd3cf", "#f4c84a"], ["#4a4030", "#e7c66b", "#a9dc76"], ["#3d3352", "#c3a6f0", "#a9dc76"],
+    ["#2f4a3d", "#56a758", "#f4c84a"], ["#3a3f5c", "#9fb4ff", "#f0a99b"], ["#5a3a3a", "#f0a99b", "#f4e3b0"],
+    ["#2e4b52", "#8fd3cf", "#f4c84a"], ["#4a4030", "#e7c66b", "#56a758"], ["#3d3352", "#c3a6f0", "#56a758"],
   ];
   function hash(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
   function thumb(id, paletteIndex) {
