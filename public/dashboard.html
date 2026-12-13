@@ -42,10 +42,6 @@
 
   /* ---------- Eigene Spiele ---------- */
   .filters { display: flex; gap: 6px; flex-wrap: wrap; }
-  .chip { border: 1.5px solid var(--line-strong); background: var(--surface); border-radius: 999px; padding: 5px 12px; font: 500 13.5px var(--font); color: var(--muted); cursor: pointer; }
-  .chip:hover { color: var(--ink); border-color: var(--ink); }
-  .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
-  .chip .n { opacity: .6; margin-left: 3px; }
   .games { display: grid; gap: 10px; }
   .game { display: grid; grid-template-columns: 112px minmax(0, 1fr) 270px 290px; gap: 20px; align-items: center; padding: 14px 16px; }
   .game.over { border-color: var(--signal-deep); background: var(--signal-soft); }
@@ -100,7 +96,7 @@
   .game .link { font: 13px var(--mono); color: var(--signal-deep); margin: 1px 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; text-decoration: none; }
   .game .tags:empty { display: none; }
   .game .tags { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-  .game select.vis { font-size: 12.5px; font-weight: 500; padding: 2px 6px 2px 18px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface) no-repeat 7px 50% / 7px 7px; cursor: pointer; }
+  .game select.vis { appearance: auto; -webkit-appearance: auto; font-size: 12.5px; font-weight: 500; padding: 2px 6px 2px 18px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface) no-repeat 7px 50% / 7px 7px; cursor: pointer; }
   .game select.vis.public { background-image: radial-gradient(circle, var(--signal-deep) 60%, transparent 62%); }
   .game select.vis.unlisted { background-image: radial-gradient(circle, var(--faint) 60%, transparent 62%); }
   .game select.vis.private { background-image: radial-gradient(circle, var(--ink) 60%, transparent 62%); }

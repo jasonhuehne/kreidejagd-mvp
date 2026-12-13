@@ -1250,8 +1250,12 @@ async function handle(req, res) {
   if (p === "/api/plans" && req.method === "GET") return json(res, 200, { plans: planOverview(), prices: PRICE_TEXT }); // Planvergleich auf der Startseite
   if (p === "/api/discover" && req.method === "GET") {
     // Sortieren und Filtern (Discover-Seite): sort=popular|playing|new (ohne: zuletzt aktualisiert), tag, type, q, offset
-    const sort = url.searchParams.get("sort") || "", tag = (url.searchParams.get("tag") || "").toLowerCase().trim();
-    const type = url.searchParams.get("type") || "", q = (url.searchParams.get("q") || "").toLowerCase().trim().slice(0, 60);
+    const sort = url.searchParams.get("sort") || "";
+    let tag = (url.searchParams.get("tag") || "").toLowerCase().trim().replace(/^#\s*/, "");
+    const type = url.searchParams.get("type") || "";
+    let q = (url.searchParams.get("q") || "").toLowerCase().trim().slice(0, 60);
+    // Suche nach "#tag" = genau dieser Tag (wie der Tag-Filter); sonst durchsucht q Titel, Beschreibung und Tags
+    if (q.startsWith("#")) { const t = q.replace(/^#\s*/, "").trim(); if (t && !tag) tag = t; q = ""; }
     const offset = Math.max(0, Math.min(10000, parseInt(url.searchParams.get("offset"), 10) || 0)), PAGE = 48;
     let list = store.publicGames().filter(g => !mod.offlineReason(g)).filter(g => { const o = store.userById(g.ownerId); return !(o && o.blocked); });
     const tagCounts = {};
