@@ -1,9 +1,11 @@
 // Titelbild zuschneiden (Edit-Seite, "Upload picture"): Dialog mit festem Seitenverhältnis, ohne fremde Bibliothek.
 // Bild ziehen (Maus, Finger), zoomen (Regler, Mausrad, zwei Finger, Tasten + / −), Pfeiltasten verschieben, 0 setzt zurück.
-// Vorschau zeigt, wie das Bild auf der Spielseite (16:9) und auf Discover-/Dashboard-Karten (16:10, Mitte) aussieht.
+// Vorschau zeigt, wie das Bild auf der Spielseite (16:9) und auf Discover-/Dashboard-Karten (16:10, Mitte) aussieht
+// (Standard fürs Titelbild; previews: [{ label, ratio, size }] für andere Bilder).
 // Ergebnis: Blob (WebP, sonst JPEG), höchstens `width` Pixel breit und `maxBytes` groß. Der Server prüft Typ und Größe
 // trotzdem selbst (lib/cover.js), das hier ist nur der bequeme Weg dorthin.
 //   const blob = await Cropper.open(file, { aspect: 16 / 9, width: 1280, maxBytes: 1048576 });  // null = abgebrochen
+// Profilbild: Cropper.open(file, { aspect: 1, width: 512, maxBytes: 262144, title: "…", previews: [{ label: "Profile", ratio: 1, size: 96 }] })
 (function (global) {
   "use strict";
   const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); for (const [k, v] of Object.entries(props)) if (k.startsWith("aria-") || k === "role") n.setAttribute(k, v); n.append(...kids.filter(Boolean)); return n; };
@@ -43,7 +45,8 @@
     throw new Error("This picture is too detailed to save. Please try another one.");
   }
 
-  async function open(file, { aspect = 16 / 9, width = 1280, maxBytes = 1024 * 1024, title = "Crop your cover picture" } = {}) {
+  async function open(file, { aspect = 16 / 9, width = 1280, maxBytes = 1024 * 1024, title = "Crop your cover picture",
+    previews: pvList = [{ label: "Game page", ratio: 16 / 9 }, { label: "Discover card", ratio: 16 / 10 }] } = {}) {
     const { img, url } = await loadImage(file);
     const iw = img.naturalWidth, ih = img.naturalHeight;
     if (!iw || !ih) { URL.revokeObjectURL(url); throw new Error("Couldn't read this picture."); }
@@ -59,10 +62,15 @@
       const stage = el("div", { className: "crop-stage", tabIndex: 0, role: "group",
         "aria-label": "Picture position. Drag or use the arrow keys to move, plus and minus to zoom, 0 to reset." }, pic, el("div", { className: "crop-grid", "aria-hidden": "true" }));
       stage.style.aspectRatio = String(aspect);
+      stage.style.maxWidth = `calc(min(56vh, 420px) * ${aspect})`; // hohe Formate (quadratisch) nicht über den Bildschirm hinaus
       const range = el("input", { type: "range", min: "1", max: String(MAX_ZOOM), step: "0.01", value: "1", className: "crop-zoom", "aria-label": "Zoom" });
       const zoomBtn = (txt, label, f) => el("button", { type: "button", className: "btn small ghost", textContent: txt, title: label, "aria-label": label, onclick: () => { zoomAt(zoom * f); stage.focus(); } });
-      const pv = (cls, label, ratio) => { const c = el("canvas", { className: "crop-pv " + cls, width: 160, height: Math.round(160 / ratio) }); return { c, ratio, box: el("figure", { className: "crop-pvbox" }, c, el("figcaption", { textContent: label })) }; };
-      const previews = [pv("pv-page", "Game page", aspect), pv("pv-card", "Discover card", 16 / 10)];
+      const pv = ({ label, ratio, size = 120 }) => {
+        const c = el("canvas", { className: "crop-pv", width: Math.round(size * 1.5), height: Math.round(size * 1.5 / ratio) });
+        c.style.width = size + "px";
+        return { c, ratio, box: el("figure", { className: "crop-pvbox" }, c, el("figcaption", { textContent: label })) };
+      };
+      const previews = pvList.map(pv);
       const saveBtn = el("button", { type: "button", className: "btn primary", textContent: "Save picture" });
       const cancelBtn = el("button", { type: "button", className: "btn", textContent: "Cancel" });
       const d = el("dialog", { className: "ui-dlg crop-dlg", "aria-label": title },

@@ -141,7 +141,7 @@ async function load() {
   cover.querySelector("img").alt = G.cover ? `Screenshot of ${G.title}` : "";
   $("#title").textContent = G.title;
   const by = $("#by");
-  by.replaceChildren(...(G.by ? [UI.avatar(G.by, 28), UI.el("span", {}, "by ", UI.el("a", { href: "/u/" + G.by, textContent: G.by })), G.pro ? UI.el("span", { class: "pro-badge", title: "Pro creator", textContent: "Pro" }) : null].filter(Boolean) : [UI.el("span", { textContent: "by a creator without a public profile" })]));
+  by.replaceChildren(...(G.by ? [UI.avatar(G.by, 28, G.byAvatar), UI.el("span", {}, "by ", UI.el("a", { href: "/u/" + G.by, textContent: G.by })), G.pro ? UI.el("span", { class: "pro-badge", title: "Pro creator", textContent: "Pro" }) : null].filter(Boolean) : [UI.el("span", { textContent: "by a creator without a public profile" })]));
   $("#uses").replaceChildren(...G.uses.map((u) => UI.el("span", { class: "pill", textContent: u })));
   // Fremde Server, mit denen das Spiel redet (aus dem Code und aus Meldungen der Browser): Spieler sollen das wissen
   const ext = G.external || [];
@@ -260,7 +260,7 @@ function commentEl(c) {
   const tools = UI.el("div", { class: "tools" });
   const btn = (label, fn, cls = "") => tools.append(UI.el("button", { class: "btn ghost small " + cls, type: "button", textContent: label, onclick: fn }));
   const node = UI.el("article", { class: "cmt" + (c.parentId ? " reply" : "") + (c.status === "hidden" ? " hidden" : ""), id: c.id },
-    c.author !== "deleted" ? UI.avatar(c.author, 36) : UI.el("span"),
+    c.author !== "deleted" ? UI.avatar(c.author, 36, c.authorAvatar) : UI.el("span"),
     UI.el("div", {},
       UI.el("div", { class: "top" },
         c.author !== "deleted" ? UI.el("a", { class: "h", href: "/u/" + c.author, textContent: c.author }) : UI.el("span", { class: "faint", textContent: "deleted account" }),

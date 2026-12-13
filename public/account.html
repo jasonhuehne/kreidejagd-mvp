@@ -9,6 +9,9 @@
 <style>
   .hello { display: flex; align-items: center; gap: 16px; margin: 22px 0 26px; flex-wrap: wrap; }
   .hello #accAvatar img { width: 56px; height: 56px; image-rendering: pixelated; border-radius: 10px; }
+  .hello #accAvatar img.pic { image-rendering: auto; }
+  .picture { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .picture .avatar { width: 48px; height: 48px; border-radius: 10px; }
   .hello h1 { margin: 0; font-size: 34px; }
   .hello p { margin: 2px 0 0; }
   .hello .spacer { flex: 1; }
@@ -148,6 +151,7 @@
 
 <script src="/ui.js"></script>
 <script src="/plans.js"></script>
+<script src="/cropper.js"></script>
 <script>
 const H = { "x-requested-with": "app" };
 const $ = (s, el = document) => el.querySelector(s);
@@ -172,6 +176,34 @@ function linksView(links) {
   return UI.el("span", { class: "link-list", id: "linkList" }, ...have.map(([k, name]) =>
     UI.el("a", { href: links[k], target: "_blank", rel: "nofollow noopener noreferrer ugc", textContent: name })));
 }
+// Profilbild: eigenes Bild (im Browser quadratisch zugeschnitten, public/cropper.js) oder der Pixel-Avatar.
+// Wirkt sofort, ohne "Save". Sichtbar nur mit Benutzernamen (Profil, Kommentare, Spielseite).
+function pictureView(me) {
+  const box = UI.el("span", { class: "picture", id: "picture" });
+  if (!me.handle) { box.append(UI.el("span", { class: "muted", textContent: "Pick a username first." })); return box; }
+  const input = UI.el("input", { type: "file", id: "picUp", accept: "image/png,image/jpeg,image/webp", hidden: true });
+  const up = UI.el("label", { class: "btn small", title: "PNG, JPEG or WebP. You can crop it before saving." }, me.avatar ? "Change picture" : "Upload picture", input);
+  box.append(UI.avatar(me.handle, 48, me.avatar), up);
+  input.addEventListener("change", async () => {
+    const f = input.files[0]; input.value = ""; if (!f) return;
+    if (f.size > 20 * 1024 * 1024) return UI.fail(null, "The picture can be at most 20 MB.");
+    try {
+      const pic = await Cropper.open(f, { aspect: 1, width: 512, maxBytes: 256 * 1024, title: "Crop your profile picture",
+        previews: [{ label: "Profile", ratio: 1, size: 96 }, { label: "Comments", ratio: 1, size: 36 }] });
+      if (!pic) return;
+      const r = await api("/api/me/avatar", { method: "PUT", headers: { "content-type": pic.type || "application/octet-stream" }, body: pic });
+      me.avatar = r.avatar; renderProfile(me); UI.toast("Profile picture saved");
+    } catch (err) { UI.fail(null, err.message); }
+  });
+  if (me.avatar) {
+    const reset = UI.el("button", { class: "btn small ghost", type: "button", id: "picReset", textContent: "Use pixel avatar" });
+    reset.addEventListener("click", async () => {
+      try { await UI.run(reset, () => api("/api/me/avatar", { method: "DELETE" }), { done: "Done" }); me.avatar = null; renderProfile(me); UI.toast("Back to your pixel avatar"); } catch {}
+    });
+    box.append(reset);
+  }
+  return box;
+}
 // Anmeldewege: Mail-Link geht immer; Google nur, wenn der Betreiber es eingeschaltet hat
 function signInView(me) {
   const g = me.google || {}, box = UI.el("span", { class: "signin", id: "signIn" }, UI.el("span", { textContent: "Email link" }));
@@ -189,7 +221,7 @@ function renderProfile(me) {
   const link = $("#profLink");
   link.hidden = !me.handle; if (me.handle) link.href = "/u/" + me.handle;
   $("#accName").textContent = me.handle || "Your account";
-  $("#accAvatar").replaceChildren(me.handle ? UI.avatar(me.handle, 56) : UI.el("img", { src: "/img/mascot-wave.svg", alt: "", width: 56, height: 56 }));
+  $("#accAvatar").replaceChildren(me.handle ? UI.avatar(me.handle, 56, me.avatar) : UI.el("img", { src: "/img/mascot-wave.svg", alt: "", width: 56, height: 56 }));
   // Ohne Benutzername gleich bearbeiten (Kommentieren, Liken und das Profil brauchen ihn)
   if (!me.handle && !editing && !me._askedName) { me._askedName = true; editing = true; }
   btn.hidden = editing;
@@ -202,6 +234,7 @@ function renderProfile(me) {
     card.replaceChildren(
       UI.el("dl", { class: "kv" },
         row("Username", me.handle ? UI.el("strong", { textContent: me.handle }) : UI.el("span", { class: "muted", textContent: "Not set yet" }), "Shown on your games, comments and your profile page."),
+        row("Picture", pictureView(me), "Shown next to your name. Square, cropped before saving. Without one you get a pixel avatar."),
         row("About you", me.bio ? UI.el("span", { textContent: me.bio }) : UI.el("span", { class: "muted", textContent: "Nothing yet" }), "Shown on your profile page."),
         row("Links", linksView(me.links), "Shown on your profile page so other developers can find you."),
         row("Email", UI.el("span", { id: "emailAddr", textContent: me.email }), me.pendingEmail ? `Waiting for you to confirm ${me.pendingEmail}. Check that inbox.` : "Only you see this. You sign in with it."),
@@ -240,7 +273,7 @@ function renderProfile(me) {
         for (const [k] of LINK_FIELDS) if (linkInputs[k].value.trim() !== ((me.links || {})[k] || "")) links[k] = linkInputs[k].value.trim();
         if (name.value.trim() !== (me.handle || "") || bio.value !== (me.bio || "") || Object.keys(links).length) {
           const r = await api("/api/profile", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ handle: name.value.trim(), bio: bio.value, ...(Object.keys(links).length ? { links } : {}) }) });
-          me.handle = r.handle; me.bio = r.bio; me.links = r.links || {};
+          me.handle = r.handle; me.bio = r.bio; me.links = r.links || {}; me.avatar = r.avatar || null;
         }
         if (!mailLocked && newMail && newMail !== me.email) {
           const r = await api("/api/me/email-change", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: newMail }) });
