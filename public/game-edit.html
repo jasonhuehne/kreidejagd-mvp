@@ -98,7 +98,7 @@
     <div class="dropzone" id="coverZone">
       <div class="page-cover" id="cover"><img alt=""></div>
       <div class="cvbtns">
-        <label class="btn small" title="PNG, JPEG or WebP, up to 1 MB">Upload picture<input type="file" id="cvup" accept="image/png,image/jpeg,image/webp" hidden></label>
+        <label class="btn small" title="PNG, JPEG or WebP. You can crop it before saving.">Upload picture<input type="file" id="cvup" accept="image/png,image/jpeg,image/webp" hidden></label>
         <button class="btn small ghost" type="button" id="cvshot" title="Takes a picture of your game's start screen">New screenshot</button>
         <button class="btn small ghost" type="button" id="cvreset">Use pattern</button>
       </div>
@@ -119,6 +119,7 @@
 {{FOOTER}}
 <script src="/qr.js"></script><script src="/ui.js"></script>
 <script src="/upload.js"></script>
+<script src="/cropper.js"></script>
 <script src="/plans.js"></script>
 <script src="/multiplayer.js"></script>
 <script src="/game-tools.js"></script>
@@ -235,8 +236,13 @@ async function newVersion(picked) {
 const after = (msg) => () => { UI.toast(msg); load(); };
 $("#cvup").addEventListener("change", async (e) => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
-  if (f.size > 1024 * 1024) return UI.fail(null, "The picture can be at most 1 MB.");
-  try { await api(`/api/games/${G.id}/cover`, { method: "PUT", headers: { "content-type": f.type || "application/octet-stream" }, body: f }); after("New cover picture saved")(); } catch (err) { UI.fail(null, err.message); }
+  // Erst zuschneiden (16:9 wie auf der Spielseite), dann geht das verkleinerte Bild an den Server (Typ/Größe prüft er selbst)
+  if (f.size > 20 * 1024 * 1024) return UI.fail(null, "The picture can be at most 20 MB.");
+  try {
+    const pic = await Cropper.open(f, { aspect: 16 / 9, width: 1280, maxBytes: 1024 * 1024 });
+    if (!pic) return;
+    await api(`/api/games/${G.id}/cover`, { method: "PUT", headers: { "content-type": pic.type || "application/octet-stream" }, body: pic }); after("New cover picture saved")();
+  } catch (err) { UI.fail(null, err.message); }
 });
 $("#cvshot").addEventListener("click", (e) => UI.run(e.currentTarget, () => api(`/api/games/${G.id}/cover/capture`, { method: "POST" }), { done: "Done" }).then(after("Screenshot taken")).catch(() => {}));
 $("#cvreset").addEventListener("click", (e) => UI.run(e.currentTarget, () => api(`/api/games/${G.id}/cover`, { method: "DELETE" }), { done: "Done" }).then(after("Back to the pattern picture")).catch(() => {}));

@@ -259,6 +259,26 @@ dialog.qr-dlg .qr-copy { display: block; width: 100%; margin: -4px 0 12px; }
 dialog.ui-dlg p.qr-url { margin-bottom: 10px; }
 dialog.ui-dlg select, dialog.ui-dlg textarea { width: 100%; margin-bottom: 16px; }
 
+/* ---------- Titelbild zuschneiden (public/cropper.js) ---------- */
+dialog.crop-dlg { width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; }
+dialog.crop-dlg h3 { margin: 0 0 4px; }
+dialog.crop-dlg p.crop-help { margin: 0 0 12px; font-size: 14px; }
+.crop-stage { position: relative; width: 100%; overflow: hidden; border: 1.5px solid var(--ink); border-radius: 10px; background: var(--sunk); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.crop-stage.dragging { cursor: grabbing; }
+.crop-stage:focus-visible { outline: 3px solid var(--signal); outline-offset: 3px; }
+.crop-img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; pointer-events: none; }
+.crop-grid { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .15s;
+  background: linear-gradient(90deg, transparent calc(33.33% - .5px), rgba(255,255,255,.7) calc(33.33% - .5px), rgba(255,255,255,.7) calc(33.33% + .5px), transparent calc(33.33% + .5px), transparent calc(66.66% - .5px), rgba(255,255,255,.7) calc(66.66% - .5px), rgba(255,255,255,.7) calc(66.66% + .5px), transparent calc(66.66% + .5px)),
+    linear-gradient(transparent calc(33.33% - .5px), rgba(255,255,255,.7) calc(33.33% - .5px), rgba(255,255,255,.7) calc(33.33% + .5px), transparent calc(33.33% + .5px), transparent calc(66.66% - .5px), rgba(255,255,255,.7) calc(66.66% - .5px), rgba(255,255,255,.7) calc(66.66% + .5px), transparent calc(66.66% + .5px)); }
+.crop-stage.dragging .crop-grid, .crop-stage:focus-visible .crop-grid { opacity: 1; }
+.crop-zoomrow { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+dialog.ui-dlg .crop-zoomrow input.crop-zoom { flex: 1; margin: 0; accent-color: var(--signal); }
+.crop-zoomrow .btn { min-width: 36px; font-size: 18px; line-height: 1; }
+.crop-previews { display: flex; gap: 14px; margin: 0 0 16px; flex-wrap: wrap; }
+.crop-pvbox { margin: 0; }
+.crop-pvbox figcaption { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.crop-pv { display: block; width: 120px; height: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--sunk); }
+
 /* ---------- Pro-only features (UI.proLock): same look everywhere ---------- */
 .pro-on { background: var(--signal-soft); border-radius: 6px; }
 .btn.pro-on { border-color: var(--signal); }

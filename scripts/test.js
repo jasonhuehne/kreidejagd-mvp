@@ -42,7 +42,7 @@ const RULES = [
   [/^public\/account\.html$/, ["google-login", "ui", "onboarding", "admin-panel", "konto", "bezahlung", "kontoseite", "entwickler"]],
   [/^public\/(admin\.html|admin-more\.js)$/, ["admin-panel", "moderation", "ui", "backup", "konto", "aufraeumen", "einspruch", "metrics", "jams", "ankuendigungen"]],
   [/^public\/connect\.html$/, ["oauth", "onboarding"]],
-  [/^public\/(customize|game-tools)\.js$|^public\/game-edit\.html$/, ["configurator", "spielbearbeiten", "spielseiten", "ui", "jams"]],
+  [/^public\/(customize|game-tools|cropper)\.js$|^public\/game-edit\.html$/, ["configurator", "spielbearbeiten", "spielseiten", "ui", "jams"]],
   [/^public\/(discover|game-page|profile)\.html$/, ["google-login", "discover", "spielseiten", "pro-vorteile", "fehlerseiten", "kontoseite", "spielbearbeiten", "qr", "make-own"]],
   [/^public\/example-game\.html$/, ["hosting"]],
   [/^public\/(index|developers)\.html$/, ["ui", "onboarding", "fehlerseiten", "entwickler", "faq", "seo"]],
