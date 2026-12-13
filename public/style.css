@@ -98,6 +98,8 @@ pre { background: var(--ink); color: #e8efe9; border-radius: var(--radius-sm); p
 .btn.small { padding: 7px 12px; font-size: 14px; border-radius: 8px; }
 .btn.big { padding: 15px 24px; font-size: 17px; border-radius: 12px; }
 .btn:disabled { opacity: .5; cursor: default; transform: none; }
+.btn.boost.blocked { opacity: .55; cursor: not-allowed; }
+.btn.boost.blocked .why { margin-left: 6px; font-size: 12px; font-weight: 400; color: var(--muted, inherit); }
 .btn:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, a:focus-visible {
   outline: 3px solid var(--signal); outline-offset: 2px; }
 
