@@ -64,26 +64,23 @@
   .statnums { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 4px 12px; }
   .statnums b { font-size: 15px; color: var(--ink); }
   .modbox { margin-top: 16px; }
-  /* Customize (Lobby, Chat, Bestenliste) */
-  .cz { display: grid; grid-template-columns: 300px 1fr; gap: 20px; align-items: start; }
-  @media (max-width: 1000px) { .cz { grid-template-columns: 1fr; } }
-  .czform { padding: 16px; }
-  .cz .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
-  .cz .tabs button { flex: 1; }
-  .cz .tabs button[aria-selected="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
-  .cz .opts { display: grid; gap: 14px; margin-bottom: 18px; }
-  .cz .opt { display: grid; gap: 6px; }
-  .cz .opt > span { font-weight: 600; font-size: 14px; }
-  .cz .opt small { color: var(--muted); }
-  .cz .switch { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
-  .cz .switch input { margin-top: 3px; }
-  .cz select { width: 100%; }
-  .cz .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-  .stage { position: relative; aspect-ratio: 16 / 10; border-radius: 14px; overflow: hidden; border: 1.5px solid var(--line-strong);
-           background: repeating-linear-gradient(45deg, #2c3a33 0 14px, #26332d 14px 28px); }
-  .stage iframe { position: absolute; left: 0; top: 0; width: 1280px; height: 800px; border: 0; transform-origin: 0 0; pointer-events: none; background: #fff; }
-  .stage .fake { position: absolute; left: 24px; top: 20px; color: #cfe3d4; font: 700 15px/1.3 var(--font); opacity: .7; }
-  .note { font-size: 13px; color: var(--muted); margin-top: 10px; }
+  /* Game settings: Fragen links, Auswahl rechts; Rest unter "More options" */
+  .gs { padding: 6px 22px 18px; }
+  .gs-sum { margin: 12px 0 4px; color: var(--muted); font-size: 14px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .gs-row { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 6px 20px; padding: 14px 0; border-bottom: 1px solid var(--line); align-items: start; }
+  @media (max-width: 700px) { .gs-row { grid-template-columns: 1fr; } }
+  .gs-q { font-weight: 600; font-size: 14.5px; padding-top: 10px; }
+  .gs-seg { flex-wrap: wrap; height: auto; min-height: 42px; }
+  .gs-seg button { min-height: 34px; }
+  .gs-hint { display: block; color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .gs-inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .gs-inline select { width: auto; }
+  .gs-check { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 14px; cursor: pointer; }
+  .gs-more { margin-top: 4px; }
+  .gs-more > summary { cursor: pointer; font-weight: 600; padding: 14px 0 6px; color: var(--signal-deep); }
+  .gs-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
+  .gs-ideas { margin-top: 14px; }
+  .gs-idea { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); }
   .danger-card { border-color: color-mix(in srgb, var(--danger) 40%, var(--line)); display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
   .danger-card > div { flex: 1; min-width: 240px; }
 </style>
@@ -125,7 +122,7 @@
 <script src="/plans.js"></script>
 <script src="/multiplayer.js"></script>
 <script src="/game-tools.js"></script>
-<script src="/customize.js"></script>
+<script src="/game-settings.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const addr = location.pathname.split("/")[2];
@@ -181,11 +178,10 @@ function renderSections() {
     UI.el("div", { class: "sub", textContent: "Own address" }), GameTools.address(G, ctx),
     G.idUrl && G.address ? UI.el("p", { class: "muted small", textContent: "The random link always works too: " + G.idUrl.replace(/^https?:\/\//, "") }) : null);
   sec("link", "Link & address", "Where players find your game.", link);
-  // Bausteine & Look (Customize)
-  const czBox = UI.el("div");
-  sec("customize", "Customize", "How the ready-made lobby, chat and leaderboard in your game behave. They take on your game's font and colors by themselves.",
-czBox);
-  Customize.mount(czBox, G, { api });
+  // Spiel-Einstellungen: Regeln pro Spiel, die der Server durchsetzt (lib/game-settings.js). Kein Design: das baut der Ersteller im Spiel.
+  const gsBox = UI.el("div");
+  sec("settings", "Game settings", G.type === "multiplayer" ? "How players join and play. Changes apply to new lobbies right away, no new upload needed." : null, gsBox);
+  GameSettings.mount(gsBox, G, { api, limits });
   // Hostjam-Banner (Jason 2026-12-12): für alle an, ausblenden nur mit Pro (Free sieht den Schalter ausgegraut mit Pro-Schloss).
   // Aus = kein "Hosted with", kein "Make your own", kein "Like" im Spiel und kein "Make your own" auf der Spielseite; "Report" bleibt.
   const canHide = !!(limits.perks || {}).hideBanner;

@@ -71,7 +71,7 @@ A reaction game needs only the core. A quiz needs host + shared state + lobby. A
 
 Names and titles are checked for insults on the server (player names, leaderboard names, the game title, the own address); harmless words pass. Don't put insults into a game's `<title>` or default names, or the upload is refused.
 
-{{SITE_NAME}} reads the game's code on every upload to see which blocks it uses. Shared state, chat, the leaderboard, secret info and submissions only work for games whose HTML/JS files contain the calls (`setState`/`onState`, `chatBox`/`room.chat.send`, `Multiplayer.leaderboard`/`leaderboardBox`, `setSecret`/`onSecret`, `room.submit("key", …)`/`vote`/`onSubmit`/`waitingFor`; timers, teams, turn order and `newSeed` count as shared state), and the dashboard offers "Customize" only for the ready-made views the game uses. So write these calls out plainly, don't build their names from strings, and when you add a block later, upload the new version.
+{{SITE_NAME}} reads the game's code on every upload to see which blocks it uses. Shared state, chat, the leaderboard, secret info and submissions only work for games whose HTML/JS files contain the calls (`setState`/`onState`, `chatBox`/`room.chat.send`, `Multiplayer.leaderboard`/`leaderboardBox`, `setSecret`/`onSecret`, `room.submit("key", …)`/`vote`/`onSubmit`/`waitingFor`; timers, teams, turn order and `newSeed` count as shared state), and the game's edit page offers "Game settings" only for the blocks the game uses. So write these calls out plainly, don't build their names from strings, and when you add a block later, upload the new version.
 
 ### Getting the room
 
@@ -123,6 +123,7 @@ The lobby shows the room code, an invite link, the players with names, a name fi
 | `room.setState({ key: value })` | Change single top-level keys (`null` deletes a key). Everyone, including you, gets the change in the same order. Max {{STATE_KB}} KB in total; bigger changes are refused. |
 | `room.onState((state, changes, fromPeer) => …)` | Runs after every change. |
 | `room.lobby` / `room.onLobby(fn)` / `room.setLobby({...})` | `{ maxPlayers, locked, started }`. Host only. `locked`: no new players (returning players still get back in). |
+| `room.settings` | The creator's Game settings: `{ players: { min, max }, join, afterStart, chat, kidSafe, slowMode, reconnect, hostKick, hostMute, fixed }`. The server enforces them. Read player counts and chat mode from here instead of hard-coding them; `null` in the chat preview. |
 | `room.kick(peer)` / `room.mute(peer, on)` | Host only. Kicked players are out of this room; muted players can't chat. |
 | `room.onError(e => …)` | Errors from the server, e.g. `{ code: "name_not_allowed" }` when a player picks an insulting name (the name stays as it was; the ready-made lobby shows a hint). |
 | `room.chat.send(text)` / `room.chat.onMessage(m => …)` / `room.chat.messages()` | Chat. `m = { id, from, name, text, at }`, or `{ system: true, text }` for notices like "you are muted". Links are removed and insults are replaced with `***` on the server. New players see the last messages. |

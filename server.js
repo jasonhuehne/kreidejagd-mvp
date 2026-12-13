@@ -14,7 +14,8 @@ const { attachRelay, cleanText, isOffensive } = require("./lib/relay");
 const QR = require("./public/qr.js");
 const { createLeaderboards } = require("./lib/leaderboard");
 const { sanitizeUi } = require("./lib/ui-config");
-const { detectBlocks, classifyGame, uiForBlocks, views: viewsOf } = require("./lib/blocks");
+const { detectBlocks, classifyGame, uiForBlocks } = require("./lib/blocks");
+const gameSettings = require("./lib/game-settings");
 const { createModeration, REPORT_REASONS } = require("./lib/moderation");
 const netguard = require("./lib/netguard");
 const { hostsIn } = netguard;
@@ -379,6 +380,11 @@ function showBanner(g) { return !(bannerOff(g) && perks.perksOf(store.userById(g
 const showMakeOwn = showBanner;
 function makeUrl(g, req) { return `${appUrl(req)}/make?game=${g.id}`; }
 
+// Spiel-Einstellungen (lib/game-settings.js): Vorlage aus dem Spieltyp + im Dashboard Gespeichertes, gekappt auf den Plan
+const settingsOfGame = (g) => gameSettings.effectiveSettings(g, blocksOf(g), gameLimits(g.id));
+// Für die fertigen Ansichten des SDK (Lobby, Chat, Bestenliste), nur die, die das Spiel nutzt
+const viewUi = (g, eff = settingsOfGame(g)) => uiForBlocks(gameSettings.toUi(eff.values), blocksOf(g));
+
 function gameView(g, req) {
   const blocks = blocksOf(g);
   return {
@@ -387,7 +393,7 @@ function gameView(g, req) {
     createdAt: g.createdAt, updatedAt: g.updatedAt,
     live: relay.gameStats(g.id),
     leaderboards: store.leaderboardNames(g.id).length,
-    blocks, type: kindOf(g).type, typeReason: kindOf(g).reason, limits: limitsOfGame(g), ui: uiForBlocks(sanitizeUi(g.ui), blocks),
+    blocks, type: kindOf(g).type, typeReason: kindOf(g).reason, limits: limitsOfGame(g), settings: settingsOfGame(g),
     page: pageUrl(g, req), cover: coverUrl(g), coverSource: g.cover ? g.cover.source : null, descriptionCustom: !!g.descriptionCustom,
     commentsOff: !!g.commentsOff, hideBanner: bannerOff(g), banner: showBanner(g), makeOwn: showMakeOwn(g), likes: Object.keys(store.likesOf(g.id)).length,
     comments: store.commentsForGame(g.id).filter(c => c.status === "visible").length,
@@ -490,8 +496,9 @@ async function readGameInput(req, user) {
 // SDK und Artifact-Adapter in jedes hochgeladene Spiel einsetzen
 function injectRuntime(html, gameId, req) {
   const g = store.gameById(gameId);
-  // ui: Aussehen der fertigen SDK-Ansichten aus dem Baustein-Konfigurator (gilt sofort, ohne neuen Upload)
-  const site = { name: CONFIG.siteName, app: appUrl(req), report: `${appUrl(req)}/report?game=${gameId}`, ...(g && g.visibility === "public" && showBanner(g) ? { page: pageUrl(g, req) } : {}), ...(g && showMakeOwn(g) ? { make: makeUrl(g, req) } : {}), ...(g && !showBanner(g) ? { banner: false } : {}), ...(g && uiForBlocks(sanitizeUi(g.ui), blocksOf(g)) ? { ui: uiForBlocks(sanitizeUi(g.ui), blocksOf(g)) } : {}) };
+  // ui + settings: Spiel-Einstellungen aus dem Dashboard (gelten sofort, ohne neuen Upload); ui für die fertigen Ansichten
+  const eff = g && settingsOfGame(g), ui = g && viewUi(g, eff);
+  const site = { name: CONFIG.siteName, app: appUrl(req), report: `${appUrl(req)}/report?game=${gameId}`, ...(g && g.visibility === "public" && showBanner(g) ? { page: pageUrl(g, req) } : {}), ...(g && showMakeOwn(g) ? { make: makeUrl(g, req) } : {}), ...(g && !showBanner(g) ? { banner: false } : {}), ...(ui ? { ui } : {}), ...(g && typeOf(g) === "multiplayer" ? { settings: gameSettings.forGame(eff) } : {}) };
   const key = g && g.visibility === "private" && g.accessKey ? `window.MULTIPLAYER_KEY=${JSON.stringify(g.accessKey)};` : "";
   const tags = `<script>window.MULTIPLAYER_GAME=${JSON.stringify(gameId)};${key}window.HOST_INFO=${JSON.stringify(site).replace(/</g, "\\u003c")};</script>` +
     `<script src="/qr.js"></script><script src="/multiplayer.js"></script><script src="/host.js"></script>`;
@@ -1125,7 +1132,7 @@ async function handle(req, res) {
   // Customize lebt jetzt auf der Edit-Seite
   if (req.method === "GET" && p === "/customize") {
     const g = store.gameById(url.searchParams.get("game") || "");
-    res.writeHead(302, { location: g ? `/games/${g.address || g.id}/edit#customize` : "/dashboard" }); return res.end();
+    res.writeHead(302, { location: g ? `/games/${g.address || g.id}/edit#settings` : "/dashboard" }); return res.end();
   }
   const gpm = req.method === "GET" && p.match(/^\/games\/([a-z0-9-]+)\/?$/);
   if (gpm) {
@@ -1694,9 +1701,20 @@ async function handle(req, res) {
       }
       if (req.method === "PATCH") {
         const b = await readJson(req);
-        if (b.ui !== undefined) { // Baustein-Konfigurator: nur für Ansichten, die das Spiel wirklich nutzt
-          if (b.ui !== null && !viewsOf(blocksOf(game)).length) return json(res, 409, { error: "This game doesn't use a ready-made lobby, chat or leaderboard, so there is nothing to customize." });
-          store.updateGame(game.id, { ui: b.ui === null ? null : uiForBlocks(sanitizeUi(b.ui), blocksOf(game)) });
+        // Spiel-Einstellungen ("Game settings"). null = zurück zur Vorlage. Alte Customize-Schalter (ui) werden übersetzt.
+        const wanted = b.settings !== undefined ? b.settings : b.ui !== undefined ? (b.ui === null ? null : gameSettings.fromUi(sanitizeUi(b.ui)) || {}) : undefined;
+        if (wanted !== undefined) {
+          const l = limitsFor(user.plan), cap = l.relay.maxPlayersPerRoom;
+          if (wanted && wanted.players && Number(wanted.players.max) > cap) return fail(res, 403, `More than ${cap} players per lobby is part of Pro.`);
+          if (wanted && wanted.reconnect === 300 && l.plan !== "pro") return fail(res, 403, "Keeping a spot for 5 minutes is part of Pro.");
+          // Nur Einstellungen für das, was das Spiel nutzt: Singleplayer nur Bestenliste, ohne Bestenliste keine lb*-Werte
+          const blocks = blocksOf(game), multi = typeOf(game) === "multiplayer", lb = blocks.includes("leaderboard");
+          if (wanted !== null && !multi && !lb) return json(res, 409, { error: "This singleplayer game has no settings yet. Add multiplayer or a leaderboard first." });
+          let clean = wanted === null ? null : gameSettings.sanitizeSettings(wanted, cap);
+          if (clean) clean = Object.fromEntries(Object.entries(clean).filter(([k]) => (k.startsWith("lb") ? lb : multi)));
+          if (clean && !Object.keys(clean).length) clean = null;
+          if (wanted !== null && !clean && Object.keys(wanted).length && !gameSettings.sanitizeSettings(wanted, cap)) return fail(res, 400, "These settings aren't valid.");
+          store.updateGame(game.id, { settings: clean, ui: null });
         }
         if (b.commentsOff !== undefined) store.updateGame(game.id, { commentsOff: !!b.commentsOff });
         const hide = b.hideBanner !== undefined ? b.hideBanner : b.hideMakeYourOwn; // hideMakeYourOwn: alter Name, gleiche Bedeutung
@@ -1856,6 +1874,8 @@ const relay = attachRelay(server, {
   onLeave: (gameId, ms) => { if (store.gameById(gameId)) perks.recordLeave(gameId, ms); },
   // Chat und Raumzustand nur für Spiele, die sie nutzen (null = keine Prüfung, z. B. lokaler Test-Raum)
   featuresOf: (gameId) => { const g = store.gameById(gameId); return g ? blocksOf(g) : null; },
+  // Spiel-Einstellungen aus dem Dashboard (Spielerzahl, Beitritt, Chat, Host-Rechte …), gelesen beim Anlegen eines Raums
+  settingsFor: (gameId) => { const g = store.gameById(gameId); return g ? gameSettings.forGame(settingsOfGame(g)) : null; },
   typeOf: (gameId) => { const g = store.gameById(gameId); return g ? typeOf(g) : "multiplayer"; }, // Singleplayer-Spiele bekommen keinen Raum
   blockedWords: () => mod.settings().blockedWords || [], // gleiche Wortliste wie bei der Upload-Prüfung, auch für Chat und Namen
   gameExists: (id, key) => {

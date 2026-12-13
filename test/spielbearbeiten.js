@@ -68,7 +68,7 @@ async function startServer(dataDir) {
     assert.equal((await call(otto, "GET", `/games/${game.id}/edit`)).status, 404, "fremdes Spiel: 404");
     assert.equal((await call(pia, "GET", `/games/${game.id}/edit`)).status, 200);
     r = await call(pia, "GET", `/customize?game=${game.id}`);
-    assert.equal(r.status, 302); assert.equal(r.headers.get("location"), `/games/${game.id}/edit#customize`);
+    assert.equal(r.status, 302); assert.equal(r.headers.get("location"), `/games/${game.id}/edit#settings`);
     ok("Edit-Seite: ohne Login zur Anmeldung, fremdes Spiel 404, /customize leitet auf die Edit-Seite");
 
     // ---------- Browser ----------
@@ -135,8 +135,8 @@ async function startServer(dataDir) {
     await page.goto(B + `/games/${game.id}/edit`);
     await page.waitForSelector("#qe .taginput");
     assert.equal(await page.textContent("#type"), "Multiplayer");
-    assert.equal(await page.locator("#customize .pill").count(), 0, "keine Baustein-Tags");
-    for (const id of ["link", "customize", "files", "stats", "comments", "delete"]) assert.equal(await page.locator("#" + id).count(), 1, "Abschnitt " + id);
+    assert.equal(await page.locator("#settings .pill:not(.gs-preset)").count(), 0, "keine Baustein-Tags");
+    for (const id of ["link", "settings", "files", "stats", "comments", "delete"]) assert.equal(await page.locator("#" + id).count(), 1, "Abschnitt " + id);
     await page.fill("#qe .taginput", "trivia");
     await page.press("#qe .taginput", "Enter");
     await page.click("#qe button[type=submit]");

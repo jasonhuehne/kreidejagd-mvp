@@ -13,6 +13,9 @@
  *   room.status / room.onStatus((s, why) => …)     // "connected" | "reconnecting" | "closed"
  *   room.statusReason                              // beim Wiederverbinden: "server_restart" (Update) oder "network"
  *   room.leave()
+ *   room.settings                                  // Spiel-Einstellungen aus dem Dashboard ("Game settings"), z. B.
+ *     // { players: { min: 2, max: 6 }, join: "code", afterStart: "watch", chat: "lobby", fixed: ["players"] }
+ *     // Zahlen wie Spielerzahl hier lesen statt fest einbauen: der Ersteller kann sie ohne neuen Upload ändern.
  *
  * Bausteine für Party- und Rundenspiele:
  *   room.state                                     // gemeinsamer Raumzustand, für alle gleich (nur lesen)
@@ -117,12 +120,20 @@
     submit_closed: (m) => `room.submit("${m.key}") was rejected: this round was already revealed. The host calls room.clearSubmissions("${m.key}") to start a new one.`,
     not_player: "Screens can't submit or vote; only players can.",
     name_not_allowed: "That name was rejected by the word filter.",
+    chat_off: "Chat is turned off for this game (Game settings on the game's edit page).",
+    chat_lobby_only: "Chat is only open in the lobby for this game; it closes when the game starts (Game settings).",
+    not_enough_players: (m) => `The game can't start yet: it needs at least ${m.min} players (Game settings).`,
+    not_allowed: (m) => `The host isn't allowed to ${m.what} players in this game (Game settings).`,
   };
+  // Spiel-Einstellungen, die die Plattform vor dem Beitritt mitgibt (window.HOST_INFO.settings); im Raum kommen sie vom Server
+  const hostSettings = () => ((global.HOST_INFO && global.HOST_INFO.settings) || null);
+  const fixedPlayers = (s) => !!(s && s.players && (s.fixed || []).includes("players"));
   function devHint(code, m = {}) {
     const h = DEV_HINTS[code];
     if (h) console.warn(`[Multiplayer] ${code}: ${typeof h === "function" ? h(m) : h}`);
   }
-  const RETRY_FOR_MS = 2 * 60 * 1000; // so lange wird nach einem Abbruch versucht, wieder reinzukommen
+  // So lange wird nach einem Abbruch versucht, wieder reinzukommen (länger, wenn das Spiel den Platz länger freihält)
+  const retryForMs = () => Math.max(2 * 60 * 1000, ((hostSettings() || {}).reconnect || 0) * 1000);
   const QUEUE_MAX = 100;              // Nachrichten, die während eines Abbruchs gesendet werden, warten hier
 
   // Name merken, wo der Browser es erlaubt (in der Sandbox oft nicht)
@@ -165,6 +176,7 @@
       const stateListeners = new Set(), hostListeners = new Set(), lobbyListeners = new Set();
       let state = {}, host = null, lobby = { maxPlayers: 16, locked: false, started: false };
       let chatLog = [], muted = new Set(), singleRoom = false;
+      let settings = hostSettings();
       let role = asRole || "player", joinCode = null, clockOffset = 0, bestRtt = Infinity, secret = null;
       const subs = new Map();             // key -> { revealed, d: { peerId: wert }, hidden: Set(peerId) } (hidden = abgegeben, Wert verdeckt)
       const turnListeners = new Set(); let lastTurn;
@@ -305,6 +317,7 @@
         get role() { return role; },
         get isScreen() { return role === "screen"; },
         get isSpectator() { return role === "spectator"; },
+        get settings() { return settings; },
         players() {
           const mine = me && role === "player" ? [{ peer: me.id, name: me.name, presence: lastPresence === undefined ? null : lastPresence, role, me: true, ...(teamOf(me.id) ? { team: teamOf(me.id) } : {}) }] : [];
           return [...mine, ...list().filter(p => p.role === "player")];
@@ -461,7 +474,8 @@
               else me.name = m.name;
               applyRate(m.rate, (m.peers || []).length + 1);
               myKey = m.key;
-              if (m.role) role = m.role;
+              if (m.role) role = m.role; // z. B. Zuschauer, wenn das Spiel schon läuft (Einstellung "watch")
+              if (m.settings) settings = m.settings;
               joinCode = m.code || null;
               if (typeof m.now === "number") { clockOffset = m.now - Date.now(); bestRtt = Infinity; syncClock(sock); }
               secret = m.secret === undefined ? null : m.secret;
@@ -620,7 +634,7 @@
           if (FINAL_CODES.has(ev.code)) { closed = true; queue.length = 0; setStatus("closed"); emitClose(ev.code === 4010 ? "kicked" : ev.code === 4008 ? "idle" : "disconnected"); return; }
           // Unerwarteter Abbruch: automatisch neu verbinden, die anderen sehen uns solange weiter
           if (!offlineSince) offlineSince = Date.now();
-          if (Date.now() - offlineSince > RETRY_FOR_MS) { closed = true; queue.length = 0; setStatus("closed"); emitClose("disconnected"); return; }
+          if (Date.now() - offlineSince > retryForMs()) { closed = true; queue.length = 0; setStatus("closed"); emitClose("disconnected"); return; }
           // 1012 = Server startet neu (Update): kurz warten, bis der neue Server läuft, statt sofort anzuklopfen
           const restart = ev.code === 1012;
           // Folgeversuche scheitern, solange der Server neu startet: der Grund bleibt "server_restart"
@@ -670,7 +684,7 @@
   //   Multiplayer.leaderboardBox("main");
   // ======================================================================================
   // Einstellungen pro Baustein. Kein Design: das Aussehen übernehmen die Ansichten vom Spiel (Schrift, Farben, Ecken).
-  // Im Dashboard ("Customize") gibt es nur Schalter für das Verhalten. Reihenfolge: Standard < Code (opts) < Dashboard.
+  // Auf der Edit-Seite ("Game settings") gibt es nur Regeln, kein Design. Reihenfolge: Standard < Code (opts) < Dashboard.
   const UI_DEFAULTS = {
     lobby: { invite: "code", newLobby: true, lockOnStart: true, chat: true }, // invite: code | link
     chat: { open: false },
@@ -840,6 +854,7 @@
   // ---------- Chat-Fenster ----------
   function chatBox(room, opts = {}) {
     if (!room || !room.chat) return null;
+    if (room.settings && room.settings.chat === "off") return null; // Game settings: kein Chat
     const ui = uiFor("chat", opts.ui, opts);
     let open = !!ui.open, unread = 0;
     const { host, root } = mount("__mp_chat", 2147483602, opts.container); // über der Lobby, damit man dort schon schreiben kann
@@ -874,7 +889,10 @@
     }
     room.chat.messages().forEach(add); unread = 0; count.hidden = true;
     const off = room.chat.onMessage(add);
-    return { element: host, open() { if (!open) box.querySelector(".head").click(); }, remove() { off(); host.remove(); } };
+    // Game settings "nur in der Lobby": Chat verschwindet, sobald das Spiel startet, und kommt in der nächsten Lobby wieder
+    const lobbyOnly = () => { if (room.settings && room.settings.chat === "lobby") host.style.display = room.lobby && room.lobby.started ? "none" : ""; };
+    const offLobby = room.onLobby ? room.onLobby(lobbyOnly) : null; lobbyOnly();
+    return { element: host, open() { if (!open) box.querySelector(".head").click(); }, remove() { off(); if (typeof offLobby === "function") offLobby(); host.remove(); } };
   }
 
   // ---------- Lobby ----------
@@ -916,9 +934,11 @@
         throw err; // keine Verbindung (z. B. Chat-Vorschau): Spiel entscheidet selbst, z. B. allein spielen
       }
     }
-    const minPlayers = opts.minPlayers || 1;
-    if (room.isHost && opts.maxPlayers) room.setLobby({ maxPlayers: opts.maxPlayers });
-    const chat = ui.chat === false ? null : chatBox(room, { ui: opts.ui, container: opts.container });
+    // Spielerzahl: im Dashboard festgelegt gewinnt, sonst der Code
+    const st = room.settings, fixed = fixedPlayers(st);
+    const minPlayers = fixed ? st.players.min : opts.minPlayers || 1;
+    if (room.isHost && opts.maxPlayers && !fixed) room.setLobby({ maxPlayers: opts.maxPlayers });
+    const chat = ui.chat === false || (st && st.chat === "off") ? null : chatBox(room, { ui: opts.ui, container: opts.container });
 
     let resolveStart, firstStart = true, openActs = null, editing = false, hint = "", showQr = false;
     const started = new Promise(r => { resolveStart = r; });

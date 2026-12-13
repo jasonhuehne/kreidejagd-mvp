@@ -99,7 +99,7 @@ const ok = (m) => console.log("✓", m);
     assert.deepEqual(view.blocks, ["leaderboard"]); assert.deepEqual(plainView.blocks, [], "Bausteine beim Upload erkannt");
     assert.equal((await fetch(`${B}/api/games/${plain.id}`, { method: "PATCH", headers: { ...H, "content-type": "application/json" }, body: JSON.stringify({ ui: { lobby: { invite: "link" } } }) })).status, 409, "nichts anzupassen ohne Bausteine");
     const saved = await (await fetch(`${B}/api/games/${game.id}`, { method: "PATCH", headers: { ...H, "content-type": "application/json" }, body: JSON.stringify({ ui: { lobby: { invite: "link" }, leaderboard: { show: "manual" } } }) })).json();
-    assert.deepEqual(saved.ui, { leaderboard: { show: "manual" } }, "Einstellungen nur für genutzte Bausteine");
+    assert.deepEqual(saved.settings.saved, ["lbShow"], "Einstellungen nur für genutzte Bausteine");
     // Relay: Chat und Raumzustand nur für Spiele, die sie nutzen
     const WebSocket = require("ws");
     const relayReply = (gid, msg) => new Promise((resolve, reject) => {
