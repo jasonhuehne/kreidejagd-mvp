@@ -21,7 +21,7 @@
   .acts #play { flex: 1 1 auto; justify-content: center; max-width: 220px; }
   .like { min-width: 92px; }
   .like .h { font-size: 17px; line-height: 1; transition: transform .15s; }
-  .like.on { background: var(--signal-soft); border-color: var(--signal-deep); color: var(--signal-deep); }
+  .like.on { background: var(--signal-soft); border-color: var(--signal); color: var(--signal-deep); }
   .like.on .h { transform: scale(1.15); }
   .like.pop .h { animation: heart .4s ease; }
   @keyframes heart { 40% { transform: scale(1.5); } }
@@ -59,7 +59,7 @@
   select.vis { max-width: 220px; }
   #tags { margin-top: 12px; }
   /* Make your own: eigener dezenter Streifen im Spielkopf, getrennt von Play/Like/Share (kein globaler Ankündigungsbanner) */
-  .make-strip { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; padding: 9px 14px; border: 1px dashed var(--signal-deep); border-radius: 10px; background: var(--signal-soft); color: var(--signal-ink); font-size: 14px; text-decoration: none; }
+  .make-strip { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; padding: 9px 14px; border: 1px dashed var(--signal); border-radius: 10px; background: var(--signal-soft); color: var(--signal-ink); font-size: 14px; text-decoration: none; }
   .make-strip[hidden] { display: none; }
   .make-strip .spark { color: var(--signal-deep); }
   .make-strip .go { margin-left: auto; color: var(--signal-deep); transition: transform .15s; }
