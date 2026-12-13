@@ -35,7 +35,7 @@
     return [`${v.players.min === v.players.max ? v.players.max : `${v.players.min}–${v.players.max}`} players`, teams, join, late, chat].filter(Boolean).join(", ") + ".";
   }
 
-  function mount(box, g, { api, limits }) {
+  function mount(box, g, { api, limits, boards = null }) {
     const multi = g.type === "multiplayer";
     const blocks = g.blocks || [];
     const uses = (b) => blocks.includes(b);
@@ -94,6 +94,8 @@
         if (uses("chat")) parts.push(row("Can players chat?", el("div", {}, choice("chat", CHAT), v.chat !== "off" ? check("kidSafe", "Kid-safe chat: hide phone numbers, emails and usernames") : null)));
       }
       if (uses("leaderboard")) parts.push(row("Leaderboard counts for", choice("lbScope", SCOPE)));
+      // Aktuelle Einträge der Bestenlisten (mit "Reset") direkt hier, kein eigener Abschnitt
+      if (uses("leaderboard") && boards) parts.push(row("Scores so far", boards));
       if (!parts.length) {
         box.replaceChildren(el("p", { class: "muted", id: "gsEmpty", textContent: "Singleplayer games have nothing to set up here. Want more? See the ideas below." }), ideas());
         return;

@@ -226,7 +226,9 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     await ed.waitForSelector("#settings .gs-row");
     assert.match(await ed.textContent("#gsSummary"), /Set up as a multiplayer game.*2–8 players, friends join with a room code/);
     const questions = await ed.$$eval("#settings .gs-row", (rows) => rows.filter((r) => r.offsetParent && !r.closest("details:not([open])")).map((r) => r.querySelector(".gs-q").textContent));
-    assert.deepEqual(questions, ["How many players?", "How do friends join?", "Someone comes after the start?", "Can players chat?", "Leaderboard counts for"]);
+    assert.deepEqual(questions, ["How many players?", "How do friends join?", "Someone comes after the start?", "Can players chat?", "Leaderboard counts for", "Scores so far"]);
+    assert.equal(await ed.locator("section#leaderboard").count(), 0, "kein eigener Abschnitt Leaderboard mehr");
+    await ed.waitForFunction(() => /No scores yet|Reset/.test(document.querySelector("#settings .lbpanel")?.textContent || ""));
     assert.equal(await ed.isDisabled("#gsSave"), true);
     assert.equal(await ed.locator("#settings .pro-lock").count(), 3, "Pro-Schloss am Feld: 32 Spieler, 5 min, Bestenliste neu starten");
     assert.equal(await ed.locator("#settings input[type=color], #stage, iframe").count(), 0, "kein Design, keine Vorschau");

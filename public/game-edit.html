@@ -172,7 +172,8 @@ function renderSections() {
   // Spiel-Einstellungen: Regeln pro Spiel, die der Server durchsetzt (lib/game-settings.js). Kein Design: das baut der Ersteller im Spiel.
   const gsBox = UI.el("div");
   sec("settings", "Game settings", G.type === "multiplayer" ? "How players join and play. Changes apply to new lobbies right away, no new upload needed." : null, gsBox);
-  GameSettings.mount(gsBox, G, { api, limits });
+  // Bestenliste: kein eigener Abschnitt mehr (Jason 2026-12-13), die Einträge mit "Reset" stehen bei den Bestenlisten-Fragen
+  GameSettings.mount(gsBox, G, { api, limits, boards: (G.blocks || []).includes("leaderboard") ? GameTools.boards(G, ctx) : null });
   // Link & Adresse
   const link = UI.el("div", { class: "card" },
     UI.el("div", { class: "sub", textContent: "Link" }),
@@ -204,7 +205,6 @@ function renderSections() {
   fcard.addEventListener("dragleave", (e) => { if (!fcard.contains(e.relatedTarget)) fcard.classList.remove("over"); });
   fcard.addEventListener("drop", async (e) => { e.preventDefault(); fcard.classList.remove("over"); newVersion(await Upload.droppedFiles(e.dataTransfer)); });
   sec("files", "Files & versions", "Upload a new version or change single files. The link stays the same.", fcard);
-  if ((G.blocks || []).includes("leaderboard")) sec("leaderboard", "Leaderboard", "Scores players sent from your game.", UI.el("div", { class: "card" }, GameTools.boards(G, ctx)));
   sec("stats", "Stats", "Last 30 days.", UI.el("div", { class: "card" }, GameTools.stats(G, ctx)));
   sec("comments", "Comments", null, UI.el("div", { class: "card linkrow" },
     UI.el("span", { textContent: `♥ ${GameTools.num(G.likes)} · ${UI.plural(G.comments || 0, "comment", "comments")}` }), UI.el("span", { style: "flex:1" }),
