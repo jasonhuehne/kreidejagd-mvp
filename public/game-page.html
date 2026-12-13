@@ -16,7 +16,9 @@
   .by a { font-weight: 600; color: var(--ink); text-decoration: none; }
   .by a:hover { color: var(--signal-deep); }
   .pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 0; }
+  /* Eine ruhige Reihe: Play, Like, Share (QR + Copy link im Share-Fenster); Make your own/Report als Textlinks darunter */
   .acts { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 0; }
+  .acts #play { flex: 1 1 auto; justify-content: center; max-width: 220px; }
   .like { min-width: 92px; }
   .like .h { font-size: 17px; line-height: 1; transition: transform .15s; }
   .like.on { background: var(--signal-soft); border-color: var(--signal-deep); color: var(--signal-deep); }
@@ -75,12 +77,11 @@
       <div class="acts">
         <a class="btn primary big" id="play" target="_blank" rel="noopener">▶ Play</a>
         <button class="btn big like" type="button" id="like" aria-pressed="false"><span class="h">♥</span> <span id="likes">0</span></button>
-        <button class="btn big ghost" type="button" id="share" title="QR code and link">Share</button>
-        <a class="btn big ghost" id="make" hidden title="Build a game like this with your AI">✦ Make your own</a>
+        <button class="btn big" type="button" id="share" title="QR code and link">Share</button>
       </div>
       <div class="stats" id="stats"></div>
       <div class="owner-tools" id="ownerTools" hidden></div>
-      <div class="side-links"><a id="reportGame" href="/report">Report this game</a></div>
+      <div class="side-links"><a id="make" hidden title="Build a game like this with your AI">✦ Make your own</a><a id="reportGame" href="/report">Report this game</a></div>
     </div>
   </section>
   <p class="desc" id="desc"></p>
