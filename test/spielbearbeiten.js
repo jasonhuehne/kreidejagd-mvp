@@ -145,6 +145,43 @@ async function startServer(dataDir) {
     assert.deepEqual((await (await call(pia, "GET", `/api/games/${game.id}`)).json()).tags, ["quiz", "party game", "zeichnen", "trivia"]);
     ok("Edit-Seite: alle Abschnitte, Spieltyp und Bausteine, Tags setzen");
 
+    // Titelbild zuschneiden (public/cropper.js): großes Bild im Querformat 5:2, links rot, rechts blau
+    const big = Buffer.from((await page.evaluate(() => {
+      const c = document.createElement("canvas"); c.width = 2000; c.height = 800;
+      const x = c.getContext("2d"); x.fillStyle = "#d00"; x.fillRect(0, 0, 1000, 800); x.fillStyle = "#00d"; x.fillRect(1000, 0, 1000, 800);
+      return c.toDataURL("image/png");
+    })).split(",")[1], "base64");
+    const pick = () => page.setInputFiles("#cvup", { name: "wide.png", mimeType: "image/png", buffer: big });
+    await pick();
+    await page.waitForSelector("dialog.crop-dlg .crop-stage");
+    await page.click("dialog.crop-dlg >> text=Cancel");
+    await page.waitForSelector("dialog.crop-dlg", { state: "detached" });
+    assert.equal((await (await call(pia, "GET", `/api/games/${game.id}`)).json()).coverSource !== "upload", true, "Abbrechen lädt nichts hoch");
+    await pick();
+    const stage = page.locator("dialog.crop-dlg .crop-stage");
+    await stage.waitFor();
+    assert.ok(await stage.evaluate((s) => s === document.activeElement), "Rahmen hat den Fokus (Tastatur)");
+    // Tastatur: zoomen und ganz nach links schieben → Ausschnitt rein rot; Regler folgt
+    for (let i = 0; i < 4; i++) await page.keyboard.press("+");
+    assert.ok(Number(await page.inputValue("dialog.crop-dlg .crop-zoom")) > 1.3, "Zoom per Taste");
+    for (let i = 0; i < 30; i++) await page.keyboard.press("Shift+ArrowLeft");
+    const pvLeft = await page.$eval("dialog.crop-dlg canvas.crop-pv", (c) => Array.from(c.getContext("2d").getImageData(c.width - 2, c.height / 2, 1, 1).data));
+    assert.ok(pvLeft[0] > 180 && pvLeft[2] < 60, "Vorschau rechts noch rot: " + pvLeft);
+    // Ziehen mit der Maus nach links → rechte (blaue) Seite sichtbar
+    const bb = await stage.boundingBox();
+    await page.mouse.move(bb.x + bb.width - 10, bb.y + bb.height / 2); await page.mouse.down();
+    await page.mouse.move(bb.x + 10, bb.y + bb.height / 2, { steps: 5 }); await page.mouse.move(bb.x - 2000, bb.y + bb.height / 2, { steps: 5 }); await page.mouse.up();
+    const pvRight = await page.$eval("dialog.crop-dlg canvas.crop-pv", (c) => Array.from(c.getContext("2d").getImageData(2, c.height / 2, 1, 1).data));
+    assert.ok(pvRight[2] > 180 && pvRight[0] < 60, "nach dem Ziehen blau: " + pvRight);
+    await page.click("dialog.crop-dlg >> text=Save picture");
+    await page.waitForFunction(() => /New cover picture saved/.test(document.getElementById("toasts").textContent));
+    const cv = await (await call(pia, "GET", `/api/games/${game.id}`)).json();
+    assert.equal(cv.coverSource, "upload");
+    const dims = await page.evaluate((src) => new Promise((res) => { const i = new Image(); i.onload = () => { const c = document.createElement("canvas"); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext("2d"); x.drawImage(i, 0, 0); res([i.naturalWidth, i.naturalHeight, Array.from(x.getImageData(5, 5, 1, 1).data)]); }; i.src = src; }), cv.cover);
+    assert.ok(dims[0] <= 1280 && Math.abs(dims[0] / dims[1] - 16 / 9) < 0.01, "16:9, höchstens 1280 breit: " + dims);
+    assert.ok(dims[2][2] > 180 && dims[2][0] < 60, "gespeichert ist der gewählte Ausschnitt (blau)");
+    ok("Titelbild: Zuschneide-Dialog 16:9 (Abbrechen, Tastatur, Ziehen, Vorschau), gespeichertes Bild ist der Ausschnitt");
+
     // Spielseite: eigenes Spiel mit Quick Edit und Boost
     await page.goto(B + `/games/${game.id}`);
     await page.waitForSelector("#ownerTools:not([hidden]) #editGame");
