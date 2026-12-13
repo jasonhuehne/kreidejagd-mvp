@@ -9,13 +9,13 @@
 <style>
   /* Onboarding for new accounts: four short steps, one screen each, the mascot talks along. */
   .tour { max-width: 880px; margin: 8px auto 0; }
-  .top { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
-  .top .count { font: 400 12px var(--pixel); text-transform: uppercase; color: var(--muted); letter-spacing: .03em; }
+  .obtop { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
+  .obtop .count { font: 400 12px var(--pixel); text-transform: uppercase; color: var(--muted); letter-spacing: .03em; }
   .dots { display: flex; gap: 6px; }
   .dots button { width: 44px; height: 12px; border: 1.5px solid var(--ink); background: var(--surface); padding: 0; cursor: pointer; }
   .dots button.done { background: var(--signal); }
   .dots button.here { box-shadow: 0 3px 0 var(--ink); transform: translateY(-2px); }
-  .top .spacer { flex: 1; }
+  .obtop .spacer { flex: 1; }
   .stage { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 30px; padding: 32px; align-items: start; }
   .side { display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 6px; }
   .side img { width: 128px; height: 128px; image-rendering: pixelated; transition: transform .2s; }
@@ -76,7 +76,7 @@
 
   @media (max-width: 720px) {
     .stage { grid-template-columns: minmax(0, 1fr); padding: 22px 18px; gap: 6px; }
-    .top { gap: 10px; } .top .spacer { display: none; } .top #skip { margin-left: auto; }
+    .obtop { gap: 10px; } .obtop .spacer { display: none; } .obtop #skip { margin-left: auto; }
     .bubble { margin-left: 8px; }
     .nav .btn.big { order: -1; width: 100%; } .nav .spacer { display: none; }
     .side { flex-direction: row; padding: 0; }
@@ -93,7 +93,7 @@
 <main class="page" id="main">
 <div class="wrap">
   <div class="tour">
-    <div class="top">
+    <div class="obtop">
       <span class="count" id="count">Step 1 of 4</span>
       <div class="dots" id="dots" aria-label="Steps"></div>
       <span class="spacer"></span>
