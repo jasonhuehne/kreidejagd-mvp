@@ -15,6 +15,8 @@ const { createLeaderboards } = require("./lib/leaderboard");
 const { sanitizeUi } = require("./lib/ui-config");
 const { detectBlocks, classifyGame, uiForBlocks, views: viewsOf } = require("./lib/blocks");
 const { createModeration, REPORT_REASONS } = require("./lib/moderation");
+const netguard = require("./lib/netguard");
+const { hostsIn } = netguard;
 const { createGames, GameError } = require("./lib/games");
 const { createMcpHandler } = require("./lib/mcp");
 const { createMetrics } = require("./lib/metrics");
@@ -103,6 +105,8 @@ const GOOGLE_G = `<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="t
 const GOOGLE_BUTTON = google.enabled ? `<a class="btn big google-btn" id="googleBtn" href="/auth/google">${GOOGLE_G}<span>Continue with Google</span></a><div class="or-line"><span>or</span></div>` : "";
 const client = createClientInfo(CONFIG.trustProxy);
 const mod = createModeration({ store, log, killSwitchEnv: CONFIG.killSwitch || CONFIG.maintenance, onNotify: (...a) => onModNotify(...a) }); // onModNotify weiter unten (braucht comms)
+// Fremde Server, die Spiele im Browser ansprechen (Meldungen der Browser, lib/netguard.js)
+const netLog = netguard.createNetLog({ store, ownHosts: () => OWN_HOSTS, blockedExtra: () => mod.settings().blockedHosts || [], notify: (...a) => mod.notify(...a) });
 // Mails vom Admin (einzeln, Newsletter, Service-Hinweise) und Blog (lib/comms.js)
 // Tägliche Sicherung von Datenbank und Spieldateien (lib/backup.js, BACKUP_* in der Umgebung)
 const backups = createBackups({ dataDir: CONFIG.dataDir, config: backupConfig(process.env, CONFIG.dataDir), store, log, audit: (by, action, target, detail) => mod.audit(by === "schedule" ? "system" : by, action, target, detail) });
@@ -111,7 +115,7 @@ backups.start();
 // Admins (ADMIN_EMAILS) bekommen Meldungen, automatische Offline-Nahmen, angehaltene Uploads und Einsprüche als Mail,
 // höchstens 10 pro Stunde und Admin (der Rest steht in Admin > Overview > Notifications). Abschaltbar unter Rules.
 const mailBase = () => CONFIG.appOrigin || CONFIG.baseUrl || `http://localhost:${CONFIG.port}`;
-const ADMIN_MAIL_KINDS = { reports: "Game reported", "auto-hide": "Game taken offline", scan: "Upload waits for approval", appeal: "New appeal" };
+const ADMIN_MAIL_KINDS = { reports: "Game reported", net: "Game contacted a blocked server", "auto-hide": "Game taken offline", scan: "Upload waits for approval", appeal: "New appeal" };
 function onModNotify(kind, text, ref = {}) {
   const game = ref.gameId && store.gameById(ref.gameId);
   if (kind === "auto-hide" && game) tellOwner(game, "offline");
@@ -187,6 +191,17 @@ const appUrl = (req) => CONFIG.appOrigin || baseUrl(req);
 const gamesUrl = (req) => CONFIG.gamesOrigin || baseUrl(req);
 const hostOf = (o) => { try { return o ? new URL(o).host : null; } catch { return null; } };
 const GAMES_HOST = hostOf(CONFIG.gamesOrigin);
+// Kommt die Anfrage aus einem Spiel? Spiele laufen in der Sandbox (Browser schickt Origin "null") oder später mit eigenem
+// Origin auf der Spiele-Domain (<adresse>.hostjam.gg).
+function fromGame(req) {
+  const o = String(req.headers.origin || "");
+  if (o === "null") return true;
+  if (!GAMES_HOST || !o) return false;
+  const h = hostOf(o);
+  return !!h && (h === GAMES_HOST || h.endsWith("." + GAMES_HOST));
+}
+// Eigene Domains (zählen nicht als "fremde Server" eines Spiels)
+const OWN_HOSTS = [hostOf(CONFIG.appOrigin), hostOf(CONFIG.gamesOrigin), hostOf(CONFIG.baseUrl), "localhost", "127.0.0.1"].filter(Boolean);
 const SUBDOMAINS = !!(GAMES_HOST && CONFIG.gameSubdomains);
 // Öffentlicher Link eines Spiels (Wunsch-Adresse, sonst ID); rest = Pfad im Spiel samt Query
 // Private Spiele: der geheime Schlüssel steht im Pfad (/g/<adresse>/~<schlüssel>/), so tragen auch relative Pfade
@@ -254,7 +269,8 @@ const games = createGames({
   store, limitsFor, allow, isAdmin,
   blockedWords: () => mod.settings().blockedWords || [],
   uploadsPaused: () => mod.settings().killSwitch,
-  checkUpload: (draft, files) => ({ ...mod.checkUpload(draft, files), blocks: detectBlocks(files) }), // genutzte Bausteine bei jedem Upload neu erkennen
+  // genutzte Bausteine und fremde Server (für Admin und Spielseite) bei jedem Upload neu erkennen
+  checkUpload: (draft, files) => ({ ...mod.checkUpload(draft, files), blocks: detectBlocks(files), codeHosts: hostsIn(files, OWN_HOSTS) }),
   afterSave: (g) => { if (mod.offlineReason(g)) relay.closeGame(g.id); covers.afterUpload(g); },
   tagsChanged: (g, tags, vis) => jams.tagsChanged(g, tags, vis),
 });
@@ -358,6 +374,9 @@ function gameView(g, req) {
   };
 }
 
+// Fremde Server eines Spiels für die öffentliche Spielseite: nur was im Code steht. Die Meldungen der Browser (netHosts)
+// sieht nur der Admin, denn die kann jeder fälschen (sonst ließen sich beliebige Namen auf fremde Spielseiten schreiben).
+const externalHosts = (g) => (g.codeHosts || []).slice(0, 50);
 // Alles für die Spielseite /games/<adresse>: öffentlich, ohne E-Mail des Erstellers
 const BLOCK_LABELS = { lobby: "Lobby", chat: "Chat", leaderboard: "Leaderboard", state: "Shared game state", host: "Host controls", moderation: "Kick & mute",
   screen: "Screen + phones", timer: "Timers", secret: "Secret player info", submit: "Submissions & votes", spectate: "Spectators", teams: "Teams", turns: "Turn order" };
@@ -366,7 +385,7 @@ function gamePage(g, req, me) {
   const mine = !!me && me.id === g.ownerId;
   return {
     id: v.id, title: v.title, description: v.description || "", tags: v.tags, visibility: v.visibility, url: v.url, page: v.page, cover: v.cover, type: v.type, typeReason: v.typeReason, status: v.status,
-    uses: v.blocks.map(b => BLOCK_LABELS[b] || b), jams: v.jams, views: v.views, live: v.live, createdAt: v.createdAt, updatedAt: v.updatedAt,
+    uses: v.blocks.map(b => BLOCK_LABELS[b] || b), jams: v.jams, external: externalHosts(g), views: v.views, live: v.live, createdAt: v.createdAt, updatedAt: v.updatedAt,
     by: owner && owner.handle && !owner.blocked ? owner.handle : null, pro: v.pro,
     ...community.likeInfo(g.id, me), comments: v.comments, commentsOff: v.commentsOff, ...(v.makeOwn ? { make: makeUrl(g, req) } : {}),
     viewer: me ? { signedIn: true, handle: me.handle || null, mine, admin: isAdmin(me), canComment: !v.commentsOff || mine || isAdmin(me) } : { signedIn: false },
@@ -451,17 +470,9 @@ function injectRuntime(html, gameId, req) {
   return tags + html;
 }
 
-// Fremdes HTML läuft ohne eigenen Origin: es kommt weder an Cookies noch an die Seiten der Plattform.
-const GAME_CSP = "sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-pointer-lock allow-downloads";
-// Spiele dürfen nur mit ihrem eigenen Host reden (Dateien, Relay /ws, Bestenliste). Fremde Server (eigene WebSockets,
-// Firebase, PeerJS-Signalisierung, Tracking) sind gesperrt: Multiplayer läuft nur über unseren Relay mit seinen Grenzen,
-// Moderation und Wortfilter, und die Einstufung Singleplayer/Multiplayer lässt sich nicht umgehen.
-// Bilder, Schriften, Skripte und Styles von CDNs bleiben erlaubt (nur connect-src ist eingeschränkt).
-const gameCsp = (req) => {
-  const host = String(req.headers.host || "").replace(/[^A-Za-z0-9.:\[\]-]/g, "");
-  const own = host ? ` https://${host} http://${host} wss://${host} ws://${host}` : "";
-  return `${GAME_CSP}; connect-src 'self'${own} blob: data:`;
-};
+// Fremdes HTML läuft ohne eigenen Origin (Sandbox): es kommt weder an Cookies noch an die Seiten der Plattform.
+// Fremde Server per https/wss sind erlaubt (Jason 2026-12-13: KI-APIs, Firebase, eigene Backends). Welche Server ein
+// Spiel wirklich anspricht, melden die Browser über die Report-Only-Richtlinie an /g/<id>/_net (lib/netguard.js).
 
 // Seite, die statt eines Spiels erscheint (gesperrt, in Prüfung, Notschalter)
 const OFFLINE_TEXT = {
@@ -631,6 +642,7 @@ function adminGame(g, req) {
   return {
     ...gameView(g, req), ownerId: g.ownerId, ownerEmail: owner ? owner.email : "?", ownerBlocked: !!(owner && owner.blocked),
     statusAt: g.statusAt || null, statusNote: g.statusNote || "", scan: g.scan || null, files: g.files || [], appeal: g.appeal || null,
+    codeHosts: g.codeHosts || [], netHosts: g.netHosts || [],
     reportsOpen: open.length, reporters: new Set(open.map(r => r.reporter)).size, reportsTotal: reports.length,
     offline: mod.offlineReason(g),
   };
@@ -853,6 +865,8 @@ async function handleAdmin(req, res, p, admin, url) {
     if (b.scanMode !== undefined) { if (!["hold", "flag", "off"].includes(b.scanMode)) return fail(res, 400, "Invalid check mode."); patch.scanMode = b.scanMode; }
     if (b.blockedWords !== undefined) patch.blockedWords = (Array.isArray(b.blockedWords) ? b.blockedWords : String(b.blockedWords).split(/[\n,]/))
       .map(w => String(w).trim()).filter(Boolean).slice(0, 200);
+    if (b.blockedHosts !== undefined) patch.blockedHosts = (Array.isArray(b.blockedHosts) ? b.blockedHosts : String(b.blockedHosts).split(/[\n,\s]+/))
+      .map(w => String(w).trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/[/:].*$/, "").replace(/^\*\./, "")).filter(w => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(w)).slice(0, 500);
     store.updateSettings(patch);
     mod.audit(actor, "settings", "-", JSON.stringify(patch));
     return json(res, 200, { settings: mod.settings() });
@@ -1037,6 +1051,14 @@ async function handle(req, res) {
     const gamePath = /^\/g\//.test(p) || p === "/multiplayer.js" || p === "/host.js" || p === "/qr.js";
     if (onGamesHost && !gamePath) { res.writeHead(p === "/" ? 302 : 404, p === "/" ? { location: appUrl(req) + "/" } : {}); return res.end(); }
     if (!onGamesHost && /^\/g\//.test(p)) { res.writeHead(301, { location: CONFIG.gamesOrigin + req.url }); return res.end(); }
+  }
+
+  // Spiele dürfen fremde Server ansprechen (https/wss), also technisch auch unsere eigene Hauptdomain. Anfragen aus einem
+  // Spiel (Sandbox-Origin "null" oder ein Spiele-Host) an Konto, Login, API, Connector und Formulare der Plattform weisen
+  // wir ab: kein Login-Mail-Spam, keine Meldungen gegen fremde Spiele über die Browser der Spieler, kein Ausprobieren von Konten.
+  // Cookies schickt der Browser aus der Sandbox ohnehin nicht mit (SameSite=Lax); das hier ist die zweite Sicherung.
+  if (fromGame(req) && !/^\/(?:g\/|ws(?:\/|$|\?))/.test(p) && (!["GET", "HEAD", "OPTIONS"].includes(req.method) || /^\/(?:api|auth|oauth|mcp|admin|billing|unsubscribe)(?:\/|$)/.test(p))) {
+    return json(res, 403, { error: "Games can't call this address." });
   }
 
   // Hübsche Pfade für die Plattform-Seiten
@@ -1248,8 +1270,12 @@ async function handle(req, res) {
   if (p === "/api/plans" && req.method === "GET") return json(res, 200, { plans: planOverview(), prices: PRICE_TEXT }); // Planvergleich auf der Startseite
   if (p === "/api/discover" && req.method === "GET") {
     // Sortieren und Filtern (Discover-Seite): sort=popular|playing|new (ohne: zuletzt aktualisiert), tag, type, q, offset
-    const sort = url.searchParams.get("sort") || "", tag = (url.searchParams.get("tag") || "").toLowerCase().trim();
-    const type = url.searchParams.get("type") || "", q = (url.searchParams.get("q") || "").toLowerCase().trim().slice(0, 60);
+    const sort = url.searchParams.get("sort") || "";
+    let tag = (url.searchParams.get("tag") || "").toLowerCase().trim().replace(/^#\s*/, "");
+    const type = url.searchParams.get("type") || "";
+    let q = (url.searchParams.get("q") || "").toLowerCase().trim().slice(0, 60);
+    // Suche nach "#tag" = genau dieser Tag (wie der Tag-Filter); sonst durchsucht q Titel, Beschreibung und Tags
+    if (q.startsWith("#")) { const t = q.replace(/^#\s*/, "").trim(); if (t && !tag) tag = t; q = ""; }
     const offset = Math.max(0, Math.min(10000, parseInt(url.searchParams.get("offset"), 10) || 0)), PAGE = 48;
     let list = store.publicGames().filter(g => !mod.offlineReason(g)).filter(g => { const o = store.userById(g.ownerId); return !(o && o.blocked); });
     const tagCounts = {};
@@ -1639,6 +1665,17 @@ async function handle(req, res) {
   // Ein Spiel liegt unter /g/<id>/ (Startseite index.html), seine Dateien darunter, z. B. /g/<id>/img/star.png.
   // So funktionieren relative Pfade, und später passt es 1:1 auf eine eigene Subdomain pro Spiel.
   if (p === "/g/multiplayer.js") return serveStatic(req, res, "/multiplayer.js"); // falls ein Spiel das SDK relativ einbindet
+  // ----- Browser melden fremde Server eines Spiels (Report-Only-Richtlinie, lib/netguard.js): POST /g/<id>/_net -----
+  // Nur Beobachtung: Liste der Hosts im Admin und auf der Spielseite. Meldungen lassen sich fälschen, deshalb nie offline nehmen.
+  const net = p.match(/^\/g\/([a-z0-9]+)\/_net$/);
+  if (net) {
+    if (req.method !== "POST") { res.writeHead(405, { allow: "POST" }); return res.end(); }
+    let body = null;
+    if (allow(`net:${ip}`, 30, 60 * 1000)) { try { body = JSON.parse((await readBody(req, 8 * 1024)).toString("utf8")); } catch { body = null; } }
+    const game = body && store.gameById(net[1]);
+    if (game) netLog.record(game, body);
+    res.writeHead(204); return res.end();
+  }
   // ----- Bestenliste eines Spiels (vom Spiel aus, ohne Account): /g/<id>/_lb/<board> -----
   // Spiele laufen in der Sandbox (Origin "null"), deshalb CORS für alle; ohne Cookies, nur öffentliche Daten.
   const lb = p.match(/^\/g\/([a-z0-9-]+)(?:\/~([a-z0-9]{1,64}))?\/_lb\/([A-Za-z0-9_-]{1,32})$/);
@@ -1691,9 +1728,11 @@ async function handle(req, res) {
     if (!data && rel === "multiplayer.js") return serveStatic(req, res, "/multiplayer.js");
     if (!data) return notFound("File not found: " + rel);
     const etag = `"${game.version}"`;
+    const csp = netguard.gameCsp(req.headers.host, `/g/${game.id}/_net`);
     const headers = {
       "content-type": bundle.mimeOf(rel),
-      "content-security-policy": gameCsp(req),
+      "content-security-policy": csp.enforce,
+      ...(bundle.isHtml(rel) && csp.reportOnly ? { "content-security-policy-report-only": csp.reportOnly } : {}),
       "x-content-type-options": "nosniff",
       "referrer-policy": "no-referrer",
       // Das Spiel läuft in einer Sandbox ohne eigenen Origin: fetch() und <script type=module> brauchen CORS

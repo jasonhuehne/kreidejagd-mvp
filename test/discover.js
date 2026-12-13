@@ -72,7 +72,11 @@ async function startServer(dataDir) {
     assert.deepEqual(d.games.map(g => g.id), [solo.id]);
     d = await get("?q=doodle");
     assert.deepEqual(d.games.map(g => g.id), [draw.id]);
-    ok("API: popular/new, Tag, Typ, Suche, Seiten zu 48");
+    d = await get("?q=" + encodeURIComponent("#party"));
+    assert.deepEqual(d.games.map(g => g.id).sort(), [quiz.id, draw.id].sort(), "#tag in der Suche = Tag-Filter");
+    d = await get("?q=drawing");
+    assert.deepEqual(d.games.map(g => g.id), [draw.id], "Suche findet Tags");
+    ok("API: popular/new, Tag, Typ, Suche (auch #tag), Seiten zu 48");
 
     // Vorschau beim Teilen: Titel und og:-Angaben stehen schon im HTML der Spielseite
     const html = await (await fetch(quiz.page)).text();
@@ -106,8 +110,26 @@ async function startServer(dataDir) {
     await page.waitForSelector("#grid .gcard");
     assert.equal(await page.$$eval("#grid .gcard", (x) => x.length), 1);
     assert.equal(await page.inputValue("#type"), "singleplayer");
+    // Tag-Suche: "#tag" eintippen + Enter setzt den Tag-Chip; Tag auf der Karte filtert; Clear filters setzt zurück
+    await page.goto(B + "/discover");
+    await page.waitForSelector("#grid .gcard");
+    await page.fill("#q", "#quiz"); await page.press("#q", "Enter");
+    await page.waitForFunction(() => document.querySelectorAll("#grid .gcard").length === 1);
+    assert.match(page.url(), /tag=quiz/); assert.equal(await page.inputValue("#q"), "");
+    assert.ok(await page.isVisible('#chips .chip[aria-pressed="true"]:has-text("#quiz")'));
+    await page.click("#result button:has-text('Clear filters')");
+    await page.waitForFunction(() => document.querySelectorAll("#grid .gcard").length >= 48);
+    await page.click('#grid .gcard .gtag[data-tag="drawing"]');
+    await page.waitForFunction(() => document.querySelectorAll("#grid .gcard").length === 1);
+    assert.match(page.url(), /\/discover\?.*tag=drawing/);
+    assert.match(await page.textContent("#result"), /1 game tagged #drawing/);
+    await page.goto(B + "/discover?q=%23party");
+    await page.waitForFunction(() => document.querySelectorAll("#grid .gcard").length === 2);
+    // Gleiche Höhe für Reiter, Auswahl und Suche
+    const hs = await page.$$eval(".toolbar .segmented, .toolbar select, .toolbar input", (x) => x.map(e => Math.round(e.getBoundingClientRect().height)));
+    assert.equal(new Set(hs).size, 1, "gleich hoch: " + hs);
     assert.deepEqual(errors, []);
-    ok("Seite: Tabs, Tag-Chips, Suche, Load more, Zustand in der Adresse");
+    ok("Seite: Tabs, Tag-Chips, Suche inkl. #tag, Karten-Tags, Clear filters, Zustand in der Adresse");
 
     console.log("\nAlle Discover-Tests bestanden.");
   } catch (e) {

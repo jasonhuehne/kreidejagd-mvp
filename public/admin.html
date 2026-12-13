@@ -132,6 +132,8 @@
               <input type="checkbox" id="emailAdmins" style="justify-self:start">
               <label for="words" style="grid-column:1/-1">Custom terms to flag on upload <span class="muted small">(one per line)</span></label>
               <textarea id="words"></textarea>
+              <label for="hosts" style="grid-column:1/-1">Blocked servers <span class="muted small">(one domain per line, subdomains included. Games that contain them wait for review. Known IP loggers and crypto miners are always blocked.)</span></label>
+              <textarea id="hosts" placeholder="example-tracker.com"></textarea>
             </div>
             <div style="margin-top:10px;display:flex;gap:10px;align-items:center"><button class="btn primary" id="saveSettings">Save</button><span class="muted small" id="saved"></span></div>
           </div>
@@ -444,6 +446,7 @@ async function loadOverview() {
     $("#notifyAt").value = s.notifyAt; $("#autoHideAt").value = s.autoHideAt;
     for (const k of ["minSignedIn", "reporterMinAgeHours", "ignoreAfterDismissed", "protectDaysAfterReview"]) $("#" + k).value = s[k]; $("#scanMode").value = s.scanMode; $("#emailAdmins").checked = s.emailAdmins !== false;
     $("#words").value = (s.blockedWords || []).join("\n");
+    $("#hosts").value = (s.blockedHosts || []).join("\n");
   }
   $("#origins").textContent = overview.origins.separate
     ? `App: ${overview.origins.app} · Games: ${overview.origins.games}`
@@ -507,7 +510,7 @@ $("#killBtn").addEventListener("click", () => {
 });
 $("#saveSettings").addEventListener("click", (e) => { const b = e.currentTarget; act(async () => {
   await post("/api/admin/settings", { notifyAt: $("#notifyAt").value, autoHideAt: $("#autoHideAt").value,
-    minSignedIn: $("#minSignedIn").value, reporterMinAgeHours: $("#reporterMinAgeHours").value, ignoreAfterDismissed: $("#ignoreAfterDismissed").value, protectDaysAfterReview: $("#protectDaysAfterReview").value, scanMode: $("#scanMode").value, emailAdmins: $("#emailAdmins").checked, blockedWords: $("#words").value }, "PUT");
+    minSignedIn: $("#minSignedIn").value, reporterMinAgeHours: $("#reporterMinAgeHours").value, ignoreAfterDismissed: $("#ignoreAfterDismissed").value, protectDaysAfterReview: $("#protectDaysAfterReview").value, scanMode: $("#scanMode").value, emailAdmins: $("#emailAdmins").checked, blockedWords: $("#words").value, blockedHosts: $("#hosts").value }, "PUT");
   UI.done(b);
 }, "Rules saved"); });
 $("#markRead").addEventListener("click", () => act(() => post("/api/admin/notifications/read", {}), "All notifications marked as read"));
@@ -576,7 +579,11 @@ async function loadGames() {
     h("td", {}, pill(g.status), g.statusBy ? h("div", { class: "muted small" }, "by " + (BY[g.statusBy] || g.statusBy)) : null, g.statusNote ? h("div", { class: "small" }, g.statusNote) : null,
       g.appeal && g.appeal.status === "open" ? h("div", { class: "small appeal", style: "margin-top:4px;padding:6px 8px;border-left:3px solid var(--warn);background:var(--warn-soft)" }, h("strong", {}, "Appeal: "), g.appeal.text, h("div", { class: "muted small" }, "Approve = accept, Block = decline. Your note goes to the creator.")) :
       g.appeal ? h("div", { class: "muted small" }, `Appeal ${g.appeal.status}`) : null),
-    h("td", {}, g.scan && g.scan.findings.length ? g.scan.findings.map(x => h("div", { class: "find " + x.level }, x.label)) : h("span", { class: "muted small" }, g.scan ? "clean" : "–")),
+    h("td", {}, g.scan && g.scan.findings.length ? g.scan.findings.map(x => h("div", { class: "find " + x.level }, x.label)) : h("span", { class: "muted small" }, g.scan ? "clean" : "–"),
+      // Fremde Server: im Code gefunden bzw. von Browsern gemeldet (Meldungen sind nicht überprüfbar)
+      (g.codeHosts || []).length || (g.netHosts || []).length ? h("details", { class: "small hosts" }, h("summary", {}, `Talks to ${new Set([...(g.codeHosts || []), ...(g.netHosts || []).map(x => x.host)]).size} outside servers`),
+        ...(g.codeHosts || []).map(x => h("div", { class: "mono" }, x, h("span", { class: "muted" }, " · in code"))),
+        ...(g.netHosts || []).map(x => h("div", { class: "mono" + (x.blocked ? " find high" : "") }, x.host, h("span", { class: "muted" }, ` · seen in browsers, last ${day(x.last)}${x.blocked ? " · BLOCKED" : ""}`)))) : null),
     h("td", {}, g.reportsOpen ? h("strong", {}, `${g.reportsOpen} open`) : h("span", { class: "muted" }, "0"), g.reportsTotal > g.reportsOpen ? h("div", { class: "muted small" }, `${g.reportsTotal} total`) : null),
     h("td", {}, g.views, g.live.players ? h("div", { class: "small", style: "color:var(--ok)" }, `${g.live.players} live`) : null),
     h("td", { class: "small" }, day(g.createdAt)), h("td", { class: "small" }, day(g.updatedAt)),

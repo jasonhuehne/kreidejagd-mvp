@@ -16,7 +16,9 @@
   .by a { font-weight: 600; color: var(--ink); text-decoration: none; }
   .by a:hover { color: var(--signal-deep); }
   .pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 0; }
+  /* Eine ruhige Reihe: Play, Like, Share (QR + Copy link im Share-Fenster); Make your own als Streifen oben im Spielkopf */
   .acts { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 0; }
+  .acts #play { flex: 1 1 auto; justify-content: center; max-width: 220px; }
   .like { min-width: 92px; }
   .like .h { font-size: 17px; line-height: 1; transition: transform .15s; }
   .like.on { background: var(--signal-soft); border-color: var(--signal-deep); color: var(--signal-deep); }
@@ -56,6 +58,13 @@
   .owner-tools .lbl { font: 400 11px var(--pixel); text-transform: uppercase; color: var(--faint); margin-right: 4px; }
   select.vis { max-width: 220px; }
   #tags { margin-top: 12px; }
+  /* Make your own: eigener dezenter Streifen im Spielkopf, getrennt von Play/Like/Share (kein globaler Ankündigungsbanner) */
+  .make-strip { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; padding: 9px 14px; border: 1px dashed var(--signal-deep); border-radius: 10px; background: var(--signal-soft); color: var(--signal-ink); font-size: 14px; text-decoration: none; }
+  .make-strip[hidden] { display: none; }
+  .make-strip .spark { color: var(--signal-deep); }
+  .make-strip .go { margin-left: auto; color: var(--signal-deep); transition: transform .15s; }
+  .make-strip:hover, .make-strip:focus-visible { border-style: solid; }
+  .make-strip:hover .go { transform: translateX(3px); }
 </style>
 </head>
 <body>
@@ -67,6 +76,7 @@
   <section class="gp" id="gp" aria-busy="true">
     <div class="page-cover" id="cover"><img alt=""></div>
     <div>
+      <a class="make-strip" id="make" hidden><span class="spark" aria-hidden="true">✦</span><span><b>Make your own</b> multiplayer game, online with one prompt</span><span class="go" aria-hidden="true">→</span></a>
       <span class="eyebrow" id="type"></span>
       <h1 id="title">…</h1>
       <div class="by" id="by"></div>
@@ -75,10 +85,10 @@
       <div class="acts">
         <a class="btn primary big" id="play" target="_blank" rel="noopener">▶ Play</a>
         <button class="btn big like" type="button" id="like" aria-pressed="false"><span class="h">♥</span> <span id="likes">0</span></button>
-        <button class="btn big ghost" type="button" id="share" title="QR code and link">Share</button>
-        <a class="btn big ghost" id="make" hidden title="Build a game like this with your AI">✦ Make your own</a>
+        <button class="btn big" type="button" id="share" title="QR code and link">Share</button>
       </div>
       <div class="stats" id="stats"></div>
+      <p class="small muted" id="external" hidden></p>
       <div class="owner-tools" id="ownerTools" hidden></div>
       <div class="side-links"><a id="reportGame" href="/report">Report this game</a></div>
     </div>
@@ -134,9 +144,13 @@ async function load() {
   const by = $("#by");
   by.replaceChildren(...(G.by ? [UI.avatar(G.by, 28), UI.el("span", {}, "by ", UI.el("a", { href: "/u/" + G.by, textContent: G.by })), G.pro ? UI.el("span", { class: "pro-badge", title: "Pro creator", textContent: "Pro" }) : null].filter(Boolean) : [UI.el("span", { textContent: "by a creator without a public profile" })]));
   $("#uses").replaceChildren(...G.uses.map((u) => UI.el("span", { class: "pill", textContent: u })));
+  // Fremde Server, mit denen das Spiel redet (aus dem Code und aus Meldungen der Browser): Spieler sollen das wissen
+  const ext = G.external || [];
+  $("#external").hidden = !ext.length;
+  $("#external").textContent = ext.length ? "This game talks to outside services, which can see your IP address: " + ext.slice(0, 8).join(", ") + (ext.length > 8 ? " and " + (ext.length - 8) + " more" : "") + "." : "";
   // Jam-Tag führt zur Jam-Seite (Teilnahme an einem Game Jam)
   $("#tags").replaceChildren(...UI.typeTag(G), ...(G.tags || []).map((t) => { const j = (G.jams || []).find((x) => x.tag === t);
-    return j ? UI.el("a", { class: "gtag jam", href: "/jams/" + j.slug, title: "Entry in the game jam “" + j.title + "”", textContent: t + " · jam entry" }) : UI.el("span", { class: "gtag", textContent: t }); }));
+    return j ? UI.el("a", { class: "gtag jam", href: "/jams/" + j.slug, title: "Entry in the game jam “" + j.title + "”", textContent: t + " · jam entry" }) : UI.el("a", { class: "gtag", href: "/discover?tag=" + encodeURIComponent(t), title: "More games tagged #" + t, textContent: t }); }));
   $("#play").href = G.url;
   $("#make").hidden = !G.make; if (G.make) $("#make").href = G.make;
   $("#reportGame").href = "/report?game=" + G.id;
