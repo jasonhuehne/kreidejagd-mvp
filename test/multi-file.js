@@ -193,10 +193,10 @@ const asJson = (files) => JSON.stringify({ files: Object.entries(files).map(([p,
     });
     assert.equal(await wsClose(solo.id), 4014);
     assert.equal(await wsClose(multi.id), "welcome");
-    // Spiele dürfen nur mit dem eigenen Host reden
+    // Spiele dürfen mit dem eigenen Host und fremden Servern per https/wss reden (Details: test/fremde-apis.js)
     const csp = (await fetch(`${BASE}/g/${solo.id}/`)).headers.get("content-security-policy");
-    assert.match(csp, /^sandbox /); assert.match(csp, new RegExp(`connect-src 'self' https://localhost:${PORT} http://localhost:${PORT} wss://localhost:${PORT} ws://localhost:${PORT} blob: data:`));
-    ok("Transparenz: Typ mit Begründung und Grenzen in der Antwort, Singleplayer ohne Raum (4014), nur eigener Host (CSP)");
+    assert.match(csp, /^sandbox /); assert.match(csp, new RegExp(`connect-src 'self' https://localhost:${PORT} http://localhost:${PORT} wss://localhost:${PORT} ws://localhost:${PORT} https: wss: blob: data:`));
+    ok("Transparenz: Typ mit Begründung und Grenzen in der Antwort, Singleplayer ohne Raum (4014), CSP Sandbox mit https/wss");
 
     // ---------- Hinweis bei Pfaden mit / am Anfang ----------
     r = await upload(jason.apiKey, asJson({ "index.html": '<!doctype html><title>Abs</title><img src="/img/a.png"><script src="/multiplayer.js"></script>', "img/a.png": PNG }), "application/json");

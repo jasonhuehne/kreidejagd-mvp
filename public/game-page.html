@@ -79,6 +79,7 @@
         <a class="btn big ghost" id="make" hidden title="Build a game like this with your AI">✦ Make your own</a>
       </div>
       <div class="stats" id="stats"></div>
+      <p class="small muted" id="external" hidden></p>
       <div class="owner-tools" id="ownerTools" hidden></div>
       <div class="side-links"><a id="reportGame" href="/report">Report this game</a></div>
     </div>
@@ -134,6 +135,10 @@ async function load() {
   const by = $("#by");
   by.replaceChildren(...(G.by ? [UI.avatar(G.by, 28), UI.el("span", {}, "by ", UI.el("a", { href: "/u/" + G.by, textContent: G.by })), G.pro ? UI.el("span", { class: "pro-badge", title: "Pro creator", textContent: "Pro" }) : null].filter(Boolean) : [UI.el("span", { textContent: "by a creator without a public profile" })]));
   $("#uses").replaceChildren(...G.uses.map((u) => UI.el("span", { class: "pill", textContent: u })));
+  // Fremde Server, mit denen das Spiel redet (aus dem Code und aus Meldungen der Browser): Spieler sollen das wissen
+  const ext = G.external || [];
+  $("#external").hidden = !ext.length;
+  $("#external").textContent = ext.length ? "This game talks to outside services, which can see your IP address: " + ext.slice(0, 8).join(", ") + (ext.length > 8 ? " and " + (ext.length - 8) + " more" : "") + "." : "";
   // Jam-Tag führt zur Jam-Seite (Teilnahme an einem Game Jam)
   $("#tags").replaceChildren(...UI.typeTag(G), ...(G.tags || []).map((t) => { const j = (G.jams || []).find((x) => x.tag === t);
     return j ? UI.el("a", { class: "gtag jam", href: "/jams/" + j.slug, title: "Entry in the game jam “" + j.title + "”", textContent: t + " · jam entry" }) : UI.el("span", { class: "gtag", textContent: t }); }));
