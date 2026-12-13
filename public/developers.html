@@ -9,14 +9,21 @@
 <link rel="stylesheet" href="/style.css">
 <style>
   .docs { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 48px; align-items: start; padding: 12px 0 56px; }
-  .docs nav.toc { position: sticky; top: 20px; display: grid; gap: 2px; font-size: 14.5px; }
-  .docs nav.toc .h { font: 400 11px var(--pixel); text-transform: uppercase; color: var(--muted); margin: 14px 0 4px; }
-  .docs nav.toc .h:first-child { margin-top: 0; }
-  .docs nav.toc a { color: var(--muted); text-decoration: none; padding: 4px 10px; border-radius: 8px; }
+  /* Sticky sidebar with its own scrolling, so every entry stays reachable however long the page gets */
+  .docs nav.toc { position: sticky; top: 86px; max-height: calc(100vh - 106px); overflow-y: auto; overscroll-behavior: contain; font-size: 14.5px; padding-right: 4px; scrollbar-width: thin; }
+  .docs nav.toc details + details { margin-top: 10px; }
+  .docs nav.toc summary { font: 400 11px var(--pixel); text-transform: uppercase; color: var(--muted); padding: 6px 10px; cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; border-radius: 8px; }
+  .docs nav.toc summary::-webkit-details-marker { display: none; }
+  .docs nav.toc summary::after { content: "+"; font-size: 13px; }
+  .docs nav.toc details[open] summary::after { content: "–"; }
+  .docs nav.toc summary:hover { color: var(--ink); }
+  .docs nav.toc details.cur summary { color: var(--ink); }
+  .docs nav.toc a { display: block; color: var(--muted); text-decoration: none; padding: 4px 10px 4px 18px; border-radius: 8px; }
   .docs nav.toc a:hover, .docs nav.toc a.on { color: var(--ink); background: var(--soft, rgba(0,0,0,.05)); }
+  .docs nav.toc a.on { box-shadow: inset 2px 0 0 var(--signal); }
   .docs article { min-width: 0; }
   .docs article > header p { color: var(--muted); max-width: 640px; }
-  .docs section.doc { padding-top: 28px; scroll-margin-top: 16px; }
+  .docs section.doc { padding-top: 28px; scroll-margin-top: 66px; }
   .docs section.doc h2 { font-size: 24px; margin: 0 0 8px; }
   .docs section.doc h3 { font-size: 16px; margin: 18px 0 6px; }
   .docs section.doc > p, .docs section.doc li { max-width: 680px; }
@@ -33,8 +40,7 @@
   .docs dd { margin: 0; }
   @media (max-width: 900px) {
     .docs { grid-template-columns: 1fr; gap: 16px; }
-    .docs nav.toc { position: static; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
-    .docs nav.toc .h { grid-column: 1 / -1; }
+    .docs nav.toc { position: static; max-height: none; overflow: visible; border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
     .docs dl { grid-template-columns: 1fr; }
     .docs table.ref td:first-child { white-space: normal; }
   }
@@ -45,34 +51,39 @@
 <main class="page" id="main">
 <div class="wrap docs">
   <nav class="toc" aria-label="On this page">
-    <span class="h">Start</span>
-    <a href="#start">Quick start</a>
-    <a href="#skill">SKILL.md for your AI</a>
-    <span class="h">Multiplayer SDK</span>
-    <a href="#sdk">Rooms and players</a>
-    <a href="#messages">Messages</a>
-    <a href="#host">Host</a>
-    <a href="#state">Shared state</a>
-    <a href="#lobby">Lobby</a>
-    <a href="#chat">Chat</a>
-    <a href="#moderation">Moderation</a>
-    <span class="h">Party games</span>
-    <a href="#screen">Screen + phones</a>
-    <a href="#timers">Timers</a>
-    <a href="#secrets">Secret info</a>
-    <a href="#submissions">Submissions and votes</a>
-    <a href="#spectators">Spectators and away</a>
-    <a href="#teams">Teams</a>
-    <a href="#turns">Turn order</a>
-    <a href="#random">Shared random</a>
-    <span class="h">More blocks</span>
-    <a href="#leaderboard">Leaderboard</a>
-    <a href="#status">Connection</a>
-    <a href="#look">Look and styling</a>
-    <span class="h">Publish</span>
-    <a href="#connector">Connector (MCP)</a>
-    <a href="#rest">REST API</a>
-    <a href="#limits">Limits and safety</a>
+    <details open><summary>Start</summary>
+      <a href="#start">Quick start</a>
+      <a href="#skill">SKILL.md for your AI</a>
+    </details>
+    <details><summary>Multiplayer SDK</summary>
+      <a href="#sdk">Rooms and players</a>
+      <a href="#messages">Messages</a>
+      <a href="#host">Host</a>
+      <a href="#state">Shared state</a>
+      <a href="#lobby">Lobby</a>
+      <a href="#chat">Chat</a>
+      <a href="#moderation">Moderation</a>
+    </details>
+    <details><summary>Party games</summary>
+      <a href="#screen">Screen + phones</a>
+      <a href="#timers">Timers</a>
+      <a href="#secrets">Secret info</a>
+      <a href="#submissions">Submissions and votes</a>
+      <a href="#spectators">Spectators and away</a>
+      <a href="#teams">Teams</a>
+      <a href="#turns">Turn order</a>
+      <a href="#random">Shared random</a>
+    </details>
+    <details><summary>More blocks</summary>
+      <a href="#leaderboard">Leaderboard</a>
+      <a href="#status">Connection</a>
+      <a href="#look">Look and styling</a>
+    </details>
+    <details><summary>Publish</summary>
+      <a href="#connector">Connector (MCP)</a>
+      <a href="#rest">REST API</a>
+      <a href="#limits">Limits and safety</a>
+    </details>
   </nav>
 
   <article>
@@ -429,12 +440,38 @@ curl -X POST "<span class="origin"></span>/api/games" \
 document.querySelectorAll(".origin").forEach((e) => { e.textContent = location.origin; });
 document.querySelectorAll('a[download]').forEach((a) => a.addEventListener("click", () => UI.toast("SKILL.md is downloading")));
 
-// Highlight the section you're reading in the table of contents
-const links = [...document.querySelectorAll("nav.toc a")];
-const seen = new IntersectionObserver((list) => {
-  for (const e of list) if (e.isIntersecting) links.forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#" + e.target.id));
-}, { rootMargin: "0px 0px -70% 0px" });
-document.querySelectorAll("section.doc").forEach((s) => seen.observe(s));
+// Highlight the section you're reading in the sidebar. The current section is the last one whose top has passed
+// the upper part of the window (at the very bottom: the last section). Its group opens, and the sidebar scrolls
+// itself (not the page) so the entry stays visible.
+const toc = document.querySelector("nav.toc");
+const links = [...toc.querySelectorAll("a")];
+const sections = links.map((a) => document.getElementById(a.getAttribute("href").slice(1))).filter(Boolean);
+let current = null, ticking = false;
+function spy() {
+  ticking = false;
+  const line = Math.min(200, innerHeight * 0.35); // below the sticky site header
+  let cur = sections[0];
+  for (const sec of sections) if (sec.getBoundingClientRect().top <= line) cur = sec;
+  if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) cur = sections[sections.length - 1];
+  if (!cur || cur.id === current) return;
+  current = cur.id;
+  let active = null;
+  links.forEach((a) => { const on = a.getAttribute("href") === "#" + current; a.classList.toggle("on", on); if (on) { active = a; a.setAttribute("aria-current", "true"); } else a.removeAttribute("aria-current"); });
+  toc.querySelectorAll("details").forEach((d) => d.classList.toggle("cur", d.contains(active)));
+  // Groups follow the reading position; a group the reader opened or closed by hand stays as they left it
+  toc.querySelectorAll("details").forEach((d) => { if (!d.dataset.user) d.open = d.contains(active); });
+  if (active && getComputedStyle(toc).overflowY === "auto") {
+    const t = active.offsetTop - toc.offsetTop, b = t + active.offsetHeight;
+    if (t < toc.scrollTop + 24) toc.scrollTop = Math.max(0, t - 40);
+    else if (b > toc.scrollTop + toc.clientHeight - 24) toc.scrollTop = b - toc.clientHeight + 40;
+  }
+}
+addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(spy); } }, { passive: true });
+addEventListener("resize", spy);
+// Opening a link (also from elsewhere, e.g. /developers#teams) opens its group
+links.forEach((a) => a.addEventListener("click", () => { const d = a.closest("details"); if (d) d.open = true; }));
+toc.querySelectorAll("summary").forEach((sm) => sm.addEventListener("click", () => { sm.parentElement.dataset.user = "1"; }));
+spy();
 
 // All numbers come from the server (lib/limits.js), never from this page
 (async () => {
