@@ -62,7 +62,6 @@
 
   /* Developers band */
   .dev { background: var(--ink); color: #e8efe9; border-radius: 18px; padding: 40px; display: grid; grid-template-columns: 1fr 1.1fr; gap: 40px; align-items: center; }
-  .dev .eyebrow { color: var(--signal); }
   .dev h2 { color: #fff; font-size: 34px; margin: 10px 0 12px; }
   .dev p { color: #b9c4bd; margin: 0; }
   .dev ul { list-style: none; padding: 0; margin: 18px 0 24px; display: grid; gap: 8px; }
@@ -88,7 +87,6 @@
 
   <section class="hero">
     <div>
-      <span class="eyebrow">Make your own · multiplayer games from your AI chat</span>
       <h1>Make your own multiplayer game, <span class="hl">online with one prompt.</span></h1>
       <p class="lead">Ask Claude, ChatGPT or Gemini for the game you want. Say “put it online” and get a link your friends can join. Rooms, live sync and hosting are included.</p>
       <div class="cta">
@@ -108,7 +106,7 @@
   </section>
 
   <section class="band" id="ways">
-    <div class="shead"><div><span class="eyebrow">How it works</span><h2>Make your own, three ways</h2><p>Pick whatever fits. All three end the same way: a link that friends open to play together, live.</p></div></div>
+    <div class="shead"><div><h2>Make your own, three ways</h2><p>Pick whatever fits. All three end the same way: a link that friends open to play together, live.</p></div></div>
     <div class="ways">
       <a class="way" href="/publish#connect">
         <div class="top"><span class="n">1</span><span class="rec">Easiest</span></div>
@@ -135,7 +133,7 @@
   </section>
 
   <section class="band" id="pricing">
-    <div class="shead"><div><span class="eyebrow">Compare</span><h2>Start free, or do it all yourself</h2><p>What you get with {{SITE_NAME}}, and what you'd have to build and run if you host a multiplayer game on your own.</p></div></div>
+    <div class="shead"><div><h2>Start free, or do it all yourself</h2><p>What you get with {{SITE_NAME}}, and what you'd have to build and run if you host a multiplayer game on your own.</p></div></div>
     <div class="compare">
       <table>
         <thead><tr><th><span class="sr-only">Feature</span></th><th class="us">Free<small>$0, to get started</small></th><th class="pro">Pro<small>{{PRO_PRICE}}</small></th><th>Host it yourself<small>your server, your time</small></th></tr></thead>
@@ -148,7 +146,6 @@
   <section class="band" id="developers">
     <div class="dev">
       <div>
-        <span class="eyebrow">For developers</span>
         <h2>Under the hood, it's yours.</h2>
         <p>Everything the one-prompt flow uses is open to you too.</p>
         <ul>
@@ -171,7 +168,7 @@ room.send("star", { id: 3 });</pre>
   </section>
 
   <section class="band" id="discover" hidden>
-    <div class="shead"><div><span class="eyebrow">Made by people like you</span><h2>Games to play right now</h2><p>Like one? Hit “Make your own” in the game and your AI builds you one like it.</p></div><a class="btn small" href="/discover">See all games</a></div>
+    <div class="shead"><div><h2>Games to play right now</h2><p>Like one? Hit “Make your own” in the game and your AI builds you one like it.</p></div><a class="btn small" href="/discover">See all games</a></div>
     <div class="ggrid" id="grid"></div>
   </section>
 

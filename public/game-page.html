@@ -77,7 +77,6 @@
     <div class="page-cover" id="cover"><img alt=""></div>
     <div>
       <a class="make-strip" id="make" hidden><span class="spark" aria-hidden="true">✦</span><span><b>Make your own</b> multiplayer game, online with one prompt</span><span class="go" aria-hidden="true">→</span></a>
-      <span class="eyebrow" id="type"></span>
       <h1 id="title">…</h1>
       <div class="by" id="by"></div>
       <div class="gtags" id="tags"></div>
@@ -139,7 +138,6 @@ async function load() {
   const cover = $("#cover");
   cover.classList.toggle("shot", !!G.cover);
   cover.querySelector("img").src = G.cover || UI.thumb(G.id);
-  $("#type").textContent = G.type === "singleplayer" ? "Singleplayer" : "Multiplayer";
   $("#title").textContent = G.title;
   const by = $("#by");
   by.replaceChildren(...(G.by ? [UI.avatar(G.by, 28), UI.el("span", {}, "by ", UI.el("a", { href: "/u/" + G.by, textContent: G.by })), G.pro ? UI.el("span", { class: "pro-badge", title: "Pro creator", textContent: "Pro" }) : null].filter(Boolean) : [UI.el("span", { textContent: "by a creator without a public profile" })]));
