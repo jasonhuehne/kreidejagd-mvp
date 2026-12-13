@@ -422,7 +422,8 @@ curl -X POST "<span class="origin"></span>/api/games" \
         <dt>Sandbox</dt><dd>Games run under a CSP sandbox on a separate domain, with no access to cookies, localStorage or the platform.</dd>
         <dt>Paths</dt><dd>Only relative paths (<code>img/star.png</code>), never <code>/img/star.png</code>. Private games break otherwise.</dd>
         <dt>Checks</dt><dd>Every upload is scanned for phishing, miners and redirects. Players can report a game from the in-game bar.</dd>
-        <dt>Network</dt><dd>Games may only talk to their own host (files, multiplayer, leaderboard). Connections to other servers are blocked, so multiplayer always runs through {{SITE_NAME}}'s rooms, filters and limits. Images, fonts and scripts from CDNs still load.</dd>
+        <dt>Network</dt><dd>Games may call outside APIs with <code>fetch</code>, <code>WebSocket</code> and <code>EventSource</code>, over <code>https://</code> and <code>wss://</code> only. The other server must answer CORS requests from origin <code>null</code> (the sandbox). Calls to the {{SITE_NAME}} website and API are refused. Servers found in the code are listed on the game page. Known IP loggers and crypto miners are blocked.</dd>
+        <dt>Keys</dt><dd>Never ship secret API keys in a game: every player can read them. The upload warns when it finds one.</dd>
         <dt>Players</dt><dd>Players never need an account.</dd>
       </dl>
       <table class="ref" id="limitTable" aria-label="Limits per plan">
