@@ -388,7 +388,7 @@ function makeUrl(g, req) { return `${appUrl(req)}/make?game=${g.id}`; }
 const settingsOfGame = (g) => gameSettings.effectiveSettings(g, blocksOf(g), gameLimits(g.id));
 // Game settings speichern (Dashboard und Connector). wanted: alle gespeicherten Werte (Dashboard) bzw. nur Änderungen (merge,
 // Connector: "max. 6 Spieler" lässt den Rest stehen). null = zurück zur Vorlage. Pro-Werte nur mit Pro, sonst GameError 403.
-function saveSettings(user, game, wanted, { merge = false } = {}) {
+function saveSettings(user, game, wanted, { merge = false, source = "dashboard" } = {}) {
   const l = limitsFor(user.plan), cap = l.relay.maxPlayersPerRoom;
   if (wanted !== null && (typeof wanted !== "object" || Array.isArray(wanted))) throw new GameError(400, "Settings must be an object.");
   if (wanted && wanted.players && Number(wanted.players.max) > cap) throw new GameError(403, `More than ${cap} players per lobby is part of Pro.`);
@@ -405,8 +405,11 @@ function saveSettings(user, game, wanted, { merge = false } = {}) {
   if (clean) clean = Object.fromEntries(Object.entries(clean).filter(([k]) => (k.startsWith("lb") ? lb : multi)));
   if (clean && !Object.keys(clean).length) clean = null;
   if (wanted !== null && !clean && Object.keys(wanted).length && !gameSettings.sanitizeSettings(wanted, cap)) throw new GameError(400, "These settings aren't valid.");
+  const before = settingsOfGame(game).values;
   store.updateGame(game.id, { settings: clean, ui: null });
-  return store.gameById(game.id);
+  const saved = store.gameById(game.id);
+  metrics.settingsChanged(user, before, settingsOfGame(saved).values, { source, reset: wanted === null }); // Beta-Kennzahlen: was Ersteller ändern
+  return saved;
 }
 
 // Für die fertigen Ansichten des SDK (Lobby, Chat, Bestenliste), nur die, die das Spiel nutzt
@@ -1918,7 +1921,7 @@ const mcp = createMcpHandler({
   baseUrl: appUrl,
   metrics,
   // Game settings per Satz im Chat ("max. 6 Spieler"): nur die genannten Werte ändern sich
-  setSettings: (user, gameId, settings) => saveSettings(user, games.owned(user, gameId), settings, { merge: settings !== null }),
+  setSettings: (user, gameId, settings) => saveSettings(user, games.owned(user, gameId), settings, { merge: settings !== null, source: "chat" }),
 });
 
 const relay = attachRelay(server, {

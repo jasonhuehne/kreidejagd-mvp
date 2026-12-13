@@ -91,6 +91,23 @@ async function startServer(dataDir) {
     assert.equal((await fetch(B + "/api/admin/metrics", { headers: (await login("neu@example.com")) })).status, 403, "nur Admins");
     ok("Server: ref beim Anmelden, via dashboard, /make zählt, nur Admins");
 
+    // Game settings: welche Werte sich ändern, welche Funktionen an/aus gehen, woher, Spiele mit eigenen Werten
+    const patch = (body) => fetch(B + "/api/games/" + g.id, { method: "PATCH", headers: { ...adm, "content-type": "application/json" }, body: JSON.stringify(body) });
+    assert.equal((await patch({ settings: { chat: "off" } })).status, 200);
+    assert.equal((await patch({ settings: { chat: "off", players: { min: 2, max: 4 }, afterStart: "open" } })).status, 200);
+    assert.equal((await patch({ settings: { chat: "off", players: { min: 2, max: 4 }, afterStart: "open" } })).status, 200, "ohne Änderung zählt nichts");
+    let st = (await (await fetch(B + "/api/admin/metrics", { headers: adm })).json()).settings;
+    assert.equal(st.saves, 2); assert.deepEqual(st.source, { dashboard: 2 });
+    assert.deepEqual(st.switches, { chat: { on: 0, off: 1 }, lateJoin: { on: 1, off: 0 } });
+    assert.deepEqual(st.keys.find((k) => k.key === "chat"), { key: "chat", changes: 1, games: 1 });
+    assert.equal(st.gamesWithSettings, 1); assert.equal(st.ofMultiplayer, 1);
+    await patch({ settings: null });
+    st = (await (await fetch(B + "/api/admin/metrics", { headers: adm })).json()).settings;
+    assert.equal(st.resets, 1); assert.equal(st.gamesWithSettings, 0);
+    assert.deepEqual(st.switches.chat, { on: 1, off: 1 });
+    await patch({ settings: { kidSafe: true } });
+    ok("Game settings: Änderungen je Einstellung, Funktionen an/aus, Zurücksetzen, Spiele mit eigenen Werten");
+
     const { chromium } = require("playwright");
     browser = await chromium.launch();
     const ctx = await browser.newContext();
@@ -101,6 +118,9 @@ async function startServer(dataDir) {
     await page.goto(B + "/admin");
     await page.waitForSelector("#metrics .metric");
     assert.ok(/accounts that came from a game/.test(await page.textContent("#metrics")));
+    await page.waitForSelector("#gsKeys td");
+    assert.match(await page.textContent("#gsKeys"), /Kid-safe chat\s*1\s*1/);
+    assert.match(await page.textContent("#gsMetrics"), /Chat 1 on \/ 1 off/);
     // Herkunft über die Spiel-Leiste: ?ref landet in sessionStorage und geht beim Anmelden mit
     const anon = await (await browser.newContext()).newPage();
     await anon.goto(B + `/?ref=${g.id}`);
