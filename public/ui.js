@@ -184,7 +184,7 @@
       document.body.append(d); d.showModal(); (field || (countdown > 0 ? d.querySelector("#uiCancel") : okBtn)).focus();
     });
   }
-  // QR code to join from a phone: big code, the link, Copy link (dashboard, publish, game page)
+  // Share: QR code to join from a phone, below it the link and Copy link (dashboard Share, game page Share, publish)
   function qrDialog({ url, title = "Scan to play" }) {
     if (!global.QR || !url) return copy(url, null, "Link");
     const d = el("dialog", { class: "ui-dlg qr-dlg" });
@@ -192,8 +192,9 @@
     box.innerHTML = global.QR.svg(url, { title: "QR code" });
     const cp = el("button", { type: "button", class: "btn primary", textContent: "Copy link" });
     cp.onclick = () => copy(url, cp, "Link");
-    d.append(el("h3", { textContent: title }), box, el("p", { class: "qr-url", textContent: url }),
-      el("div", { class: "row" }, el("button", { type: "button", class: "btn", textContent: "Close", onclick: () => d.close() }), cp));
+    cp.classList.add("qr-copy");
+    d.append(el("h3", { textContent: title }), box, el("p", { class: "qr-url", textContent: url }), cp,
+      el("div", { class: "row" }, el("button", { type: "button", class: "btn", textContent: "Close", onclick: () => d.close() })));
     d.addEventListener("close", () => d.remove());
     document.body.append(d); d.showModal(); cp.focus();
     return d;

@@ -93,19 +93,21 @@ function finderAt(m, r0, c0) {
     assert.ok(lobbyQr, "Lobby zeigt QR nach Klick");
     ok("Lobby: QR-Knopf neben Copy invite link");
 
-    // ---------- Dashboard ⋯-Menü ----------
+    // ---------- Dashboard Share ----------
     await page.goto(B + "/dashboard");
-    await page.waitForSelector(".game .menu summary");
-    await page.click(".game .menu summary");
-    await page.click(".game .menu .qr");
+    await page.waitForSelector(".game .actions .share");
+    assert.equal(await page.locator(".game .menu .qr").count(), 0, "kein QR mehr im ⋯-Menü");
+    await page.click(".game .actions .share");
     await page.waitForSelector("dialog.qr-dlg[open] .qr-box svg");
     assert.equal((await page.textContent("dialog.qr-dlg .qr-url")).trim(), game.url);
+    assert.ok(await page.isVisible("dialog.qr-dlg .qr-copy"), "Copy link unter dem QR-Code");
     await page.click("dialog.qr-dlg button:has-text('Close')");
-    ok("Dashboard: ⋯ → QR code öffnet Dialog mit Link");
+    ok("Dashboard: Share öffnet QR-Code, darunter Link + Copy link");
 
     // ---------- Spielseite ----------
     await page.goto(game.page);
-    await page.click("#qr");
+    assert.equal(await page.locator("#qr").count(), 0, "kein eigener QR-Knopf");
+    await page.click("#share");
     await page.waitForSelector("dialog.qr-dlg[open] .qr-box svg");
     ok("Spielseite: QR code");
 

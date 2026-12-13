@@ -83,13 +83,13 @@ async function startServer(dataDir) {
     await page.goto(B + "/dashboard");
     const card = `.game[data-id="${game.id}"]`;
     await page.waitForSelector(card);
-    // eine Reihe: Play, Copy link, ⋯ (Boost, Edit, Delete)
-    assert.deepEqual((await page.locator(`${card} .actions > .btn, ${card} .actions > details > summary`).allTextContents()).map(x => x.trim()), ["Play", "Copy link", "⋯"]);
+    // eine Reihe: Play, Share, ⋯ (Boost, Edit, Delete)
+    assert.deepEqual((await page.locator(`${card} .actions > .btn, ${card} .actions > details > summary`).allTextContents()).map(x => x.trim()), ["Play", "Share", "⋯"]);
     const tops = await page.evaluate((c) => [...document.querySelectorAll(`${c} .actions > *`)].map(x => Math.round(x.getBoundingClientRect().top)), card);
     assert.equal(new Set(tops).size, 1, "Aktionen in einer Reihe");
     assert.ok(!(await page.isVisible(`${card} .del`)), "Delete steckt im Menü");
     await page.click(`${card} details.menu > summary`);
-    assert.deepEqual((await page.locator(`${card} .pop .btn`).allTextContents()).map(x => x.trim().replace(/Pro$/, "")), ["Boost", "QR code", "Edit", "Delete"]);
+    assert.deepEqual((await page.locator(`${card} .pop .btn`).allTextContents()).map(x => x.trim().replace(/Pro$/, "")), ["Boost", "Edit", "Delete"]);
     assert.equal(await page.getAttribute(`${card} a.edit`, "href"), `/games/${game.id}/edit`);
     await page.click("h1"); // Klick daneben schließt das Menü
     assert.ok(!(await page.isVisible(`${card} .del`)));
@@ -175,7 +175,7 @@ async function startServer(dataDir) {
     await page.click("h1");
     const oc = `.game[data-id="${other.id}"]`;
     await page.click(`${oc} details.menu > summary`);
-    assert.deepEqual((await page.locator(`${oc} .pop .btn`).allTextContents()).map(x => x.trim()), ["Move boost herePro", "QR code", "Edit", "Delete"]);
+    assert.deepEqual((await page.locator(`${oc} .pop .btn`).allTextContents()).map(x => x.trim()), ["Move boost herePro", "Edit", "Delete"]);
     assert.equal(await page.locator(`${oc} .pop .boost .pro-badge`).count(), 1, "Pro-Zeichen am Boost");
     assert.doesNotMatch(await page.textContent(oc), /Next boost/);
     const until = (await (await call(pia, "GET", `/api/games/${game.id}`)).json()).boostedUntil;

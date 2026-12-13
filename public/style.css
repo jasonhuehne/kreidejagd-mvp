@@ -224,6 +224,8 @@ dialog.qr-dlg h3 { margin: 0 0 12px; }
 .qr-box { background: #fff; border: 1.5px solid var(--ink); border-radius: 10px; padding: 6px; width: min(280px, 100%); margin: 0 auto 12px; }
 .qr-box svg { display: block; width: 100%; height: auto; }
 dialog.ui-dlg p.qr-url { font: 13px ui-monospace, monospace; word-break: break-all; text-align: center; color: var(--muted, #5f6a63); }
+dialog.qr-dlg .qr-copy { display: block; width: 100%; margin: -4px 0 12px; }
+dialog.ui-dlg p.qr-url { margin-bottom: 10px; }
 dialog.ui-dlg select, dialog.ui-dlg textarea { width: 100%; margin-bottom: 16px; }
 
 /* ---------- Pro-only features (UI.proLock): same look everywhere ---------- */

@@ -60,7 +60,7 @@
   .game p.d { margin: 1px 0 2px; font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.4em; }
   .game p.d.none { color: var(--faint); font-style: italic; }
   .game .boostslot:empty { display: none; }
-  /* Aktionen bleiben in einer Reihe (Jason 2026-12-12): Play, Copy link, ⋯ mit Boost/Edit/Delete */
+  /* Aktionen bleiben in einer Reihe (Jason 2026-12-12): Play, Share (QR + Copy link), ⋯ mit Boost/Edit/Delete */
   .game .actions { flex-wrap: nowrap !important; }
   details.menu { position: relative; }
   details.menu > summary { list-style: none; width: 34px; padding-left: 0; padding-right: 0; justify-content: center; }
@@ -219,13 +219,12 @@
     </div>
     <div class="actions">
       <a class="btn small primary open" target="_blank" rel="noopener">Play</a>
-      <button class="btn small copy" type="button">Copy link</button>
+      <button class="btn small share" type="button" title="QR code and link">Share</button>
       <details class="menu">
         <summary class="btn small" aria-label="More actions" title="More actions">⋯</summary>
         <div class="pop" role="menu">
           <span class="boostslot"></span>
           <span class="sep boostsep" role="separator"></span>
-          <button class="btn small qr" type="button" role="menuitem">QR code</button>
           <a class="btn small edit" role="menuitem">Edit</a>
           <span class="sep" role="separator"></span>
           <button class="btn small danger del" type="button" role="menuitem">Delete</button>
@@ -424,9 +423,8 @@ function renderGame(g) {
   $(".th", el).href = g.page; $(".th", el).title = "Open the game's page";
   $(".th img", el).src = g.cover || UI.thumb(g.id);
   $(".th", el).classList.toggle("shot", !!g.cover);
-  $(".copy", el).addEventListener("click", (e) => UI.copy(g.url, e.currentTarget, "Link"));
+  $(".share", el).addEventListener("click", () => UI.qrDialog({ url: g.url, title: g.title }));
   $(".edit", el).href = editUrl;
-  $(".qr", el).addEventListener("click", () => { $("details.menu", el).open = false; UI.qrDialog({ url: g.url, title: g.title }); });
   $(".tags", el).append(...UI.typeTag(g), ...(g.tags || []).map(x => { const j = (g.jams || []).find(j => j.tag === x); return UI.el("span", { class: "gtag" + (j ? " jam" : ""), title: j ? `Entry in the game jam “${j.title}”` : undefined, textContent: x }); }));
   // Kontextmenü ⋯: Boost, Edit, Delete; schließt bei Klick daneben
   const b = GameTools.boost(g, ctx, { menu: true }); if (b) $(".boostslot", el).replaceChildren(b); else { $(".boostslot", el).remove(); $(".boostsep", el).remove(); }
