@@ -78,7 +78,7 @@
         .bar.banner { font-size:14px; gap:4px; padding:5px; border-radius:12px; opacity:1; background:#fff; border:1.5px solid #1c2420; box-shadow:0 3px 0 #1c2420, 0 6px 18px rgba(0,0,0,.14); }
         .bar.banner a { padding:7px 10px; border-radius:8px; }
         .bar.banner .brand { background:#56a758; font-weight:700; padding:7px 12px; }
-        .bar.banner .brand:hover { background:#b6e486; }
+        .bar.banner .brand:hover { background:#6bb86d; }
         .bar.banner .brand svg { width:18px; height:18px; }
         .bar.banner button { font-size:14px; padding:7px 12px; border-radius:8px; }
         .bar.banner .status { padding:7px 10px; }
@@ -88,7 +88,7 @@
         .status[hidden] { display:none; }
         svg { image-rendering:pixelated; flex:none; }
         button { font:600 12px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; border:1px solid #1c2420; border-radius:7px; padding:5px 10px; background:#56a758; color:#1c2420; cursor:pointer; margin-left:2px; }
-        button:hover { background:#b6e486; }
+        button:hover { background:#6bb86d; }
         button[hidden] { display:none; }
         .pop { display:none; position:absolute; right:0; bottom:42px; width:300px; background:#fff; color:#1c2420;
                border-radius:12px; padding:12px; box-shadow:0 8px 24px rgba(0,0,0,.18); border:1px solid rgba(28,36,32,.12); font-size:13px; }

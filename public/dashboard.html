@@ -44,7 +44,7 @@
   .filters { display: flex; gap: 6px; flex-wrap: wrap; }
   .games { display: grid; gap: 10px; }
   .game { display: grid; grid-template-columns: 112px minmax(0, 1fr) 270px 290px; gap: 20px; align-items: center; padding: 14px 16px; }
-  .game.over { border-color: var(--signal-deep); background: var(--signal-soft); }
+  .game.over { border-color: var(--signal); background: var(--signal-soft); }
   .game .th { width: 112px; aspect-ratio: 16 / 10; border-radius: 8px; overflow: hidden; display: block; position: relative; }
   .game .th img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; display: block; }
   .game .th .pill { position: absolute; left: 6px; bottom: 6px; }
@@ -97,7 +97,7 @@
   .game .tags:empty { display: none; }
   .game .tags { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .game select.vis { appearance: auto; -webkit-appearance: auto; font-size: 12.5px; font-weight: 500; padding: 2px 6px 2px 18px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface) no-repeat 7px 50% / 7px 7px; cursor: pointer; }
-  .game select.vis.public { background-image: radial-gradient(circle, var(--signal-deep) 60%, transparent 62%); }
+  .game select.vis.public { background-image: radial-gradient(circle, var(--signal) 60%, transparent 62%); }
   .game select.vis.unlisted { background-image: radial-gradient(circle, var(--faint) 60%, transparent 62%); }
   .game select.vis.private { background-image: radial-gradient(circle, var(--ink) 60%, transparent 62%); }
   .tag2 { font-size: 12px; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); background: var(--bg); }
@@ -106,7 +106,7 @@
   .nums > div { font-size: 12px; color: var(--faint); }
   .nums b { display: block; font: 600 17px var(--font); color: var(--ink); font-variant-numeric: tabular-nums; }
   .nums .on b { color: var(--signal-deep); }
-  .mini { height: 4px; background: var(--sunk); margin-top: 4px; } .mini i { display: block; height: 100%; background: var(--signal-deep); max-width: 100%; }
+  .mini { height: 4px; background: var(--sunk); margin-top: 4px; } .mini i { display: block; height: 100%; background: var(--signal); max-width: 100%; }
   .mini.warn i { background: var(--warn); }
   .game .actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: center; }
   .boostnote { padding: 6px 10px; font-size: 13px; color: var(--muted); }
@@ -115,11 +115,11 @@
   .chart .grid { stroke: var(--line); stroke-width: 1; }
   .chart .axis { fill: var(--faint); font: 11px var(--font); }
   .chart .area { fill: var(--signal-soft); }
-  .chart .line { fill: none; stroke: var(--signal-deep); stroke-width: 2; stroke-linejoin: round; }
+  .chart .line { fill: none; stroke: var(--signal); stroke-width: 2; stroke-linejoin: round; }
   .chart .peak { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 3 3; }
   .chart .hit { fill: transparent; } .chart .hit:hover { fill: rgba(0,0,0,.05); }
   .chart .key { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin: 4px 0 8px; }
-  .chart .key i { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--signal-deep); vertical-align: middle; margin-right: 5px; }
+  .chart .key i { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--signal); vertical-align: middle; margin-right: 5px; }
   .chart .key i.pk { border-top: 1.5px dashed var(--ink); }
   .stathint { color: var(--muted); }
   .statbox h4 .pro-badge { margin-left: 6px; cursor: pointer; }
