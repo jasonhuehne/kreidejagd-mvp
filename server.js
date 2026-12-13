@@ -6,6 +6,7 @@ const http = require("http");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const zlib = require("zlib");
 const { createStore } = require("./lib/store");
 const { createAuth, createDevMailer, token: randomToken } = require("./lib/auth");
 const { createGoogleLogin } = require("./lib/google");
@@ -23,7 +24,7 @@ const { createMetrics } = require("./lib/metrics");
 const { createOAuth, OAuthError } = require("./lib/oauth");
 const { createMailer, createSender } = require("./lib/mail");
 const { createAccount } = require("./lib/account");
-const { createLegal, legalInfo } = require("./lib/legal");
+const { createLegal, legalInfo, ORDER: LEGAL_ORDER } = require("./lib/legal");
 const { createComms, slugify } = require("./lib/comms");
 const { createJams } = require("./lib/jams");
 const { createAnnouncements } = require("./lib/announcements");
@@ -295,6 +296,32 @@ function pageVisible(g, viewer) {
   const owner = store.userById(g.ownerId);
   return g.visibility === "public" && !mod.offlineReason(g) && !(owner && owner.blocked) && !mod.settings().killSwitch;
 }
+// Sitemap: öffentliche Seiten, Spielseiten öffentlicher Spiele, Profile mit Namen, Blog, Jams, Rechtsseiten
+function sitemapEntries(req) {
+  const base = appUrl(req), out = [];
+  for (const pg of Object.values(seo.PAGES)) if (pg.index && pg.path) out.push({ loc: base + pg.path });
+  const games = store.publicGames().filter((g) => pageVisible(g, null)), owners = new Map();
+  for (const g of games) {
+    out.push({ loc: pageUrl(g, req), lastmod: g.updatedAt || g.createdAt });
+    const pu = community.publicUser(store.userById(g.ownerId));
+    if (pu && (!owners.has(pu.handle) || owners.get(pu.handle) < (g.updatedAt || 0))) owners.set(pu.handle, g.updatedAt || g.createdAt);
+  }
+  for (const [h, t] of owners) out.push({ loc: `${base}/u/${h}`, lastmod: t });
+  const posts = comms.published();
+  out.push({ loc: `${base}/blog` });
+  for (const p of posts) out.push({ loc: `${base}/blog/${p.slug}`, lastmod: p.updatedAt || p.publishedAt });
+  const js = jams.listPublic();
+  if (js.length) out.push({ loc: `${base}/jams` });
+  for (const j of js) out.push({ loc: `${base}/jams/${j.slug}` });
+  for (const k of LEGAL_ORDER) out.push({ loc: `${base}/legal/${k}` });
+  return out;
+}
+// VideoGame-Schema für die Spielseite
+function seoGameLd(g, req, url, description, image) {
+  const pu = community.publicUser(store.userById(g.ownerId));
+  return seo.gameLd({ base: appUrl(req), site: CONFIG.siteName, url, title: g.title, description, image, author: pu && pu.handle, authorUrl: pu && `${appUrl(req)}/u/${pu.handle}`,
+    multiplayer: typeOf(g) !== "singleplayer", created: g.createdAt, updated: g.updatedAt });
+}
 const viewer = (req) => { const w = auth.identify(req); return w && w.via === "cookie" && !w.user.blocked ? w.user : null; };
 // Jeder Upload und jede Änderung landet im Audit-Log (REST, Dashboard und Connector laufen alle hier durch)
 {
@@ -426,6 +453,7 @@ function onboardingOf(user) {
 const PRICE_TEXT = priceText();
 const PRICE_VARS = { BOTH: PRICE_TEXT.both, MONTHLY: PRICE_TEXT.monthly, YEARLY: PRICE_TEXT.yearly };
 // FAQ der Startseite (lib/faq.js): Akkordeon + FAQPage-JSON-LD, einmal beim Start gerendert
+const seo = require("./lib/seo");
 const FAQ = require("./lib/faq").render({ site: CONFIG.siteName, price: PRICE_TEXT.both });
 // Free und Pro nebeneinander (Planvergleich im Dashboard); Werte nur aus lib/limits.js
 function planOverview() {
@@ -518,6 +546,8 @@ function sendErrorPage(req, res, status, { text, title } = {}) {
 // Gemeinsamer Kopf und Fuß aller Plattform-Seiten (eine Quelle, damit Navigation und Links überall gleich sind)
 const PARTIALS = { header: fs.readFileSync(path.join(__dirname, "views", "header.html"), "utf8"), footer: fs.readFileSync(path.join(__dirname, "views", "footer.html"), "utf8") };
 
+const FONT_PRELOAD = ["inter-latin-400-normal", "bricolage-grotesque-latin-700-normal"].map((f) => `<link rel="preload" href="/fonts/${f}.woff2" as="font" type="font/woff2" crossorigin>`).join("");
+const COMPRESSIBLE = new Set([".html", ".css", ".js", ".svg", ".json", ".md", ".txt", ".xml"]);
 function serveStatic(req, res, rel, meta = null) {
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!file.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(403); return res.end(); }
@@ -529,11 +559,27 @@ function serveStatic(req, res, rel, meta = null) {
     const ext = path.extname(file);
     // meta: { title, head } für Vorschauen beim Teilen (Titel und og:-Angaben schon im HTML, nicht erst per Skript)
     if (ext === ".html" && meta) data = data.toString("utf8").replace(/<title>[^<]*<\/title>/, () => `<title>${esc(meta.title)}</title>`).replace("</head>", () => (meta.head || "") + "</head>");
+    // Suchmaschinen: Beschreibung, Canonical, noindex (lib/seo.js); Startseite zusätzlich WebSite/Organization-Schema
+    const seoRel = "/" + path.relative(PUBLIC_DIR, file).split(path.sep).join("/");
+    if (ext === ".html" && seo.PAGES[seoRel]) {
+      const html = data.toString("utf8"), base = appUrl(req);
+      // Schriften für Fließtext und Überschriften früh laden (weniger Layout-Springen, besseres LCP)
+      let add = FONT_PRELOAD + seo.headFor(seoRel, { base, hasDescription: html.includes('name="description"'), hasCanonical: html.includes('rel="canonical"'), hasRobots: html.includes('name="robots"') });
+      if (seoRel === "/index.html") add += seo.siteLd({ base, site: CONFIG.siteName, description: (html.match(/<meta name="description" content="([^"]*)"/) || [])[1] || "" });
+      data = html.replace("</head>", () => add + "</head>");
+    }
     if (ext === ".html") data = data.toString("utf8").replace("{{HEADER}}", () => PARTIALS.header).replace("{{FOOTER}}", () => PARTIALS.footer)
       .replaceAll("{{SITE_NAME_LC}}", CONFIG.siteName.toLowerCase()).replaceAll("{{SITE_NAME}}", CONFIG.siteName).replace(/\{\{PRO_PRICE(?:_([A-Z]+))?\}\}/g, (m, k) => PRICE_VARS[k || "BOTH"] || m)
       .replace("{{GOOGLE_LOGIN}}", () => GOOGLE_BUTTON).replace("{{FAQ}}", () => FAQ.html).replace("{{FAQ_JSONLD}}", () => FAQ.jsonld);
-    res.writeHead(200, { "content-type": MIME[ext] || "application/octet-stream", "cache-control": "no-cache", ...APP_SECURITY_HEADERS });
-    res.end(data);
+    // Schriften und Bilder ändern sich selten: einen Tag cachen; Text komprimieren, wenn der Browser es kann
+    const cache = /^\/(fonts|img)\//.test(seoRel) ? "public, max-age=86400" : "no-cache";
+    const headers = { "content-type": MIME[ext] || "application/octet-stream", "cache-control": cache, ...APP_SECURITY_HEADERS, ...(seo.noindex(seoRel) ? { "x-robots-tag": "noindex" } : {}) };
+    if (COMPRESSIBLE.has(ext) && data.length > 1024) {
+      headers.vary = "Accept-Encoding";
+      if (/\bgzip\b/.test(String(req.headers["accept-encoding"] || ""))) { data = zlib.gzipSync(data); headers["content-encoding"] = "gzip"; }
+    }
+    res.writeHead(200, headers);
+    res.end(req.method === "HEAD" ? undefined : data);
   });
 }
 
@@ -573,7 +619,9 @@ function sendPost(req, res, slug) {
   const p = store.postBySlug(slug);
   if (!p || p.status !== "published") return sendPage(req, res, { status: 404, title: "Post not found", noindex: true, body: `<div class="wrap narrow error-page"><img class="error-mascot" src="/img/mascot-sad.svg" alt="" width="112" height="112"><h1>Post not found</h1><p class="muted">This post doesn't exist (anymore).</p><div class="row error-actions"><a class="btn primary" href="/blog">Back to the blog</a></div></div>` });
   const url = `${appUrl(req)}/blog/${p.slug}`;
-  sendPage(req, res, { title: p.title, description: comms.postExcerpt(p), canonical: url, extraHead: BLOG_CSS,
+  const cover = p.cover ? (p.cover.startsWith("/") ? appUrl(req) + p.cover : p.cover) : "";
+  sendPage(req, res, { title: p.title, description: comms.postExcerpt(p), canonical: url,
+    extraHead: BLOG_CSS + seo.postLd({ base: appUrl(req), site: CONFIG.siteName, url, title: p.title, description: comms.postExcerpt(p), image: cover, published: p.publishedAt, updated: p.updatedAt }),
     og: { "og:type": "article", "og:url": url, "article:published_time": new Date(p.publishedAt).toISOString(), ...(p.cover ? { "og:image": p.cover.startsWith("/") ? appUrl(req) + p.cover : p.cover } : {}) },
     body: `<div class="wrap narrow"><article class="post"><a class="post-date" href="/blog">← Blog</a> <span class="post-date">· ${fmtDate(p.publishedAt)}</span><h1>${esc(p.title)}</h1>
 ${p.cover ? `<p><img src="${esc(p.cover)}" alt="" style="max-width:100%;border-radius:12px"></p>` : ""}<div class="body">${markdown.render(p.body)}</div>
@@ -1088,13 +1136,19 @@ async function handle(req, res) {
       "og:description": g.description || `A ${typeOf(g) === "singleplayer" ? "" : "multiplayer "}game made in chat. Play it in your browser on ${CONFIG.siteName}.`,
       ...(cover ? { "og:image": appUrl(req) + cover } : {}), "twitter:card": cover ? "summary_large_image" : "summary" };
     const head = Object.entries(tags).map(([k, v]) => `<meta ${k.startsWith("twitter:") ? "name" : "property"}="${esc(k)}" content="${esc(v)}">`).join("") +
-      `<meta name="description" content="${esc(tags["og:description"])}"><link rel="canonical" href="${esc(pageLink)}">`;
+      `<meta name="description" content="${esc(tags["og:description"])}"><link rel="canonical" href="${esc(pageLink)}">` + seoGameLd(g, req, pageLink, tags["og:description"], tags["og:image"]);
     return serveStatic(req, res, "/game-page.html", { title: `${g.title} – ${CONFIG.siteName}`, head });
   }
   const upm = req.method === "GET" && p.match(/^\/u\/([A-Za-z0-9_]{1,40})\/?$/);
   if (upm) {
-    if (!community.publicUser(store.userByHandle(upm[1]))) return sendErrorPage(req, res, 404, { title: "Profile not found", text: "There's nobody with this username. Maybe the link has a typo?" });
-    return serveStatic(req, res, "/profile.html");
+    const pu = community.publicUser(store.userByHandle(upm[1]));
+    if (!pu) return sendErrorPage(req, res, 404, { title: "Profile not found", text: "There's nobody with this username. Maybe the link has a typo?" });
+    // Titel, Beschreibung, Canonical und ProfilePage-Schema schon im HTML (Suchmaschinen, Vorschau beim Teilen)
+    const purl = `${appUrl(req)}/u/${pu.handle}`, pdesc = pu.bio || `Games by @${pu.handle}, made with AI and playable in your browser on ${CONFIG.siteName}.`;
+    const phead = `<meta name="description" content="${esc(pdesc)}"><link rel="canonical" href="${esc(purl)}">` +
+      Object.entries({ "og:site_name": CONFIG.siteName, "og:type": "profile", "og:title": `@${pu.handle}`, "og:description": pdesc, "og:url": purl }).map(([k, v]) => `<meta property="${k}" content="${esc(v)}">`).join("") +
+      seo.profileLd({ url: purl, handle: pu.handle, bio: pu.bio, since: pu.since });
+    return serveStatic(req, res, "/profile.html", { title: `@${pu.handle} – ${CONFIG.siteName}`, head: phead });
   }
   // Alte deutsche Pfade (frühere Links, Tests, Anleitung) leiten auf die englischen um
   const OLD = { "/entdecken": "/discover", "/melden": "/report", "/neu": "/new", "/anleitung.md": "/guide.md" };
@@ -1130,6 +1184,8 @@ async function handle(req, res) {
   }
   if (p === "/api/announcement" && req.method === "GET") { const list = announcements.active(); return json(res, 200, { banner: list[0] || null, banners: list, jam: jams.current() }); }
   if (p === "/blog/rss.xml" && req.method === "GET") return sendRss(req, res);
+  if (p === "/robots.txt" && req.method === "GET") { res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" }); return res.end(seo.robots(appUrl(req))); }
+  if (p === "/sitemap.xml" && req.method === "GET") { res.writeHead(200, { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" }); return res.end(seo.sitemap(sitemapEntries(req))); }
   const bm = p.match(/^\/blog(?:\/([a-z0-9-]{1,80}))?\/?$/);
   if (bm && req.method === "GET") return bm[1] ? sendPost(req, res, bm[1]) : sendBlogIndex(req, res);
 
@@ -1739,6 +1795,8 @@ async function handle(req, res) {
       "access-control-allow-origin": "*",
       "cache-control": "no-cache",
       etag,
+      // Nur öffentliche Spiele in Suchmaschinen; Link-only und private (geheimer Link) nie
+      ...(game.visibility !== "public" ? { "x-robots-tag": "noindex, nofollow" } : {}),
     };
     if (bundle.isHtml(rel)) {
       if (rel === "index.html" && !covers.isShot(req)) { store.updateGame(game.id, { views: (game.views || 0) + 1 }); perks.recordPlay(game.id); }
