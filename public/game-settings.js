@@ -16,7 +16,6 @@
     ["timer", "A round timer", "Add a round timer to my game that shows the same time for everyone, using Hostjam's timers."],
     ["submit", "Secret answers and votes", "Add a round where everyone answers or votes secretly and the answers are revealed together, using Hostjam's submissions and votes."],
     ["spectate", "Friends can watch", "Let friends watch my game as spectators without playing, using Hostjam's spectators."],
-    ["chat", "A chat", "Add a chat to my game so players can talk, using Hostjam's chat."],
   ];
   const SOLO_IDEA = ["multiplayer", "Play together", "Make my game multiplayer: friends join with a link and play together, using Hostjam multiplayer."];
 
@@ -31,7 +30,7 @@
     if (!multi) return "";
     const join = { same: "everyone lands in one lobby", code: "friends join with a room code", link: "friends join with an invite link" }[v.join];
     const late = { lock: "latecomers wait for the next game", watch: "latecomers watch", open: "latecomers play along" }[v.afterStart];
-    const chat = uses("chat") ? { off: "no chat", lobby: "chat in the lobby", always: "chat is always on" }[v.chat] + (v.kidSafe && v.chat !== "off" ? " (kid-safe)" : "") : null;
+    const chat = uses("chat") || v.addChat ? { off: "no chat", lobby: "chat in the lobby", always: "chat is always on" }[v.chat] + (v.kidSafe && v.chat !== "off" ? " (kid-safe)" : "") : null;
     const teams = uses("teams") ? `${v.teamCount} teams` : null;
     return [`${v.players.min === v.players.max ? v.players.max : `${v.players.min}–${v.players.max}`} players`, teams, join, late, chat].filter(Boolean).join(", ") + ".";
   }
@@ -44,6 +43,7 @@
     const cap = S.caps.maxPlayers;
 
     const set = (k, val) => { v[k] = val; dirty.add(k); render(); };
+    const setMany = (o) => { for (const [k, val] of Object.entries(o)) { v[k] = val; dirty.add(k); } render(); };
     // Auswahl als Knopfreihe (wie die Segment-Schalter der Seite); jede Option mit kurzem Hinweis darunter
     function choice(key, opts, { hint: withHint = true } = {}) {
       const hint = !withHint ? null : el("small", { class: "gs-hint", textContent: (opts.find((o) => o[0] === v[key]) || [])[2] || "" });
@@ -77,6 +77,7 @@
 
     // Eine Funktion = eine Gruppe. Mit Schalter (sw): Details nur, wenn an. Ohne Schalter (vom Spiel genutzt): zuklappbar.
     const opened = new Set();
+    const hasChat = () => (uses("chat") || v.addChat) && v.chat !== "off";
     function group(id, title, desc, { sw = null, state = "", body = () => [] } = {}) {
       const on = sw ? sw.on : true;
       const head = el("div", { class: "gs-ghead" }, el("div", {}, el("div", { class: "gs-gtitle", textContent: title }), el("small", { class: "gs-hint", textContent: on && state ? state : desc })));
@@ -109,12 +110,13 @@
           sw: { on: v.watchers > 0, set: (on) => set("watchers", on ? Math.min(10, S.caps.maxWatchers) : 0) },
           state: `Up to ${v.watchers} people can watch each lobby.`,
           body: () => [el("div", { class: "gs-inline" }, choice("watchers", [5, 10, 20, 50].filter((n) => n <= S.caps.maxWatchers).map((n) => [n, `Up to ${n}`])), lock(S.caps.maxWatchers < 50, "Up to 50", "Up to 50 watchers per lobby.")),
-            uses("chat") && v.chat !== "off" ? check("spectatorChat", "Watchers can chat") : null] }));
-        // Chat
-        if (uses("chat")) groups.push(group("chat", "Chat", "No chat in this game.", {
-          sw: { on: v.chat !== "off", set: (on) => set("chat", on ? "always" : "off") },
-          state: (v.chat === "lobby" ? "Players can talk while they wait." : "Players can talk in the lobby and during the game.") + (v.kidSafe ? " Kid-safe." : ""),
-          body: () => [choice("chat", CHAT.filter(([k]) => k !== "off"), { hint: false }),
+            hasChat() ? check("spectatorChat", "Watchers can chat") : null] }));
+        // Chat: nutzt das Spiel ihn nicht, rüsten wir das fertige Chatfenster nach (addChat), ohne neuen Upload
+        const ownChat = uses("chat"), chatOn = v.chat !== "off" && (ownChat || v.addChat);
+        groups.push(group("chat", "Chat", ownChat ? "No chat in this game." : "Add a ready-made chat window to your game. No new upload needed.", {
+          sw: { on: chatOn, set: (on) => (ownChat ? set("chat", on ? "always" : "off") : setMany({ addChat: on, chat: on ? "always" : v.chat })) },
+          state: (!ownChat ? "A chat window sits in the corner of your game." : v.chat === "lobby" ? "Players can talk while they wait." : "Players can talk in the lobby and during the game.") + (v.kidSafe ? " Kid-safe." : ""),
+          body: () => [ownChat ? choice("chat", CHAT.filter(([k]) => k !== "off"), { hint: false }) : null,
             check("kidSafe", "Kid-safe chat: hide phone numbers, emails and usernames"),
             check("chatOpen", "Chat window starts open (otherwise a small bar to click)"),
             row("Slow mode", choice("slowMode", [[0, "Off"], [5, "5 s"], [10, "10 s"]]), "Time each player waits between two messages.")] }));
@@ -152,8 +154,8 @@
       }
       if (multi) {
         // Host-Rechte und Verbindungsabbruch: selten geändert, zugeklappt
-        groups.push(group("host", "Host controls", "", { state: [v.hostKick ? "The host can remove players" : "The host can't remove players", uses("chat") ? (v.hostMute ? "and mute them" : "or mute them") : ""].join(" ").trim() + ".",
-          body: () => [check("hostKick", "Remove players"), uses("chat") ? check("hostMute", "Mute players in the chat") : null] }));
+        groups.push(group("host", "Host controls", "", { state: [v.hostKick ? "The host can remove players" : "The host can't remove players", hasChat() ? (v.hostMute ? "and mute them" : "or mute them") : ""].join(" ").trim() + ".",
+          body: () => [check("hostKick", "Remove players"), hasChat() ? check("hostMute", "Mute players in the chat") : null] }));
         const allowed = S.caps.reconnect;
         groups.push(group("reconnect", "Dropping out", "", { state: `A player's spot is kept for ${SECS(v.reconnect)} after they lose connection.`,
           body: () => [el("div", { class: "gs-inline" }, choice("reconnect", [[20, "20 s"], [60, "1 min"], [300, "5 min"]].filter(([n]) => allowed.includes(n))),
