@@ -146,13 +146,7 @@
 
   let lastRoom = null; // für Namen in der Bestenliste
 
-  // Vorschau im Konfigurator (Customize): Das Dashboard lädt das Spiel mit #__mp_look in einem Rahmen, um seinen Look zu lesen.
-  // Dann keine Verbindung (das Spiel bleibt auf dem Startbildschirm, niemand landet in einer echten Lobby), keine eigenen
-  // Ansichten, und der Look geht per postMessage an die Plattform-Seite (nur an deren Adresse).
-  const LOOK_MODE = location.hash === "#__mp_look" && global.parent !== global;
-
   function join(opts = {}) {
-    if (LOOK_MODE) return new Promise(() => {});
     const url = new URL(location.href);
     let roomId = opts.room || opts.code || url.searchParams.get("room");
     if (roomId) roomId = String(roomId).trim().toUpperCase(); // Codes gelten ohne Groß-/Kleinschreibung
@@ -744,8 +738,6 @@
     accent = accent || ink;
     return { font: body.fontFamily || "system-ui, sans-serif", bg, ink, accent, onAccent: light(accent) ? "#141414" : "#ffffff", radius };
   }
-  // Neutrales Aussehen für die Vorschau im Dashboard (dort gibt es das Spiel nicht)
-  const PREVIEW_THEME = { font: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', bg: "#ffffff", ink: "#1c2420", accent: "#1c2420", onAccent: "#ffffff", radius: 8 };
 
   const UI_CSS = `
     :host { all: initial; font: 14px/1.45 var(--mp-font); color: var(--mp-ink); }
@@ -841,14 +833,12 @@
     return e;
   }
   // Ansicht in eigenem Shadow-DOM (Spiel-CSS und Ansicht beeinflussen sich nicht, außer über ::part).
-  // container: in ein Element statt über die ganze Seite (Vorschau im Konfigurator, dort mit neutralem Look).
-  let previewTheme = null; // Look des Spiels für die Vorschau im Konfigurator (sonst neutral)
+  // container: in ein Element statt über die ganze Seite.
   function mount(id, z, container) {
-    if (LOOK_MODE && !container) { const host = el("div", { id }); return { host, root: host.attachShadow({ mode: "open" }) }; } // nichts anzeigen
     let host = (container || document).querySelector ? (container || document).querySelector("#" + id) : null;
     if (host) host.remove();
     host = el("div", { id });
-    const t = container ? (previewTheme || PREVIEW_THEME) : gameTheme();
+    const t = gameTheme();
     host.style.cssText = (container ? "position:absolute;inset:0;pointer-events:none;" : `position:fixed;z-index:${z};inset:auto;`) +
       `--mp-accent:${t.accent};--mp-on-accent:${t.onAccent};--mp-bg:${t.bg};--mp-ink:${t.ink};--mp-radius:${t.radius}px;--mp-font:${t.font}`;
     if (container) host.className = "inline";
@@ -1163,49 +1153,6 @@
     return api;
   }
 
-  // ---------- Vorschau für den Baustein-Konfigurator im Dashboard ----------
-  // Zeigt eine Ansicht mit Beispieldaten in einem Element, ohne Server. ui = gespeicherte Einstellungen des Spiels.
-  function sampleRoom(opts = {}) {
-    const names = ["You", "Mia", "Noah", "Lea"];
-    const peers = names.slice(1, opts.players || 3).map((n, i) => ({ peer: "p" + i, name: n, presence: null }));
-    const noop = () => () => {};
-    const msgs = [{ id: 1, from: "p0", name: "Mia", text: "ready when you are!" }, { id: 2, from: "me", name: "You", text: "let's go" }, { id: 3, from: "p1", name: "Noah", text: "gl hf" }];
-    return {
-      code: opts.code || "KXQPA", singleRoom: false, me: { id: "me", name: "You" }, host: "me", isHost: true,
-      lobby: { maxPlayers: 8, locked: false, started: false }, status: "connected",
-      peers: () => peers.slice(), onPeers: noop, onHost: noop, onLobby: noop, onStatus: noop,
-      setName() {}, setLobby() {}, setHost() {}, kick() {}, mute() {}, inviteLink: () => location.href,
-      chat: { messages: () => msgs.slice(), onMessage: noop, send() {} },
-    };
-  }
-  // opts.theme: Look des Spiels (vom Spiel per postMessage), sonst neutral
-  function preview(container, block, ui, opts = {}) {
-    previewTheme = cleanTheme(opts.theme);
-    container.querySelectorAll("#__mp_lobby, #__mp_chat, #__mp_lb").forEach((n) => n.remove());
-    if (block === "lobby") lobby({ room: sampleRoom(opts), container, ui: { ...ui, lobby: { ...(ui.lobby || {}), chat: false } }, title: opts.title || "Your game", minPlayers: 2 });
-    else if (block === "chat") { const c = chatBox(sampleRoom(opts), { container, ui }); c && c.open(); }
-    else if (block === "leaderboard") leaderboardBox("main", { container, ui, title: opts.title || "Your game", me: "You",
-      lobbyEntries: [{ rank: 1, name: "You", score: 1975 }, { rank: 2, name: "Mia", score: 1210 }, { rank: 3, name: "Noah", score: 860 }], entries: [
-      { rank: 1, name: "Mia", score: 2480 }, { rank: 2, name: "Noah", score: 2110 }, { rank: 3, name: "You", score: 1975 },
-      { rank: 4, name: "Lea", score: 1620 }, { rank: 5, name: "Sam", score: 1340 }, { rank: 6, name: "Kai", score: 990 }] });
-  }
-
-  // Nur harmlose Werte übernehmen: Farben, Schriftnamen, Ecken (kein ";", kein url())
-  function cleanTheme(t) {
-    if (!t || typeof t !== "object") return null;
-    const color = (c) => typeof c === "string" && c.length <= 80 && /^[#a-z0-9(),.%\s\/-]+$/i.test(c) && !/url|expression/i.test(c) ? c : null;
-    const font = typeof t.font === "string" && t.font.length <= 200 && /^[\w\s"',.-]+$/.test(t.font) ? t.font : null;
-    const out = { font, bg: color(t.bg), ink: color(t.ink), accent: color(t.accent), onAccent: color(t.onAccent), radius: Math.max(0, Math.min(24, Number(t.radius) || 0)) };
-    return Object.values(out).every((v) => v !== null) ? out : null;
-  }
-  if (LOOK_MODE) {
-    const app = (global.HOST_INFO && global.HOST_INFO.app) || "";
-    const send = () => { try { global.parent.postMessage({ type: "mp-look", theme: gameTheme() }, app || "*"); } catch { /* egal */ } };
-    const later = () => setTimeout(() => Promise.resolve(document.fonts && document.fonts.ready).then(send, send), 600);
-    if (document.readyState === "complete") later(); else global.addEventListener("load", later, { once: true });
-    global.addEventListener("message", (e) => { if (e.source === global.parent && e.data && e.data.type === "mp-look-request") send(); });
-  }
-
   // ---------- Gemeinsamer Zufall ----------
   // Aus einem Text wird eine Zahlenfolge (xmur3 + mulberry32): gleicher Text = gleiche Folge auf jedem Gerät.
   function seededRandom(seed) {
@@ -1239,5 +1186,5 @@
   // Kurze Vibration (z. B. "du bist dran"). iPhones können das im Browser nicht: dann passiert nichts.
   function vibrate(pattern = 80) { try { return !!(global.navigator && navigator.vibrate && navigator.vibrate(pattern)); } catch { return false; } }
 
-  global.Multiplayer = { join, lobby, chatBox, leaderboard, leaderboardBox, preview, keepAwake, vibrate, random: seededRandom, shuffle: (arr, seed) => shuffleWith(arr, seededRandom(seed)), UI_DEFAULTS };
+  global.Multiplayer = { join, lobby, chatBox, leaderboard, leaderboardBox, keepAwake, vibrate, random: seededRandom, shuffle: (arr, seed) => shuffleWith(arr, seededRandom(seed)), UI_DEFAULTS };
 })(window);
