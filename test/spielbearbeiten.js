@@ -137,6 +137,7 @@ async function startServer(dataDir) {
     assert.equal(await page.textContent("#type"), "Multiplayer");
     assert.equal(await page.locator("#settings .pill:not(.gs-preset)").count(), 0, "keine Baustein-Tags");
     for (const id of ["link", "settings", "files", "stats", "comments", "delete"]) assert.equal(await page.locator("#" + id).count(), 1, "Abschnitt " + id);
+    assert.deepEqual(await page.$$eval("#sections > section", (l) => l.slice(0, 2).map((x) => x.id)), ["settings", "link"], "Game settings zuerst, dann Link & address (Jason 2026-12-13)");
     await page.fill("#qe .taginput", "trivia");
     await page.press("#qe .taginput", "Enter");
     await page.click("#qe button[type=submit]");

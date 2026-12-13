@@ -169,6 +169,10 @@ function render() {
 function renderSections() {
   const S = [];
   const sec = (id, title, lead, ...kids) => S.push([id, title, UI.el("section", { id }, UI.el("h2", { textContent: title }), lead ? UI.el("p", { class: "lead", textContent: lead }) : null, ...kids)]);
+  // Spiel-Einstellungen: Regeln pro Spiel, die der Server durchsetzt (lib/game-settings.js). Kein Design: das baut der Ersteller im Spiel.
+  const gsBox = UI.el("div");
+  sec("settings", "Game settings", G.type === "multiplayer" ? "How players join and play. Changes apply to new lobbies right away, no new upload needed." : null, gsBox);
+  GameSettings.mount(gsBox, G, { api, limits });
   // Link & Adresse
   const link = UI.el("div", { class: "card" },
     UI.el("div", { class: "sub", textContent: "Link" }),
@@ -178,10 +182,6 @@ function renderSections() {
     UI.el("div", { class: "sub", textContent: "Own address" }), GameTools.address(G, ctx),
     G.idUrl && G.address ? UI.el("p", { class: "muted small", textContent: "The random link always works too: " + G.idUrl.replace(/^https?:\/\//, "") }) : null);
   sec("link", "Link & address", "Where players find your game.", link);
-  // Spiel-Einstellungen: Regeln pro Spiel, die der Server durchsetzt (lib/game-settings.js). Kein Design: das baut der Ersteller im Spiel.
-  const gsBox = UI.el("div");
-  sec("settings", "Game settings", G.type === "multiplayer" ? "How players join and play. Changes apply to new lobbies right away, no new upload needed." : null, gsBox);
-  GameSettings.mount(gsBox, G, { api, limits });
   // Hostjam-Banner (Jason 2026-12-12): für alle an, ausblenden nur mit Pro (Free sieht den Schalter ausgegraut mit Pro-Schloss).
   // Aus = kein "Hosted with", kein "Make your own", kein "Like" im Spiel und kein "Make your own" auf der Spielseite; "Report" bleibt.
   const canHide = !!(limits.perks || {}).hideBanner;
