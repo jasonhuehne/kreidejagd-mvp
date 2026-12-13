@@ -151,6 +151,15 @@ async function startServer(dataDir) {
     assert.equal(await page.locator('a[href="/account#profile"]').count(), 1, "Bearbeiten nur über das Konto");
     assert.equal(await page.locator("#editHandle").count(), 0);
     assert.match(await page.textContent(".ggrid"), /Pinned/);
+    assert.doesNotMatch(await page.textContent("#root"), /\bnull\b|\bundefined\b/);
+    // Kopfzeile sieht auf der Profilseite aus wie überall (Seiten-CSS darf die Navigation nicht umstylen)
+    const navLook = () => page.evaluate(() => { const l = document.querySelector("nav.top .links"), a = l.querySelector("a.link"), s = getComputedStyle(a);
+      return { gap: getComputedStyle(l).gap, margin: getComputedStyle(l).marginTop, border: s.borderTopWidth, pad: s.padding, top: Math.round(l.getBoundingClientRect().top) }; });
+    const onProfile = await navLook();
+    await page.goto(B + "/discover"); await page.waitForSelector("nav.top .links a.link");
+    assert.deepEqual(onProfile, await navLook(), "Navigation auf /u/ wie auf /discover");
+    await page.goto(B + "/welcome"); await page.waitForSelector("nav.top .links a.link");
+    assert.deepEqual(onProfile, await navLook(), "Navigation im Onboarding wie auf /discover");
     // Ohne Benutzername auf einer Spielseite: kein eigenes Formular, Link ins Konto und danach zurück
     const ch = await login("cara@example.com");
     const ctx2 = await browser.newContext();
@@ -165,6 +174,11 @@ async function startServer(dataDir) {
     await p2.fill("#profHandle", "cara_c");
     await p2.click("#profCard button[type=submit]");
     await p2.waitForURL(new RegExp(`/games/${g1}#comments$`));
+    // Profil ohne Text und ohne Links: beides weglassen, vor allem kein "null" (replaceChildren(null))
+    await p2.goto(B + "/u/cara_c"); await p2.waitForSelector("h1#name");
+    assert.doesNotMatch(await p2.textContent("#root"), /\bnull\b|\bundefined\b/, "kein null/undefined im leeren Profil");
+    assert.equal(await p2.locator("#links").count(), 0);
+    assert.equal(await p2.isVisible("#bio"), false);
     assert.deepEqual(errors, []);
     ok("Oberfläche: Konto mit allen Abschnitten, Nutzung nur im Konto, Profilseite verlinkt aufs Konto");
     console.log("\nAlle Kontoseiten-Tests bestanden.");
