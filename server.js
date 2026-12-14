@@ -1344,6 +1344,8 @@ async function handle(req, res) {
     const e = auth.normalizeEmail(email);
     if (!e) return fail(res, 400, "Please enter a valid email address.");
     if (e.endsWith("@test.invalid")) return fail(res, 400, "Test accounts can't sign in by email. Open them from the admin panel.");
+    // Pro Adresse begrenzt: sonst könnte jemand mit wechselnden IPs fremde Postfächer mit Login-Mails fluten (und unser Mail-Kontingent leeren)
+    if (!allow("login-mail:" + e, SERVER_LIMITS.loginMailsPerHour, 3600 * 1000)) return fail(res, 429, "We already sent several sign-in links to this address. Check your inbox and spam folder, or try again in an hour.");
     let link;
     const refGame = typeof ref === "string" && /^[a-z0-9-]{3,40}$/.test(ref) && findGame(ref) ? findGame(ref).game.id : null; // über welches Spiel jemand kam
     try { link = await auth.requestLogin(e, appUrl(req), safeNext(next), refGame); }
@@ -1936,7 +1938,13 @@ async function handle(req, res) {
     const found = findGame(er[1]), game = found && found.game;
     if (game && accessOk(game, er[2]) && allow(`err:${ip}`, 20, 60 * 1000) && allow(`errg:${game.id}`, 300, 60 * 60 * 1000)) {
       let body = null; try { body = JSON.parse((await readBody(req, 4 * 1024)).toString("utf8")); } catch { body = null; }
-      if (body) gameErrors.record(game.id, body, req.headers["user-agent"]);
+      // "test" nur mit gültiger Marke eines Testlaufs (sonst fälschbar). Neue Fehler-Gruppen pro IP begrenzen, damit viele
+      // erfundene Meldungen das Protokoll nicht füllen; echte Testläufe des Erstellers sind davon ausgenommen.
+      if (body && typeof body === "object") {
+        const t = body.test;
+        body.test = !!(t && typeof t === "object" && typeof t.room === "string" && typeof t.token === "string" && testRuns.roomOk(game.id, t.room, t.token));
+        gameErrors.record(game.id, body, req.headers["user-agent"], () => body.test || allow(`errnew:${ip}:${game.id}`, 10, 60 * 60 * 1000));
+      }
     }
     res.writeHead(204, { "access-control-allow-origin": "*" }); return res.end();
   }
