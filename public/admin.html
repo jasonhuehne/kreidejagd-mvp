@@ -689,7 +689,7 @@ async function loadUsers() {
     h("td", {}, u.test ? [
       h("button", { class: "btn small primary act-view", onclick: () => viewAs(u) }, "View as"),
       h("button", { class: "btn small danger act-del-test", onclick: async () => {
-        if (!await UI.confirm(`Delete the test account ${u.email} and its games?`, { ok: "Delete", danger: true })) return;
+        if (!await UI.confirm(`Delete the test account ${u.email} and its games?`, { ok: "Delete account", danger: true })) return;
         act(() => post(`/api/admin/test-users/${u.id}`, {}, "DELETE"), "Test account deleted");
       } }, "Delete")] : [h("button", { class: "btn small act-history", onclick: () => history_("user", u.id) }, "History"),
       h("button", { class: "btn small act-mail", onclick: () => window.openMail && window.openMail(u) }, "Email"),
@@ -806,7 +806,7 @@ async function loadFeedback() {
       f.status === "new" ? h("button", { class: "btn small act-done", onclick: () => act(() => post(`/api/admin/feedback/${f.id}`, { action: "done" }), "Marked as done") }, "Done")
         : h("button", { class: "btn small ghost", onclick: () => act(() => post(`/api/admin/feedback/${f.id}`, { action: "reopen" }), "Moved back to new") }, "Reopen"),
       h("button", { class: "btn small ghost danger", onclick: async () => {
-        if (!await UI.confirm("Delete this feedback for good?", { ok: "Delete", danger: true })) return;
+        if (!await UI.confirm("Delete this feedback for good?", { ok: "Delete feedback", danger: true })) return;
         act(() => post(`/api/admin/feedback/${f.id}`, { action: "delete" }), "Feedback deleted");
       } }, "Delete"))))
     : [h("tr", {}, h("td", { colspan: "5", class: "muted" }, $("#fbFilter").value === "new" ? "No new feedback." : "Nothing here yet."))]));

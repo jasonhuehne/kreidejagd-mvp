@@ -270,7 +270,7 @@ function commentEl(c) {
   if (!c.parentId && G.viewer.signedIn && G.viewer.handle && (!G.commentsOff || G.viewer.mine || G.viewer.admin))
     btn("Reply", () => { if (ctx.querySelector(".reply-box")) return; const f = composer(c.id); ctx.append(f); f.querySelector("textarea").focus(); });
   if (c.canHide) btn(c.status === "hidden" ? "Show again" : "Hide", () => act(c, c.status === "hidden" ? "show" : "hide", c.status === "hidden" ? "Comment is visible again" : "Comment hidden. Only you and the author still see it."));
-  if (c.canDelete) btn("Delete", async () => { if (await UI.confirm(c.mine ? "Delete your comment?" : "Delete this comment for everyone?", { ok: "Delete", danger: true })) act(c, "delete", "Comment deleted"); }, "danger");
+  if (c.canDelete) btn("Delete", async () => { if (await UI.confirm(c.mine ? "Delete your comment?" : "Delete this comment for everyone?", { ok: "Delete comment", danger: true })) act(c, "delete", "Comment deleted"); }, "danger");
   if (!c.mine) btn("Report", () => reportComment(c));
   return node;
 }
