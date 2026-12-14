@@ -30,7 +30,7 @@ const RULES = [
   [/^(README\.md|screenshots\/|\.gitignore$|scripts\/pixel-art\.js$)/, []],
   [/^docs\/vorlage-spiel\.html$/, ["vorlage"]],
   [/^docs\/demo-spiel\.html$/, ["demo-spiel"]],
-  [/^docs\/ki-anleitung\.md$/, ["vorlage", "chat-upload", "handy"]],
+  [/^docs\/ki-anleitung\.md$/, ["vorlage", "chat-upload", "handy", "testlauf"]],
   [/^docs\/.*\.md$/, []],
   // Reines Design: Stylesheet, Schriften, Bilder
   [/^public\/(style\.css|fonts\/|img\/)/, ["ui", "fehlerseiten", "rechtsseiten", "ankuendigungen"]],
@@ -45,6 +45,7 @@ const RULES = [
   [/^public\/cropper\.js$/, ["spielbearbeiten", "profilbild"]],
   [/^public\/(customize|game-tools)\.js$|^public\/game-edit\.html$/, ["configurator", "spielbearbeiten", "spielseiten", "ui", "jams", "testlauf"]],
   [/^public\/test\.html$/, ["testlauf"]],
+  [/^public\/multiplayer\.d\.ts$/, ["testlauf"]],
   [/^public\/(discover|game-page|profile)\.html$/, ["profilbild", "google-login", "discover", "spielseiten", "pro-vorteile", "fehlerseiten", "kontoseite", "spielbearbeiten", "qr", "make-own"]],
   [/^public\/example-game\.html$/, ["hosting"]],
   [/^public\/(index|developers)\.html$/, ["ui", "onboarding", "fehlerseiten", "entwickler", "faq", "seo", "handy"]],

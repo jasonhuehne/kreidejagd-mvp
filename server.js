@@ -176,7 +176,7 @@ setInterval(() => store.sweep(), 10 * 60 * 1000).unref();
 const cleanup = createCleanup({ store, dataDir: CONFIG.dataDir });
 
 // ---------- kleine Helfer ----------
-const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8" };
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8", ".ts": "text/plain; charset=utf-8" };
 
 function json(res, status, obj, headers = {}) {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...APP_SECURITY_HEADERS, ...headers });
@@ -2023,30 +2023,39 @@ const VERSION = (process.env.GIT_SHA || "local").slice(0, 7);
 const TEMPLATE_FILE = path.join(__dirname, "docs", "vorlage-spiel.html"); // Spielvorlage mit Lobby, Raumzustand und Bestenliste (test/vorlage.js)
 // {{PRO:…}} nur ohne Beta, {{BETA:…}} nur in der Beta (lib/beta.js): Pro wird in der Beta nirgends erwähnt
 const betaBlocks = (t) => t.replace(/\{\{(PRO|BETA):([\s\S]*?)\}\}/g, (m, k, body) => ((k === "BETA") === BETA ? body : ""));
-const guideText = (base) => betaBlocks(fs.readFileSync(GUIDE_FILE, "utf8")).replace("{{VERSION}}", VERSION).replace("{{TEMPLATE}}", () => fs.readFileSync(TEMPLATE_FILE, "utf8").trim()).replaceAll("{{SITE_NAME}}", CONFIG.siteName).replaceAll("{{BASE_URL}}", base)
-  .replaceAll("{{MAX_GAME_MB}}", FREE.hosting.maxGameBytes / 1048576).replaceAll("{{MAX_FILE_MB}}", FREE.hosting.maxFileBytes / 1048576).replaceAll("{{MAX_FILES}}", FREE.hosting.maxFiles)
-  .replaceAll("{{SP_GAME_MB}}", FREE.hosting.singleplayer.maxGameBytes / 1048576).replaceAll("{{SP_FILE_MB}}", FREE.hosting.singleplayer.maxFileBytes / 1048576).replaceAll("{{SP_FILES}}", FREE.hosting.singleplayer.maxFiles)
-  .replaceAll("{{MAX_PLAYERS}}", FREE.relay.maxPlayersPerRoom).replaceAll("{{MAX_MESSAGE_KB}}", FREE.relay.maxMessageBytes / 1024).replaceAll("{{MSGS_PER_SECOND}}", FREE.relay.msgsPerSecond)
-  .replaceAll("{{MAX_ROOMS}}", FREE.relay.maxRoomsPerGame)
-  .replaceAll("{{LB_SUBMITS}}", FREE.leaderboard.submitsPerMin).replaceAll("{{LB_BOARDS}}", FREE.leaderboard.maxBoards).replaceAll("{{LB_ENTRIES}}", FREE.leaderboard.maxEntries).replaceAll("{{NAME_CHARS}}", FREE.names.maxChars)
-  .replaceAll("{{MAX_PRESENCE_KB}}", FREE.relay.maxPresenceBytes / 1024).replaceAll("{{STATE_KB}}", FREE.state.maxBytes / 1024)
-  .replaceAll("{{CHAT_CHARS}}", FREE.chat.maxChars).replaceAll("{{CHAT_PER_SECOND}}", FREE.chat.perSecond).replaceAll("{{IDLE_MIN}}", FREE.relay.idleCloseMs / 60000)
-  .replaceAll("{{MAX_SCREENS}}", FREE.party.maxScreensPerRoom).replaceAll("{{MAX_SPECTATORS}}", FREE.party.maxSpectatorsPerRoom).replaceAll("{{SECRET_KB}}", FREE.party.secretBytes / 1024)
-  .replaceAll("{{SUBMIT_KEYS}}", FREE.party.submitKeys).replaceAll("{{SUBMIT_KB}}", FREE.party.submitBytes / 1024);
-
+// Mit Nutzer (MCP get_game_guide): Zahlen = Grenzen seines Kontos (Jasons KI-Test 2026-12-14: Guide nannte 8 Spieler, Konto hatte 32).
+// {{UPGRADE:…}} nur ohne Beta und nur, wenn das Konto noch nicht mehr hat. {{PLAN_FOR}} sagt, wofür die Zahlen gelten.
+function guideText(base, user = null) {
+  const L = user ? limitsFor(user.plan) : FREE;
+  const upgrade = !BETA && L.relay.maxPlayersPerRoom <= FREE.relay.maxPlayersPerRoom;
+  const head = user ? "\n_The numbers in this guide are the limits of the signed-in user's account; plan with them._\n" : "";
+  return betaBlocks(fs.readFileSync(GUIDE_FILE, "utf8")).replace(/\{\{UPGRADE:([\s\S]*?)\}\}/g, (m, body) => (upgrade ? body : ""))
+    .replace("{{VERSION}}", VERSION).replace("{{ACCOUNT_NOTE}}", head).replaceAll("{{PLAN_FOR}}", user ? "for this account" : BETA ? "for now" : "on the free plan")
+    .replace("{{TEMPLATE}}", () => fs.readFileSync(TEMPLATE_FILE, "utf8").trim()).replaceAll("{{SITE_NAME}}", CONFIG.siteName).replaceAll("{{BASE_URL}}", base)
+    .replaceAll("{{MAX_GAME_MB}}", L.hosting.maxGameBytes / 1048576).replaceAll("{{MAX_FILE_MB}}", L.hosting.maxFileBytes / 1048576).replaceAll("{{MAX_FILES}}", L.hosting.maxFiles)
+    .replaceAll("{{SP_GAME_MB}}", L.hosting.singleplayer.maxGameBytes / 1048576).replaceAll("{{SP_FILE_MB}}", L.hosting.singleplayer.maxFileBytes / 1048576).replaceAll("{{SP_FILES}}", L.hosting.singleplayer.maxFiles)
+    .replaceAll("{{MAX_PLAYERS}}", L.relay.maxPlayersPerRoom).replaceAll("{{MAX_MESSAGE_KB}}", L.relay.maxMessageBytes / 1024).replaceAll("{{MSGS_PER_SECOND}}", L.relay.msgsPerSecond)
+    .replaceAll("{{MAX_ROOMS}}", L.relay.maxRoomsPerGame)
+    .replaceAll("{{LB_SUBMITS}}", L.leaderboard.submitsPerMin).replaceAll("{{LB_BOARDS}}", L.leaderboard.maxBoards).replaceAll("{{LB_ENTRIES}}", L.leaderboard.maxEntries).replaceAll("{{NAME_CHARS}}", L.names.maxChars)
+    .replaceAll("{{MAX_PRESENCE_KB}}", L.relay.maxPresenceBytes / 1024).replaceAll("{{STATE_KB}}", L.state.maxBytes / 1024)
+    .replaceAll("{{CHAT_CHARS}}", L.chat.maxChars).replaceAll("{{CHAT_PER_SECOND}}", L.chat.perSecond).replaceAll("{{IDLE_MIN}}", L.relay.idleCloseMs / 60000)
+    .replaceAll("{{MAX_SCREENS}}", L.party.maxScreensPerRoom).replaceAll("{{MAX_SPECTATORS}}", L.party.maxSpectatorsPerRoom).replaceAll("{{SECRET_KB}}", L.party.secretBytes / 1024)
+    .replaceAll("{{SUBMIT_KEYS}}", L.party.submitKeys).replaceAll("{{SUBMIT_KB}}", L.party.submitBytes / 1024);
+}
 const mcp = createMcpHandler({
   auth, oauth, userById: (id) => store.userById(id), games, siteName: CONFIG.siteName, maxBytes: FREE.hosting.maxGameBytes, maxFileBytes: FREE.hosting.maxFileBytes, maxFiles: FREE.hosting.maxFiles,
   spMaxBytes: FREE.hosting.singleplayer.maxGameBytes, uploadCap,
   view: (g, req) => gameView(g, req),
   listGames: (user) => store.gamesByOwner(user.id),
-  guide: (req) => guideText(appUrl(req)),
-  // Mehrspieler-Test (lib/testrun.js): Testlink für den Nutzer, Fehlerprotokoll und Code-Prüfung für die KI
+  guide: (req, user) => guideText(appUrl(req), user),
+  limitsOf: (user) => limitsFor(user.plan),
   // Datei eines eigenen Spiels lesen (für Suchen-und-Ersetzen-Änderungen der KI)
   readFile: (user, gameId, file) => {
     const game = games.owned(user, gameId);
     const data = store.readGameFile(game.id, file);
     return { game, data, files: (game.files || []).map((f) => f.path) };
   },
+  // Mehrspieler-Test (lib/testrun.js): Testlink für den Nutzer, Fehlerprotokoll und Code-Prüfung für die KI
   testGame: (user, gameId, players, req) => {
     const game = games.owned(user, gameId);
     const link = `${appUrl(req)}/test/${game.address || game.id}?players=${players}&t=${encodeURIComponent(testRuns.linkToken(game.id))}`;
