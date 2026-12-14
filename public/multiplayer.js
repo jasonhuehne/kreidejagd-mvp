@@ -505,7 +505,11 @@
               if (m.lobby) lobby = Object.freeze({ ...m.lobby });
               host = m.host || null;
               setStatus("connected");
-              if (first) { lastRoom = room; resolve(room); lbListeners.forEach((fn) => fn(null)); }
+              if (first) {
+                lastRoom = room; resolve(room); lbListeners.forEach((fn) => fn(null));
+                // Game settings: Chat nachgerüstet (Spiel hat keinen im Code) -> fertiges Chatfenster, sobald das Spiel im Raum ist
+                if (room.settings && room.settings.addChat && room.settings.chat !== "off") setTimeout(() => { if (!document.getElementById("__mp_chat")) whenBody().then(() => chatBox(room)); }, 0);
+              }
               else {
                 // eigenen Stand wieder verteilen und Liegengebliebenes nachsenden
                 if (lastPresence !== undefined) { lastSentJson = ""; pendingPresence = lastPresence; flushPresence(); }
