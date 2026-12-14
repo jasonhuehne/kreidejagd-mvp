@@ -60,6 +60,16 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     e = S.effectiveSettings({ codeSettings: code, settings: { players: { min: 2, max: 4 } } }, ["lobby"], free);
     assert.deepEqual([e.values.players, e.fromCode], [{ min: 2, max: 4 }, []], "Dashboard gewinnt gegen den Code");
     assert.equal(S.effectiveSettings({ codeSettings: { players: { max: 20 } } }, ["lobby"], free).values.players.max, 8, "Code auf den Plan gekappt");
+    // Greifen die Einstellungen im Code? Fest eingebaute Teams/Zeiten und fehlender Start werden erkannt
+    const cu = (t) => S.codeUse([["index.html", Buffer.from(t)]]).ignores;
+    assert.deepEqual(cu(`room.makeTeams(["red", "blue"]); room.startTimer("answer", 30); Multiplayer.lobby({})`), { teamCount: { why: "fixed", value: 2 }, roundTime: { why: "fixed" } });
+    assert.deepEqual(cu(`room.joinTeam("red"); room.joinTeam('blue'); room.joinTeam("red"); room.setLobby({ started: true, locked: true })`), { teamCount: { why: "fixed", value: 2 } });
+    assert.deepEqual(cu(`const s = room.settings; room.makeTeams(ALL.slice(0, s.teams.count)); const { roundTime } = room.settings; room.startTimer("a", roundTime); lobby({})`), {});
+    assert.deepEqual(cu(`room.teamNames().forEach(addButton); room.startTimer("round", 20); room.setLobby({ started: true, locked: true })`), {});
+    assert.deepEqual(cu(`Multiplayer.join().then((r) => r.setState({ a: 1 }))`), { playersMin: { why: "no_start" }, afterStart: { why: "no_lock" } });
+    e = S.effectiveSettings({ codeUse: S.codeUse([["index.html", Buffer.from(`room.makeTeams(["a","b"]); room.startTimer("x", 5)`)]]) }, ["teams", "timer"], free);
+    assert.deepEqual(Object.keys(e.ignores), ["teamCount", "roundTime", "playersMin", "afterStart"]);
+    assert.deepEqual(Object.keys(S.effectiveSettings({ codeUse: { v: 1, ignores: { teamCount: { why: "fixed" }, afterStart: { why: "no_lock" } } }, settings: { afterStart: "open" } }, [], free).ignores), [], "nur genutzte Funktionen, Plays along braucht keine Sperre");
     assert.deepEqual(S.toUi({ join: "same", afterStart: "open", chat: "off", chatOpen: true, lbScope: "lobby", lbShow: "always" }),
       { lobby: { invite: "code", newLobby: false, lockOnStart: false, chat: false }, chat: { open: true }, leaderboard: { scope: "lobby", show: "always" } });
     assert.equal(kidSafeText("ruf an 0176 1234567 oder mail kid@example.com, @cool_kid, add me on Snapchat, 1200 Punkte"),
@@ -301,6 +311,30 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     const said = await tp.evaluate(() => new Promise((res) => { const off = window.r2.chat.onMessage((m) => { if (m.text === "hi team") res(true); }); window.r2.chat.send("hi team"); setTimeout(() => res(false), 3000); }));
     assert.equal(said, true, "Chat-Nachricht kommt an");
     ok("Teams-Spiel: Zeilen Teams, Rundenzeit, Zugzeit (Schalter), Chat nachgerüstet; im Spiel gelten Rundenzeit, Zugzeit und Anzahl Teams");
+
+    // Fest eingebaute zwei Teams und Timer mit eigenen Sekunden: Edit-Seite sagt klar, dass die Einstellung (noch) nicht greift
+    const hc = await (await fetch(B + "/api/games?title=Fixed", { method: "POST", headers: { ...H, "content-type": "text/html" },
+      body: "<!doctype html><title>Fixed</title><script>Multiplayer.lobby({}); window.go = (r) => { r.makeTeams(['red', 'blue']); r.startTimer('answer', 30); };</script>" })).json();
+    await ed.goto(`${B}/games/${hc.id}/edit#settings`);
+    await ed.waitForSelector("#gsSummary");
+    assert.match(await ed.textContent("#gsSummary"), /2 teams \(set in the code\)/);
+    assert.match(await ed.textContent('[data-group="teams"] [data-ignored="teamCount"]'), /always makes 2 teams, so changing this here does nothing yet/);
+    assert.ok(await ed.isVisible('[data-ignored="teamCount"]'), "Hinweis auch zugeklappt sichtbar");
+    assert.equal(await ed.locator('[data-ignored="roundTime"]').count(), 0, "Rundenzeit \"Game decides\": kein Hinweis");
+    await ed.click('[data-ignored="teamCount"] button');
+    assert.match(await ed.evaluate(() => navigator.clipboard.readText()), /room\.teamNames\(\)/);
+    assert.equal(await ed.locator('[data-group="teams"][open]').count(), 0, "Copy prompt klappt die Gruppe nicht auf");
+    await ed.click('[data-group="round"] summary'); await ed.selectOption("#gs-roundTime", "45");
+    assert.match(await ed.textContent('[data-ignored="roundTime"]'), /starts its timers with its own times/);
+    assert.equal(await ed.locator('[data-ignored="playersMin"], [data-ignored="afterStart"]').count(), 0, "fertige Lobby: Start und Sperre greifen");
+    // Im Spiel: teamNames() folgt der Anzahl, makeTeams mit zu vielen Namen wird auf die festgelegte Anzahl gekürzt
+    await patch(tg.id, { settings: { teamCount: 3, teamPick: "host" } });
+    const tn = await tp.evaluate(async () => { const room = await Multiplayer.join({ room: "TNAMES" });
+      const names = room.teamNames(), own = room.teamNames(["cats"]);
+      room.makeTeams(["a", "b", "c", "d", "e"]); await new Promise((res) => setTimeout(res, 400));
+      return { names, own, made: Object.keys(room.teams()).length, err: room.lastError || null }; });
+    assert.deepEqual([tn.names, tn.own, tn.made], [["red", "blue", "green"], ["cats", "red", "blue"], 1]);
+    ok("Fest eingebaute Teams/Zeiten: klarer Hinweis mit Prompt am Feld; teamNames() folgt der Anzahl, makeTeams kürzt auf die Einstellung");
 
     // Singleplayer: nichts einzustellen, aber Ideen
     const solo = await (await fetch(B + "/api/games?title=Solo", { method: "POST", headers: { ...H, "content-type": "text/html" }, body: "<!doctype html><title>Solo</title><p>solo</p>" })).json();

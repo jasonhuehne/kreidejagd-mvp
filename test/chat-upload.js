@@ -103,6 +103,11 @@ const textOf = (r) => r.content.map(c => c.text).join("\n");
     assert.deepEqual((await (await fetch(BASE + "/api/games/" + art.structuredContent.id, { headers: { cookie: jason.cookie, "x-requested-with": "app" } })).json()).settings.saved, []);
     assert.ok((await client.callTool({ name: "update_game", arguments: { game_id: art.structuredContent.id, settings: { join: "teleport" } } })).isError, "ungültiger Wert abgelehnt");
     ok("update_game: Game settings per Satz, null setzt zurück");
+    // Fest eingebaute Teams: die KI erfährt, dass die Einstellung so nicht greift und wie sie den Code anpasst
+    const two = await client.callTool({ name: "publish_game", arguments: { html: "<!doctype html><title>Two teams</title><script>Multiplayer.lobby({}).then((r) => r.makeTeams(['red', 'blue']));</script>", visibility: "unlisted" } });
+    const more = await client.callTool({ name: "update_game", arguments: { game_id: two.structuredContent.id, settings: { teamCount: 4 } } });
+    assert.match(textOf(more), /4 teams.*NOT IN EFFECT YET: the code always makes 2 teams.*room\.teamNames\(\)/s);
+    ok("update_game: fest eingebaute Teams -> Hinweis NOT IN EFFECT mit Weg zum Anpassen");
 
     const upd = await client.callTool({ name: "update_game", arguments: { game_id: game.id, html: QUIZ.replace("<h1>Rechenduell</h1>", "<h1>Rechenduell 2</h1>"), visibility: "public" } });
     assert.ok(!upd.isError, textOf(upd));

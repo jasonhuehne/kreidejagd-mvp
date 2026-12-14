@@ -26,12 +26,30 @@
   const SECS = (n) => n >= 60 ? `${n / 60} min` : `${n} s`;
   const SCOPE = [["game", "Whole game", "All lobbies, kept permanently."], ["lobby", "Each lobby", "Only this lobby, gone when it closes."], ["both", "Both", "Tabs “This lobby” and “All time”."]];
 
-  function summary(v, uses, multi) {
+  // Einstellungen, die der Code des Spiels (noch) nicht liest: klar sagen und einen Prompt zum Nachrüsten anbieten
+  const START_PROMPT = "When the host starts my game, call room.setLobby({ started: true, locked: true }) and show a message if the server answers not_enough_players, so Hostjam's Game settings for the minimum players and for latecomers work.";
+  const IGNORED = {
+    teamCount: (i) => [`Your game's code always makes ${i.value ? i.value + " teams" : "its own number of teams"}, so changing this here does nothing yet.`,
+      "Use the number of teams from Hostjam's Game settings instead of a fixed number: build the team buttons, colors and scores from room.teamNames() and let the host split the players with room.makeTeams() without names."],
+    roundTime: () => ["Your game starts its timers with its own times, so changing this here does nothing yet.",
+      "Use the round time from Hostjam's Game settings: start the round timer with room.startTimer(\"round\") without seconds and show room.timeLeft(\"round\")."],
+    playersMin: () => ["Your game starts without telling Hostjam, so the minimum isn't checked yet. The maximum always works.", START_PROMPT],
+    afterStart: () => ["Your game never closes its lobby, so latecomers can always join for now.", START_PROMPT],
+  };
+  const ignoredNote = (S, key) => {
+    const i = S.ignores && S.ignores[key];
+    if (!i) return null;
+    const [text, prompt] = IGNORED[key](i);
+    return el("div", { class: "notice warn gs-ignored", "data-ignored": key, onclick: (e) => e.preventDefault() }, el("span", { textContent: text + " Copy this into the AI chat where you made your game, then put the new version online. " }),
+      el("button", { type: "button", class: "btn small", textContent: "Copy prompt", title: prompt, onclick: (e) => UI.copy(prompt, e.currentTarget, "Prompt") }));
+  };
+
+  function summary(v, uses, multi, ign = {}) {
     if (!multi) return "";
     const join = { same: "everyone lands in one lobby", code: "friends join with a room code", link: "friends join with an invite link" }[v.join];
     const late = { lock: "latecomers wait for the next game", watch: "latecomers watch", open: "latecomers play along" }[v.afterStart];
     const chat = uses("chat") || v.addChat ? { off: "no chat", lobby: "chat in the lobby", always: "chat is always on" }[v.chat] + (v.kidSafe && v.chat !== "off" ? " (kid-safe)" : "") : null;
-    const teams = uses("teams") ? `${v.teamCount} teams` : null;
+    const teams = !uses("teams") ? null : ign.teamCount ? `${ign.teamCount.value || "fixed"} teams (set in the code)` : `${v.teamCount} teams`;
     return [`${v.players.min === v.players.max ? v.players.max : `${v.players.min}–${v.players.max}`} players`, teams, join, late, chat].filter(Boolean).join(", ") + ".";
   }
 
@@ -78,16 +96,17 @@
     // Eine Funktion = eine Gruppe. Mit Schalter (sw): Details nur, wenn an. Ohne Schalter (vom Spiel genutzt): zuklappbar.
     const opened = new Set();
     const hasChat = () => (uses("chat") || v.addChat) && v.chat !== "off";
-    function group(id, title, desc, { sw = null, state = "", body = () => [] } = {}) {
+    function group(id, title, desc, { sw = null, state = "", body = () => [], note = null } = {}) {
       const on = sw ? sw.on : true;
       const head = el("div", { class: "gs-ghead" }, el("div", {}, el("div", { class: "gs-gtitle", textContent: title }), el("small", { class: "gs-hint", textContent: on && state ? state : desc })));
       if (sw) {
         const input = el("input", { type: "checkbox", role: "switch", id: "gs-sw-" + id, checked: on, "aria-label": title });
         input.addEventListener("change", () => sw.set(input.checked));
         head.append(el("label", { class: "gs-switch" }, input, el("span", { class: "gs-knob", "aria-hidden": "true" })));
-        return el("div", { class: "gs-group" + (on ? " on" : ""), "data-group": id }, head, on ? el("div", { class: "gs-gbody" }, ...body()) : null);
+        return el("div", { class: "gs-group" + (on ? " on" : ""), "data-group": id }, head, note, on ? el("div", { class: "gs-gbody" }, ...body()) : null);
       }
-      const d = el("details", { class: "gs-group gs-fold", "data-group": id, open: opened.has(id) }, el("summary", {}, head), el("div", { class: "gs-gbody" }, ...body()));
+      // Hinweis in <summary>: auch zugeklappt sichtbar (der Knopf darin klappt nicht auf, siehe ignoredNote)
+      const d = el("details", { class: "gs-group gs-fold", "data-group": id, open: opened.has(id) }, el("summary", {}, head, note), el("div", { class: "gs-gbody" }, ...body()));
       return d;
     }
 
@@ -96,13 +115,13 @@
       box.querySelectorAll(".gs-fold").forEach((d) => { if (d.open) opened.add(d.dataset.group); else opened.delete(d.dataset.group); });
       const parts = [], groups = [];
       if (multi) {
-        parts.push(el("p", { class: "gs-sum", id: "gsSummary" }, el("span", { class: "pill gs-preset", textContent: "Set up as a " + S.preset.label }), " ", summary(v, uses, multi)));
-        parts.push(row("How many players?", players()));
+        parts.push(el("p", { class: "gs-sum", id: "gsSummary" }, el("span", { class: "pill gs-preset", textContent: "Set up as a " + S.preset.label }), " ", summary(v, uses, multi, S.ignores || {})));
+        parts.push(row("How many players?", el("div", {}, players(), ignoredNote(S, "playersMin"))));
         parts.push(row("How do friends join?", choice("join", JOIN)));
 
         // Nachzügler
         groups.push(group("late", "Join after the start", "Once the game starts, nobody new gets in.", {
-          sw: { on: v.afterStart !== "lock", set: (on) => set("afterStart", on ? (v.watchers ? "watch" : "open") : "lock") },
+          sw: { on: v.afterStart !== "lock", set: (on) => set("afterStart", on ? (v.watchers ? "watch" : "open") : "lock") }, note: v.afterStart !== "open" ? ignoredNote(S, "afterStart") : null,
           state: v.afterStart === "watch" ? "Latecomers watch until the next round." : "Latecomers join the running game.",
           body: () => [choice("afterStart", AFTER.filter(([k]) => k !== "lock"), { hint: false })] }));
         // Zuschauer
@@ -121,11 +140,11 @@
             check("chatOpen", "Chat window starts open (otherwise a small bar to click)"),
             row("Slow mode", choice("slowMode", [[0, "Off"], [5, "5 s"], [10, "10 s"]]), "Time each player waits between two messages.")] }));
         // Teams
-        if (uses("teams")) groups.push(group("teams", "Teams", "", { state: `${v.teamCount} teams, ${v.teamPick === "host" ? "the host decides" : "players choose"}${v.teamBalance ? ", same size" : ""}.`,
+        if (uses("teams")) groups.push(group("teams", "Teams", "", { note: ignoredNote(S, "teamCount"), state: `${v.teamCount} teams, ${v.teamPick === "host" ? "the host decides" : "players choose"}${v.teamBalance ? ", same size" : ""}.`,
           body: () => [el("div", { class: "gs-inline" }, pick("teamCount", [2, 3, 4, 5, 6, 7, 8], (n) => `${n} teams`, S.caps.maxTeams), lock(S.caps.maxTeams < 8, "Up to 8 teams", "Up to 8 teams per game.")),
             el("div", { style: "margin-top:10px" }, choice("teamPick", PICK)), check("teamBalance", "Keep teams the same size")] }));
         // Rundenzeit
-        if (uses("timer")) groups.push(group("round", "Round timer", "", { state: v.roundTime ? `Rounds last ${SECS(v.roundTime)}.` : "The game decides how long a round is.",
+        if (uses("timer")) groups.push(group("round", "Round timer", "", { note: v.roundTime ? ignoredNote(S, "roundTime") : null, state: v.roundTime ? `Rounds last ${SECS(v.roundTime)}.` : "The game decides how long a round is.",
           body: () => [pick("roundTime", [0, 15, 30, 45, 60, 90, 120, 180], (n) => n ? SECS(n) : "The game decides"),
             el("small", { class: "gs-hint", textContent: "Used for timers your game starts without a time, and always for the timer called “round”." })] }));
         // Zugzeit

@@ -58,6 +58,7 @@
  *   peers()/players(): away: true                  // Verbindung kurz weg oder Tab/Handy im Hintergrund
  *   room.setTeam(peerId, "red") / room.joinTeam("red") / room.teamOf(id) / room.teams()   // { red: [ids], … }
  *   room.makeTeams(["red", "blue"])                // nur Host: Spieler gleichmäßig und zufällig verteilen
+ *   room.teamNames()                               // ["red", "blue", "green"]: so viele Teams wie in den Game settings
  *   room.newSeed() / room.random("deck") / room.shuffle(array, "deck")  // gemeinsamer Zufall, überall gleich
  *   room.setTurnOrder(ids?) / room.turn / room.isMyTurn / room.nextTurn() / room.onTurn(id => …)
  *     // Game settings "Time per turn": Timer "turn" läuft automatisch, danach ist der Nächste dran (room.timeLeft("turn"))
@@ -345,8 +346,19 @@
           for (const id of playerIds()) { const t = teamOf(id); if (t) (out[t] || (out[t] = [])).push(id); }
           return out;
         },
-        // Ohne Namen: so viele Teams wie in den Game settings (room.settings.teams.count), sonst zwei
-        makeTeams(names = TEAM_NAMES.slice(0, Math.max(2, (settings && settings.teams && settings.teams.count) || 2))) {
+        // Teamnamen passend zur Anzahl aus den Game settings (sonst zwei): eigene Namen zuerst, dann Standardnamen.
+        // Spiele bauen ihre Team-Knöpfe hieraus, dann gilt eine geänderte Anzahl ohne neuen Upload.
+        teamNames(own = []) {
+          const n = Math.max(2, (settings && settings.teams && settings.teams.count) || own.length || 2);
+          const out = own.map(String).slice(0, n);
+          for (const t of TEAM_NAMES) { if (out.length >= n) break; if (!out.includes(t)) out.push(t); }
+          return out;
+        },
+        // Ohne Namen: so viele Teams wie in den Game settings (room.settings.teams.count), sonst zwei. Mit Namen: hat der
+        // Ersteller die Anzahl festgelegt, höchstens so viele (sonst lehnt der Server mit too_many_teams ab).
+        makeTeams(names) {
+          const fixedCount = settings && settings.teams && (settings.fixed || []).includes("teamCount") ? settings.teams.count : 0;
+          names = !Array.isArray(names) || !names.length ? room.teamNames() : fixedCount ? names.slice(0, fixedCount) : names;
           const ids = room.shuffle(playerIds(), "teams:" + Date.now()), changes = {};
           for (const k of Object.keys(state)) if (k.startsWith(TEAM)) changes[k] = null;
           ids.forEach((id, i) => { changes[TEAM + id] = String(names[i % names.length]); });
@@ -382,6 +394,7 @@
         startTimer(name, seconds) {
           const rt = settings && settings.roundTime > 0 ? settings.roundTime : 0;
           if (rt && (seconds == null || (name === "round" && (settings.fixed || []).includes("roundTime")))) seconds = rt;
+          if (seconds == null) seconds = 60; // keine Rundenzeit eingestellt (oder Vorschau): eine Minute statt sofort abgelaufen
           const ms = Math.max(0, Number(seconds) || 0) * 1000; room.setState({ [TIMER + name]: { ends: Math.round(serverNow() + ms), duration: ms } }); },
         pauseTimer(name) { const t = state[TIMER + name]; if (t && !t.paused) room.setState({ [TIMER + name]: { paused: true, left: timerLeft(name), duration: t.duration } }); },
         resumeTimer(name) { const t = state[TIMER + name]; if (t && t.paused) room.setState({ [TIMER + name]: { ends: Math.round(serverNow() + (t.left || 0)), duration: t.duration } }); },

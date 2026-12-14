@@ -259,7 +259,8 @@ Multiplayer.vibrate(80);    // short buzz, e.g. "your turn" (not on iPhones)</pr
       <div class="tags"><span>{{SITE_NAME}} only</span><span>Party games</span></div>
       <h2>Timers</h2>
       <p>Countdowns that are the same on every device, for late joiners too. They run on the server clock and live in the shared state, so a new host can continue them.</p>
-<pre>if (room.isHost) room.startTimer("answer", 30);         // seconds
+<pre>if (room.isHost) room.startTimer("round");             // round time from Game settings
+if (room.isHost) room.startTimer("answer", 30);         // or fixed seconds
 room.timeLeft("answer");                                 // ms left, 0 when over
 room.timer("answer");                                    // { left, duration, paused, running } or null
 room.onTimer((name) =&gt; { if (room.isHost) reveal(); }); // once per run, on every device
@@ -321,12 +322,13 @@ room.players().filter((p) =&gt; p.away);</pre>
     <section class="doc" id="teams">
       <div class="tags"><span>{{SITE_NAME}} only</span><span>Party games</span></div>
       <h2>Teams</h2>
-<pre>room.joinTeam("red");                        // pick your own team
-room.makeTeams(["red", "blue"]);             // host: split all players evenly at random
+<pre>room.teamNames();                            // ["red", "blue", "green"]: count from Game settings
+room.joinTeam("red");                        // pick your own team
+room.makeTeams();                            // host: split all players evenly at random
 room.teams();                                // { red: [peerId, …], blue: […] }
 room.teamOf(peerId);                         // "red"; players() and peers() carry team too
 room.setTeam(peerId, null);                  // move or remove someone</pre>
-      <p class="muted small">Teams live in the shared state (one key per player, so several players can pick at once).</p>
+      <p class="muted small">Teams live in the shared state (one key per player, so several players can pick at once). Build team buttons from <code>room.teamNames()</code> so the number of teams in Game settings works without a new upload.</p>
     </section>
 
     <section class="doc" id="turns">
