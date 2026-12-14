@@ -148,7 +148,7 @@
       </div>
     </div>
     <div class="scene" aria-hidden="true">
-      <div class="prompt-tag"><span class="caret">&gt;</span> put it online <b>✓</b></div>
+      <div class="prompt-tag"><span class="caret">&gt;</span> <span id="idea">put it online</span> <b>✓</b></div>
       <div class="tv">
         <img class="buddy-tv" src="/img/mascot-wave.svg" alt="">
         <canvas id="liveGame" width="96" height="56"></canvas>
@@ -171,8 +171,8 @@
       </li>
       <li class="stop">
         <span class="n">2</span>
-        <div class="txt"><h3>Add the SDK to your own game</h3>
-          <p>Rooms, players and messages for any browser game, plus a ready lobby, chat and leaderboard if you want them.</p>
+        <div class="txt"><h3>Know how to code? Use the SDK</h3>
+          <p>Totally optional. Add rooms, players and messages to your own browser game, plus a ready lobby, chat and leaderboard.</p>
           <a class="go" href="/developers#sdk">Read the SDK docs →</a></div>
         <pre>const room = await Multiplayer.join();</pre>
       </li>
@@ -207,7 +207,7 @@
       <div class="screen">
         <div>
           <h2>Under the hood, it's yours.</h2>
-          <p>Everything the one-prompt flow uses is open to you too.</p>
+          <p>For coders: everything the one-prompt flow uses is open to you too. Don't code? Skip this part, your AI handles it.</p>
           <ul>
             <li>Multiplayer SDK: rooms, presence, messages, shared state</li>
             <li>MCP connector with OAuth for Claude, ChatGPT and Gemini</li>
@@ -256,6 +256,15 @@ room.send("star", { id: 3 });</pre>
       const tick = () => { n = Math.min(full.length, n + 2); pre.firstChild.textContent = full.slice(0, n); if (n < full.length) setTimeout(tick, 18); };
       tick();
     }, { threshold: .4 }).observe(pre);
+  })();
+
+  // Hero: the chat bubble cycles through game ideas kids actually type, then "put it online"
+  (() => {
+    const box = document.getElementById("idea");
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const ideas = ["make a quiz about our class", "put it online", "zombie tag for me and 3 friends", "put it online", "a drawing game like at sleepovers", "put it online"];
+    let i = 0;
+    setInterval(() => { i = (i + 1) % ideas.length; box.textContent = ideas[i]; }, 2600);
   })();
 
   // Hero: a tiny pixel game that plays itself, shown on a "TV" with two "phones" that keep score.
