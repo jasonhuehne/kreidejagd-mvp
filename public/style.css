@@ -259,6 +259,15 @@ dialog.ui-dlg p.qr-url { font: 13px ui-monospace, monospace; word-break: break-a
 dialog.qr-dlg .qr-copy { display: block; width: 100%; margin: -4px 0 12px; }
 dialog.ui-dlg p.qr-url { margin-bottom: 10px; }
 dialog.ui-dlg select, dialog.ui-dlg textarea { width: 100%; margin-bottom: 16px; }
+/* Feedback dialog (ui.js) */
+dialog.fb-dlg h3 { margin: 0 0 6px; }
+dialog.fb-dlg p.small { font-size: 14px; margin-bottom: 14px; }
+.fb-kinds { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.fb-kind { position: relative; cursor: pointer; }
+.fb-kind input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.fb-kind span { display: inline-block; padding: 5px 12px; border: 1.5px solid var(--line); border-radius: 999px; font-size: 14px; background: var(--surface); }
+.fb-kind input:checked + span { border-color: var(--ink); background: var(--signal-soft); color: var(--signal-deep); font-weight: 600; }
+.fb-kind input:focus-visible + span { outline: 2px solid var(--signal); outline-offset: 2px; }
 
 /* ---------- Titelbild zuschneiden (public/cropper.js) ---------- */
 dialog.crop-dlg { width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; }

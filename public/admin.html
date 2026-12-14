@@ -67,6 +67,10 @@
   .metric { display: grid; gap: 2px; }
   .metric b { font-size: 22px; }
   .metric span { font-weight: 600; font-size: 14px; }
+  .err-row { border-top: 1px solid var(--line); padding: 8px 0; margin-top: 8px; font-size: 14px; }
+  .err-row summary { cursor: pointer; overflow-wrap: anywhere; }
+  .err-row pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; margin: 8px 0 0; }
+  #errorsCard.warn { border-color: var(--warn); }
   .metric small { font-size: 12.5px; line-height: 1.35; }
 </style>
 </head>
@@ -81,6 +85,7 @@
   <div id="app" hidden>
     <div class="tabs" id="tabs">
       <button data-tab="overview" class="on">Overview</button>
+      <button data-tab="feedback">Feedback <span class="n" id="nFeedback" hidden></span></button>
       <button data-tab="reports">Reports <span class="n" id="nReports" hidden></span></button>
       <button data-tab="games">Games <span class="n" id="nReview" hidden></span></button>
       <button data-tab="comments">Comments <span class="n" id="nComments" hidden></span></button>
@@ -105,6 +110,11 @@
       </div>
       <div class="cols">
         <div style="display:grid;gap:16px;align-content:start">
+          <div class="card" id="errorsCard">
+            <div style="display:flex;align-items:baseline;gap:10px"><h2 style="margin:0">Errors</h2><span class="spacer" style="flex:1"></span><button class="btn small ghost" id="errorsClear" type="button">Clear</button></div>
+            <p class="small" id="errorsText" style="margin:6px 0 0"></p>
+            <div id="errorsList"></div>
+          </div>
           <div class="card kill" id="kill">
             <h2>Kill switch</h2>
             <p class="muted small" id="killText" style="margin-top:0"></p>
@@ -132,7 +142,7 @@
                 <option value="flag">Flag only</option>
                 <option value="off">Off</option>
               </select>
-              <label for="emailAdmins">Email admins about reports, offline games, held uploads and appeals<br><span class="muted small">Goes to ADMIN_EMAILS, at most 10 an hour each</span></label>
+              <label for="emailAdmins">Email admins about reports, offline games, held uploads, appeals and feedback<br><span class="muted small">Goes to ADMIN_EMAILS, at most 10 an hour each</span></label>
               <input type="checkbox" id="emailAdmins" style="justify-self:start">
               <label for="words" style="grid-column:1/-1">Custom terms to flag on upload <span class="muted small">(one per line)</span></label>
               <textarea id="words"></textarea>
@@ -162,6 +172,12 @@
           <p class="muted small" id="origins"></p>
         </div>
       </div>
+    </section>
+
+    <section data-panel="feedback" hidden>
+      <div class="filters"><select id="fbFilter" aria-label="Show"><option value="new">New</option><option value="done">Done</option><option value="all">All</option></select>
+        <span class="muted small" style="align-self:center">What people send with “Feedback”. Replies go out by email and mark it done.</span></div>
+      <div class="card"><table><thead><tr><th>When</th><th>From</th><th>Kind</th><th>Message</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="feedback"></tbody></table></div>
     </section>
 
     <section data-panel="reports" hidden>
@@ -352,6 +368,7 @@ const ACTIONS = { report: "Report", "auto-hide": "Taken offline automatically", 
   "game-upload": "Game uploaded", "game-update": "New version", "game-title": "Title changed", "game-visibility": "Visibility changed", "game-address": "Address changed", "game-delete-own": "Game deleted by owner",
   "mail-direct": "Email sent", "mail-draft": "Mail drafted", "newsletter-send": "Newsletter sent", "mail-notice": "Service notice sent", subscribe: "Newsletter on", unsubscribe: "Newsletter off",
   "post-create": "Post created", "post-edit": "Post edited", "post-publish": "Post published", "post-unpublish": "Post unpublished", "post-delete": "Post deleted",
+  "feedback-delete": "Feedback deleted", "errors-clear": "Error list cleared",
   "jam-create": "Jam created", "jam-edit": "Jam edited", "jam-publish": "Jam published", "jam-unpublish": "Jam unpublished", "jam-delete": "Jam deleted", "announce-on": "Announcement on", "announce-off": "Announcement off", "announce-create": "Announcement created", "announce-edit": "Announcement edited", "announce-delete": "Announcement deleted" };
 let reasons = {}, overview = null, tab = "overview";
 
@@ -456,7 +473,7 @@ async function loadOverview() {
     [c.users, "accounts"], [c.blockedUsers, "blocked accounts"], [c.players, "playing now"],
   ].map(([n, l]) => h("div", { class: "card stat" }, h("b", {}, n), h("span", {}, l))));
   const badge = (el, n) => { el.textContent = n; el.hidden = !n; };
-  badge($("#nReports"), c.openReports); badge($("#nReview"), c.review); badge($("#nComments"), c.reportedComments);
+  badge($("#nReports"), c.openReports); badge($("#nFeedback"), c.feedback); badge($("#nReview"), c.review); badge($("#nComments"), c.reportedComments);
 
   const kill = $("#kill");
   kill.classList.toggle("on", s.killSwitch);
@@ -477,6 +494,7 @@ async function loadOverview() {
     ? `App: ${overview.origins.app} · Games: ${overview.origins.games}`
     : `Locally, app and games share one host (${overview.origins.app}). In production set APP_ORIGIN and GAMES_ORIGIN.`;
 
+  loadErrors().catch((e) => console.warn(e));
   loadBackups().catch((e) => console.warn(e));
   loadCleanup().catch((e) => console.warn(e));
   const { notifications } = await api("/api/admin/notifications");
@@ -733,8 +751,53 @@ $("#auditFrom").addEventListener("change", () => loadAudit()); $("#auditTo").add
 $("#auditSort").addEventListener("click", (e) => { const b = e.currentTarget; b.dataset.dir = b.dataset.dir === "desc" ? "asc" : "desc"; b.textContent = b.dataset.dir === "desc" ? "Newest first" : "Oldest first"; loadAudit(); });
 $("#auditMore").addEventListener("click", () => loadAudit(true));
 
+// Fehlerübersicht (lib/errorlog.js): gleiche Fehler gruppiert, neueste zuerst
+async function loadErrors() {
+  const d = await api("/api/admin/errors");
+  const card = $("#errorsCard");
+  card.classList.toggle("warn", d.last24h > 0);
+  $("#errorsText").textContent = d.total === 0 ? "No server errors. Errors and crashes show up here, so you don't need to read the logs."
+    : `${d.last24h} in the last 24 hours${d.fatal24h ? ` · ${d.fatal24h} crash${d.fatal24h === 1 ? "" : "es"}` : ""} · ${d.total} kept in total`;
+  $("#errorsClear").hidden = d.total === 0;
+  $("#errorsList").replaceChildren(...d.groups.slice(0, 8).map(g => h("details", { class: "err-row" },
+    h("summary", {}, h("span", { class: "pill " + (g.level === "fatal" ? "bad" : "warn") }, g.level === "fatal" ? "Crash" : `${g.count}×`), " ",
+      h("b", {}, g.msg), g.detail ? h("span", { class: "muted" }, ": " + g.detail) : null,
+      h("div", { class: "muted small" }, `${g.method ? g.method + " " : ""}${g.path || ""}${g.path ? " · " : ""}last ${when(g.lastAt)}${g.last24h ? ` · ${g.last24h} in 24 h` : ""}`)),
+    g.stack ? h("pre", { class: "small", tabindex: "0" }, g.stack) : h("p", { class: "muted small" }, "No details."))));
+}
+$("#errorsClear").addEventListener("click", async () => {
+  if (!await UI.confirm("Clear the error list? The server log keeps them.", { ok: "Clear" })) return;
+  act(() => post("/api/admin/errors/clear", {}), "Error list cleared");
+});
+
+// ---------- Feedback ----------
+const FB_KINDS = { idea: "Idea", bug: "Something broke", question: "Question", other: "Other" };
+async function loadFeedback() {
+  const { feedback } = await api("/api/admin/feedback?status=" + $("#fbFilter").value);
+  $("#feedback").replaceChildren(...(feedback.length ? feedback.map(f => h("tr", { "data-feedback": f.id },
+    h("td", { class: "small" }, when(f.at)),
+    h("td", {}, f.hasAccount ? h("button", { class: "linkish", onclick: () => history_("user", f.userId) }, f.email) : f.email ? h("a", { href: "mailto:" + f.email }, f.email) : h("span", { class: "muted" }, "anonymous"),
+      f.hasAccount ? null : h("div", { class: "muted small" }, "no account"), f.blocked ? h("div", {}, pill("blocked")) : null),
+    h("td", {}, h("span", { class: "pill" + (f.kind === "bug" ? " warn" : "") }, FB_KINDS[f.kind] || f.kind)),
+    h("td", { style: "max-width:520px" }, h("div", { style: "white-space:pre-wrap;overflow-wrap:anywhere" }, f.text),
+      f.page ? h("div", { class: "muted small" }, "Sent from ", h("a", { href: f.page, target: "_blank" }, f.page)) : null,
+      ...(f.replies || []).map(r => h("div", { class: "muted small" }, `Answered ${when(r.at)} by ${r.by}${r.subject ? ": “" + r.subject + "”" : ""}`))),
+    h("td", {},
+      f.hasAccount ? h("button", { class: "btn small primary act-reply", onclick: () => window.openMail({ id: f.userId, email: f.email }, { feedback: f.id, subject: "Re: your feedback",
+        body: `Hi${f.handle ? " " + f.handle : ""},\n\nthanks for your message!\n\n\n\n> ${f.text.split("\n").join("\n> ")}` }) }, "Reply") : null,
+      f.status === "new" ? h("button", { class: "btn small act-done", onclick: () => act(() => post(`/api/admin/feedback/${f.id}`, { action: "done" }), "Marked as done") }, "Done")
+        : h("button", { class: "btn small ghost", onclick: () => act(() => post(`/api/admin/feedback/${f.id}`, { action: "reopen" }), "Moved back to new") }, "Reopen"),
+      h("button", { class: "btn small ghost danger", onclick: async () => {
+        if (!await UI.confirm("Delete this feedback for good?", { ok: "Delete", danger: true })) return;
+        act(() => post(`/api/admin/feedback/${f.id}`, { action: "delete" }), "Feedback deleted");
+      } }, "Delete"))))
+    : [h("tr", {}, h("td", { colspan: "5", class: "muted" }, $("#fbFilter").value === "new" ? "No new feedback." : "Nothing here yet."))]));
+}
+window.reloadFeedback = () => refresh();
+$("#fbFilter").addEventListener("change", () => loadFeedback());
+
 // ---------- Tabs ----------
-const loaders = { overview: loadOverview, reports: loadReports, games: loadGames, comments: loadComments, users: loadUsers, audit: loadAudit };
+const loaders = { overview: loadOverview, feedback: loadFeedback, reports: loadReports, games: loadGames, comments: loadComments, users: loadUsers, audit: loadAudit };
 async function refresh(auto = false) {
   await loadOverview().catch(() => {});
   // Audit-Log nicht automatisch neu laden (sonst springt "Load more" zurück)
