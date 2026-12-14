@@ -317,7 +317,7 @@ if (room.isHost && room.makeTeams) room.makeTeams();     // host splits players 
 room.startTimer("round");                      // uses the creator's round time
 ```
 
-Numbers you put into `lobby({ minPlayers, maxPlayers })` are the starting values until the creator saves their own. When the user later asks for a rule ("max 6 players", "no chat", "kid-safe chat", "3 teams", "30 seconds per turn"), don't change the code: call `update_game` with only `settings` (e.g. `{ players: { min: 2, max: 6 } }`, `{ chat: "off" }`, `{ kidSafe: true }`). Only the values you pass change; the game keeps its link and running lobbies keep their old rules.
+Numbers you put into `lobby({ minPlayers, maxPlayers })` are the starting values until the creator saves their own. When the user later asks for a rule ("max 6 players", "no chat", "kid-safe chat", "3 teams", "30 seconds per turn"), don't change the code: call `update_game` with only `settings` (e.g. `{ players: { min: 2, max: 6 } }`, `{ chat: "off" }`, `{ kidSafe: true }`). If the user wants a chat in a game that has none, `{ addChat: true }` adds the ready-made chat window without touching the code. Only the values you pass change; the game keeps its link and running lobbies keep their old rules.
 
 **Own lobby screen:** if the game draws its own lobby instead of `Multiplayer.lobby()`, show the player count against `room.settings.players`, let only the host start (`room.isHost`), start with `room.setLobby({ started: true, locked: true })` and show the server's answer: with too few players it says `not_enough_players`.
 

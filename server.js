@@ -388,9 +388,14 @@ function makeUrl(g, req) { return `${appUrl(req)}/make?game=${g.id}`; }
 
 // Spiel-Einstellungen (lib/game-settings.js): Vorlage aus dem Spieltyp + im Dashboard Gespeichertes, gekappt auf den Plan
 const settingsOfGame = (g) => gameSettings.effectiveSettings(g, blocksOf(g), gameLimits(g.id));
+// Bausteine, die der Server für ein Spiel bedient: aus dem Code plus per Game settings nachgerüstete (Chat)
+const activeBlocks = (g, eff = settingsOfGame(g)) => {
+  const b = blocksOf(g);
+  return eff.values.addChat && !b.includes("chat") && typeOf(g) === "multiplayer" ? [...b, "chat"] : b;
+};
 // Game settings speichern (Dashboard und Connector). wanted: alle gespeicherten Werte (Dashboard) bzw. nur Änderungen (merge,
 // Connector: "max. 6 Spieler" lässt den Rest stehen). null = zurück zur Vorlage. Pro-Werte nur mit Pro, sonst GameError 403.
-function saveSettings(user, game, wanted, { merge = false } = {}) {
+function saveSettings(user, game, wanted, { merge = false, source = "dashboard" } = {}) {
   const l = limitsFor(user.plan), cap = l.relay.maxPlayersPerRoom;
   if (wanted !== null && (typeof wanted !== "object" || Array.isArray(wanted))) throw new GameError(400, "Settings must be an object.");
   if (wanted && wanted.players && Number(wanted.players.max) > cap) throw new GameError(403, beta.proOnly(`More than ${cap} players per lobby`, { beta: BETA }));
@@ -407,12 +412,15 @@ function saveSettings(user, game, wanted, { merge = false } = {}) {
   if (clean) clean = Object.fromEntries(Object.entries(clean).filter(([k]) => (k.startsWith("lb") ? lb : multi)));
   if (clean && !Object.keys(clean).length) clean = null;
   if (wanted !== null && !clean && Object.keys(wanted).length && !gameSettings.sanitizeSettings(wanted, cap)) throw new GameError(400, "These settings aren't valid.");
+  const before = settingsOfGame(game).values;
   store.updateGame(game.id, { settings: clean, ui: null });
-  return store.gameById(game.id);
+  const saved = store.gameById(game.id);
+  metrics.settingsChanged(user, before, settingsOfGame(saved).values, { source, reset: wanted === null }); // Beta-Kennzahlen: was Ersteller ändern
+  return saved;
 }
 
 // Für die fertigen Ansichten des SDK (Lobby, Chat, Bestenliste), nur die, die das Spiel nutzt
-const viewUi = (g, eff = settingsOfGame(g)) => uiForBlocks(gameSettings.toUi(eff.values), blocksOf(g));
+const viewUi = (g, eff = settingsOfGame(g)) => uiForBlocks(gameSettings.toUi(eff.values), activeBlocks(g, eff));
 
 function gameView(g, req) {
   const blocks = blocksOf(g);
@@ -1937,7 +1945,7 @@ const mcp = createMcpHandler({
   baseUrl: appUrl,
   metrics,
   // Game settings per Satz im Chat ("max. 6 Spieler"): nur die genannten Werte ändern sich
-  setSettings: (user, gameId, settings) => saveSettings(user, games.owned(user, gameId), settings, { merge: settings !== null }),
+  setSettings: (user, gameId, settings) => saveSettings(user, games.owned(user, gameId), settings, { merge: settings !== null, source: "chat" }),
 });
 
 const relay = attachRelay(server, {
@@ -1945,7 +1953,7 @@ const relay = attachRelay(server, {
   onJoin: (gameId, players) => { if (store.gameById(gameId)) { perks.recordJoin(gameId, players); metrics.joined(gameId, players); } }, // Statistik (lib/perks.js), Kennzahlen (lib/metrics.js)
   onLeave: (gameId, ms) => { if (store.gameById(gameId)) perks.recordLeave(gameId, ms); },
   // Chat und Raumzustand nur für Spiele, die sie nutzen (null = keine Prüfung, z. B. lokaler Test-Raum)
-  featuresOf: (gameId) => { const g = store.gameById(gameId); return g ? blocksOf(g) : null; },
+  featuresOf: (gameId) => { const g = store.gameById(gameId); return g ? activeBlocks(g) : null; },
   // Spiel-Einstellungen aus dem Dashboard (Spielerzahl, Beitritt, Chat, Host-Rechte …), gelesen beim Anlegen eines Raums
   settingsFor: (gameId) => { const g = store.gameById(gameId); return g ? gameSettings.forGame(settingsOfGame(g)) : null; },
   typeOf: (gameId) => { const g = store.gameById(gameId); return g ? typeOf(g) : "multiplayer"; }, // Singleplayer-Spiele bekommen keinen Raum
