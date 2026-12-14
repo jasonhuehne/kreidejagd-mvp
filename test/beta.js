@@ -105,7 +105,10 @@ const noPro = (text, where) => {
     // 4. Konto, Edit-Seite, Upload-Seite: nichts von Pro, keine Grenzen
     await page.goto(BASE + "/account");
     await page.waitForSelector("#profCard .muted, #profCard input, #profCard dl", { timeout: 8000 }).catch(() => {});
-    assert.equal(await page.locator("#plan").count(), 0, "kein Abschnitt Plan & usage");
+    // Plan heißt in der Beta "Beta tester" (Jason 2026-12-14), ohne Planvergleich und Nutzung
+    assert.equal((await page.textContent("#betaPlan")).trim(), "Beta tester");
+    assert.equal(await page.locator("#planName, #usageBox").count(), 0, "kein Abschnitt Plan & usage");
+    assert.equal((await (await page.request.get(BASE + "/api/me")).json()).planLabel, "Beta tester");
     noPro(await page.evaluate(() => document.body.innerText), "Konto");
     await page.goto(BASE + `/games/${game.id}/edit`);
     await page.waitForSelector("#settings");
