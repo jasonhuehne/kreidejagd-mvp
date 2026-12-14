@@ -600,8 +600,9 @@ function sendErrorPage(req, res, status, { text, title } = {}) {
 }
 
 // Beta-Modus: <html data-beta="1">, damit Stylesheet und ui.js Pro-Stellen und Grenzen ausblenden (lib/beta.js)
-// <!--pro-->…<!--/pro--> (Preise, Planvergleich, Pro-Hinweise) fällt in der Beta ganz aus dem HTML, nicht nur aus der Ansicht
-const betaAttr = (html) => BETA ? html.replace('<html lang="en">', '<html lang="en" data-beta="1">').replace(/<!--pro-->[\s\S]*?<!--\/pro-->/g, "") : html;
+// <!--pro-->…<!--/pro--> (Preise, Planvergleich, Pro-Hinweise) fällt in der Beta ganz aus dem HTML, nicht nur aus der Ansicht.
+// Umgekehrt steht Beta-Inhalt als Kommentar <!--beta: … :beta--> im HTML: ohne Beta unsichtbar, in der Beta ausgepackt.
+const betaAttr = (html) => BETA ? html.replace('<html lang="en">', '<html lang="en" data-beta="1">').replace(/<!--pro-->[\s\S]*?<!--\/pro-->/g, "").replace(/<!--beta:([\s\S]*?):beta-->/g, "$1") : html;
 // Gemeinsamer Kopf und Fuß aller Plattform-Seiten (eine Quelle, damit Navigation und Links überall gleich sind)
 const PARTIALS = { header: fs.readFileSync(path.join(__dirname, "views", "header.html"), "utf8"), footer: fs.readFileSync(path.join(__dirname, "views", "footer.html"), "utf8") };
 
@@ -1603,7 +1604,7 @@ async function handle(req, res) {
       return json(res, 200, { id: user.id, email: user.email, role: user.role, isAdmin: isAdmin(user), plan: user.plan, apiKeyHint: user.apiKeyHint || null,
         handle: user.handle || null, avatar: avatars.url(user), bio: user.bio || "", links: user.links || {}, google: { enabled: google.enabled, connected: !!user.googleSub }, hiddenGames: user.hiddenGames || [], pinnedGame: user.pinnedGame || null,
         createdAt: user.createdAt || null, adminEmail: CONFIG.adminEmails.includes(user.email),
-        newsletter: !!user.newsletter, limits: userLimits(user), billing: billing.infoFor(user), onboarding: onboardingOf(user), test: !!user.test, viewAs: viewAsOf(req, user), beta: BETA, proInterest: !!user.proInterestAt });
+        newsletter: !!user.newsletter, limits: userLimits(user), billing: billing.infoFor(user), onboarding: onboardingOf(user), test: !!user.test, viewAs: viewAsOf(req, user), beta: BETA, proInterest: !!user.proInterestAt, planLabel: beta.planLabel(user.plan, { beta: BETA }) });
     }
     // E-Mail-Adresse ändern: Link an die neue Adresse, geändert wird erst beim Klick (lib/auth.js requestEmailChange)
     if (p === "/api/me/email-change" && req.method === "POST") {
