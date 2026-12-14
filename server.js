@@ -284,7 +284,7 @@ const games = createGames({
   blockedWords: () => mod.settings().blockedWords || [],
   uploadsPaused: () => mod.settings().killSwitch,
   // genutzte Bausteine und fremde Server (für Admin und Spielseite) bei jedem Upload neu erkennen
-  checkUpload: (draft, files) => ({ ...mod.checkUpload(draft, files), blocks: detectBlocks(files), codeSettings: gameSettings.fromCode(files), codeHosts: hostsIn(files, OWN_HOSTS) }),
+  checkUpload: (draft, files) => ({ ...mod.checkUpload(draft, files), blocks: detectBlocks(files), codeSettings: gameSettings.fromCode(files), codeUse: gameSettings.codeUse(files), codeHosts: hostsIn(files, OWN_HOSTS) }),
   afterSave: (g) => { if (mod.offlineReason(g)) relay.closeGame(g.id); covers.afterUpload(g); },
   tagsChanged: (g, tags, vis) => jams.tagsChanged(g, tags, vis),
 });
@@ -394,7 +394,15 @@ const showMakeOwn = showBanner;
 function makeUrl(g, req) { return `${appUrl(req)}/make?game=${g.id}`; }
 
 // Spiel-Einstellungen (lib/game-settings.js): Vorlage aus dem Spieltyp + im Dashboard Gespeichertes, gekappt auf den Plan
-const settingsOfGame = (g) => gameSettings.effectiveSettings(g, blocksOf(g), gameLimits(g.id));
+const settingsOfGame = (g) => gameSettings.effectiveSettings({ ...g, codeUse: codeUseOf(g) }, blocksOf(g), gameLimits(g.id));
+// Liest der Code die Einstellungen (Teams, Rundenzeit, Start/Sperre)? Beim Upload geprüft, ältere Spiele einmal nachträglich
+function codeUseOf(g) {
+  if (g.codeUse && g.codeUse.v === gameSettings.CODE_USE_VERSION) return g.codeUse;
+  let use = { v: gameSettings.CODE_USE_VERSION, ignores: {} };
+  try { use = gameSettings.codeUse(store.readGameFiles(g.id)); } catch { /* Dateien fehlen: keine Hinweise */ }
+  store.updateGame(g.id, { codeUse: use });
+  return use;
+}
 // Bausteine, die der Server für ein Spiel bedient: aus dem Code plus per Game settings nachgerüstete (Chat)
 const activeBlocks = (g, eff = settingsOfGame(g)) => {
   const b = blocksOf(g);

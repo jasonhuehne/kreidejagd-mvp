@@ -63,7 +63,7 @@ The platform offers building blocks. **Use only the ones this game needs**; each
 | **Secret info** | roles (spy, impostor), hidden words, cards in hand | `room.setSecret(peer, data)` (host), `room.secret`, `room.onSecret(fn)` |
 | **Submissions & votes** | everyone answers/draws/votes, nobody sees the others until the reveal | `room.submit(key, v)`, `room.vote(key, choice)`, `room.waitingFor(key)`, `room.reveal(key)`, `room.tally(key)` |
 | **Spectators** | people should watch without playing (streams, full or running rooms) | `Multiplayer.join({ as: "spectator" })`, `room.isSpectator`, `room.spectators()` |
-| **Teams** | team games (red vs. blue) | `room.joinTeam(t)`, `room.setTeam(peer, t)`, `room.makeTeams([...])`, `room.teams()`, `room.teamOf(peer)` |
+| **Teams** | team games (red vs. blue) | `room.teamNames()`, `room.joinTeam(t)`, `room.setTeam(peer, t)`, `room.makeTeams()`, `room.teams()`, `room.teamOf(peer)` |
 | **Turn order** | one player after the other (board games, drawing, storytelling) | `room.setTurnOrder()`, `room.turn`, `room.isMyTurn`, `room.nextTurn()`, `room.onTurn(fn)` |
 | **Shared random** | the same "random" deck, dice or questions on every device | `room.newSeed()`, `room.random(label)`, `room.shuffle(array, label)` |
 
@@ -123,7 +123,7 @@ The lobby shows the room code, an invite link, the players with names, a name fi
 | `room.setState({ key: value })` | Change single top-level keys (`null` deletes a key). Everyone, including you, gets the change in the same order. Max {{STATE_KB}} KB in total; bigger changes are refused. |
 | `room.onState((state, changes, fromPeer) => …)` | Runs after every change. |
 | `room.lobby` / `room.onLobby(fn)` / `room.setLobby({...})` | `{ maxPlayers, locked, started }`. Host only. `locked`: no new players (returning players still get back in). |
-| `room.settings` | The creator's Game settings: `{ players: { min, max }, join, afterStart, chat, kidSafe, slowMode, reconnect, hostKick, hostMute, teams: { count, pick, balance }, watchers, spectatorChat, roundTime, turnTime, screens, fixed }`. The server enforces them. Read player counts, team count and chat mode from here instead of hard-coding them; `null` in the chat preview. `room.makeTeams()` without names uses `teams.count`; `room.startTimer("round")` without seconds uses `roundTime`; with `turnTime` set, the host's game moves on to the next turn automatically (timer `"turn"`). |
+| `room.settings` | The creator's Game settings: `{ players: { min, max }, join, afterStart, chat, kidSafe, slowMode, reconnect, hostKick, hostMute, teams: { count, pick, balance }, watchers, spectatorChat, roundTime, turnTime, screens, fixed }`. The server enforces them. Read player counts, team count and chat mode from here instead of hard-coding them; `null` in the chat preview. `room.teamNames()` / `room.makeTeams()` without names use `teams.count`; `room.startTimer("round")` without seconds uses `roundTime`; with `turnTime` set, the host's game moves on to the next turn automatically (timer `"turn"`). |
 | `room.kick(peer)` / `room.mute(peer, on)` | Host only. Kicked players are out of this room; muted players can't chat. |
 | `room.onError(e => …)` | Errors from the server, e.g. `{ code: "name_not_allowed" }` when a player picks an insulting name (the name stays as it was; the ready-made lobby shows a hint). |
 | `room.chat.send(text)` / `room.chat.onMessage(m => …)` / `room.chat.messages()` | Chat. `m = { id, from, name, text, at }`, or `{ system: true, text }` for notices like "you are muted". Links are removed and insults are replaced with `***` on the server. New players see the last messages. |
@@ -159,12 +159,15 @@ Phone helpers: `Multiplayer.keepAwake()` (screen stays on; returns a function to
 `room.now()` is the server clock in ms, the same on every device. Timers live in the shared state, so everyone sees the same countdown, late joiners too, and a new host can continue it:
 
 ```js
-if (room.isHost) room.startTimer("answer", 30);           // 30 seconds for everyone
-setInterval(() => timerEl.textContent = Math.ceil(room.timeLeft("answer") / 1000), 200);
-room.onTimer((name) => { if (name === "answer" && room.isHost) revealAnswers(); }); // fires on every device once per run
-room.pauseTimer("answer"); room.resumeTimer("answer"); room.stopTimer("answer");
-room.timer("answer");                                      // { left, duration, paused, running } or null
+if (room.isHost) room.startTimer("round");                // the creator's round time (Game settings), 60 s if none is set
+if (room.isHost) room.startTimer("answer", 30);           // or fixed seconds for a short extra timer
+setInterval(() => timerEl.textContent = Math.ceil(room.timeLeft("round") / 1000), 200);
+room.onTimer((name) => { if (name === "round" && room.isHost) revealAnswers(); }); // fires on every device once per run
+room.pauseTimer("round"); room.resumeTimer("round"); room.stopTimer("round");
+room.timer("round");                                       // { left, duration, paused, running } or null
 ```
+
+Name the main timer of a round `"round"` and start it without seconds: then the creator's "Round timer" setting changes it without a new upload. A timer with its own seconds ignores that setting.
 
 Timers appear in `room.state` as keys starting with `$timer:`; ignore those when you loop over the state. Never use `Date.now()` for shared deadlines.
 
@@ -214,12 +217,15 @@ room.clearSubmissions("answer");             // host: next round (without a key:
 Teams live in the shared state, one key per player, so several players can pick at once.
 
 ```js
+room.teamNames();                           // ["red", "blue", "green"]: as many teams as the creator set in Game settings
 room.joinTeam("red");                       // a player picks a team for themself
-if (room.isHost) room.makeTeams(["red", "blue"]); // or: host splits all players evenly at random
+if (room.isHost) room.makeTeams();          // or: host splits all players evenly at random into room.teamNames()
 room.teams();                               // { red: [peerId, …], blue: [ … ] } (players in the room)
 room.teamOf(peerId);                        // "red" (players() and peers() also carry team)
 room.setTeam(peerId, null);                 // host: move or remove
 ```
+
+Never hard-code two teams: build the team buttons, colors and scores from `room.teamNames()` (`room.teamNames(["cats", "dogs"])` puts your own names first). Then the creator's "Teams" setting changes the number of teams without a new upload.
 
 ### Turn order
 
@@ -327,6 +333,7 @@ When the host changes (`onHost`), the new host continues from `room.state`; noth
 const s = room.settings;                       // null in the chat preview
 const max = s ? s.players.max : 6;             // e.g. "Waiting for players (3/6)"
 if (s && s.chat === "off") hideChatButton();
+const teams = room.teamNames ? room.teamNames() : ["red", "blue"]; // one button per team, never a fixed two
 if (room.isHost && room.makeTeams) room.makeTeams();     // host splits players into the creator's team count
 room.startTimer("round");                      // uses the creator's round time
 ```
