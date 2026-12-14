@@ -211,6 +211,8 @@ mark.todo { background: var(--warn-soft); color: var(--ink); border: 1px dashed 
 .toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; max-width: min(420px, calc(100vw - 40px)); background: var(--ink); color: #fff;
   border-radius: 12px; padding: 10px 14px 10px 10px; font-size: 15px; box-shadow: 0 10px 30px rgba(28, 36, 32, .25); animation: toast-in .28s cubic-bezier(.2, 1.4, .4, 1); }
 .toast .ic { width: 28px; height: 28px; flex: none; display: grid; place-items: center; background: var(--signal); color: var(--ink); font: 700 15px/1 var(--font); }
+.toast .ic.face { width: 32px; height: 32px; background: none; image-rendering: pixelated; animation: hop .5s steps(3) .1s; }
+@keyframes hop { 50% { transform: translateY(-5px); } }
 .toast.err .ic { background: #f0a99b; }
 .toast.info .ic { background: #e8efe9; }
 .toast.out { animation: toast-out .22s ease-in forwards; }
@@ -225,7 +227,7 @@ mark.todo { background: var(--warn-soft); color: var(--ink); border: 1px dashed 
 @keyframes shake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
 .flash-ok { animation: flash-ok 1.2s ease; }
 @keyframes flash-ok { 0% { box-shadow: 0 0 0 0 rgba(86, 167, 88, .9); background-color: var(--signal-soft); } 100% { box-shadow: 0 0 0 10px rgba(86, 167, 88, 0); } }
-@media (prefers-reduced-motion: reduce) { .toast, .toast.out, .btn.is-done, .btn.is-err, .flash-ok { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .toast, .toast.out, .toast .ic.face, .btn.is-done, .btn.is-err, .flash-ok { animation: none; } }
 
 /* ---------- Game cards (Discover, landing) ---------- */
 .ggrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px; }

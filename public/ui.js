@@ -113,8 +113,9 @@
   function toast(text, kind = "ok", action) {
     let box = document.getElementById("toasts");
     if (!box) { box = el("div", { class: "toasts", id: "toasts", role: "status" }); box.setAttribute("aria-live", "polite"); document.body.append(box); }
-    const icon = kind === "err" ? "!" : kind === "info" ? "i" : "✓";
-    const t = el("div", { class: "toast " + kind }, el("span", { class: "ic", textContent: icon }), el("span", { textContent: text }));
+    // Success toasts get the cheering mascot instead of a plain tick
+    const ic = kind === "ok" ? el("img", { class: "ic face", src: "/img/mascot-cheer.svg", alt: "" }) : el("span", { class: "ic", textContent: kind === "err" ? "!" : "i" });
+    const t = el("div", { class: "toast " + kind }, ic, el("span", { textContent: text }));
     if (action) t.append(el("button", { type: "button", textContent: action.label, onclick: () => { action.onClick(); close(); } }));
     const close = () => { t.classList.add("out"); setTimeout(() => t.remove(), 230); };
     box.append(t);

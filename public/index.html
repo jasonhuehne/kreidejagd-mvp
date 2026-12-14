@@ -17,16 +17,32 @@
   .hero .lead { max-width: 500px; margin: 0; font-size: 20px; }
   .hero .cta { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 30px; }
   .hero .cta small { color: var(--faint); font-size: 14px; width: 100%; }
-  .scene { position: relative; display: grid; place-items: center; min-height: 360px; }
-  .scene .buddy-big { position: absolute; right: 0; top: -18px; width: 116px; height: 116px; image-rendering: pixelated; z-index: 2; }
-  .chat { background: var(--surface); border: 1.5px solid var(--ink); border-radius: 18px; box-shadow: 6px 6px 0 var(--ink); padding: 20px; width: min(420px, 100%); display: grid; gap: 12px; }
-  .chat .m { font-size: 16px; max-width: 88%; }
-  .chat .m.u { justify-self: end; background: var(--sunk); border-radius: 14px 14px 4px 14px; padding: 10px 14px; }
-  .chat .result { display: flex; gap: 12px; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
-  .chat .result img { width: 72px; height: 46px; border-radius: 6px; image-rendering: pixelated; }
-  .chat .result b { display: block; font-weight: 600; }
-  .chat .result small { color: var(--signal-deep); font-family: var(--mono); font-size: 12.5px; }
-  .chat .result .btn { margin-left: auto; }
+  /* Live scene: one TV, two phones, the same game on all of them */
+  .scene { position: relative; min-height: 440px; }
+  .tv { position: absolute; left: 4%; right: 10%; top: 54px; background: var(--ink); border-radius: 14px; padding: 12px 12px 8px; box-shadow: 8px 8px 0 var(--signal); }
+  .tv canvas { display: block; width: 100%; aspect-ratio: 96 / 56; image-rendering: pixelated; border-radius: 4px; }
+  .tv-bar { display: flex; align-items: center; gap: 8px; color: #b9c4bd; font: 400 11px/1 var(--pixel); text-transform: uppercase; padding: 9px 2px 2px; }
+  .tv-bar .dot { width: 8px; height: 8px; background: #e2574c; animation: blink 1.2s steps(2) infinite; }
+  .tv-score { margin-left: auto; color: #fff; }
+  .ph1 .ph-score { color: var(--signal-deep); }
+  .ph2 .ph-score { color: #b8860b; }
+  .buddy-tv { position: absolute; width: 72px; height: 72px; right: 18px; top: -64px; image-rendering: pixelated; }
+  .phone { position: absolute; width: 104px; height: 176px; background: var(--surface); border: 2px solid var(--ink); border-radius: 18px; box-shadow: 4px 4px 0 var(--ink); padding: 14px 10px; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; }
+  .ph1 { left: -3%; bottom: -8px; transform: rotate(-6deg); }
+  .ph2 { right: -1%; bottom: 8px; transform: rotate(5deg); }
+  .ph-top { font: 400 11px/1 var(--pixel); text-transform: uppercase; color: var(--muted); }
+  .ph-score { font: 400 40px/1 var(--pixel); align-self: center; }
+  .ph-score.pop { animation: score-pop .35s steps(3); }
+  .ph-pad { display: grid; grid-template-columns: repeat(3, 14px); grid-template-rows: repeat(3, 14px); }
+  .ph-pad i { background: var(--ink); }
+  .ph-pad i:nth-child(1) { grid-area: 1 / 2; } .ph-pad i:nth-child(2) { grid-area: 2 / 1; } .ph-pad i:nth-child(3) { grid-area: 2 / 3; } .ph-pad i:nth-child(4) { grid-area: 3 / 2; }
+  .ph-pad i.on { background: var(--signal); }
+  .prompt-tag { position: absolute; left: 0; top: 0; z-index: 2; background: var(--surface); border: 1.5px solid var(--ink); border-radius: 10px 10px 10px 2px; padding: 8px 12px; font: 500 14px/1.2 var(--mono); box-shadow: 3px 3px 0 var(--ink); max-width: calc(100% - 100px); }
+  .prompt-tag .caret { color: var(--signal-deep); }
+  .prompt-tag b { color: var(--signal-deep); margin-left: 4px; }
+  @keyframes blink { to { opacity: 0; } }
+  @keyframes score-pop { 50% { transform: scale(1.35); } }
+  @media (prefers-reduced-motion: reduce) { .tv-bar .dot, .ph-score.pop { animation: none; } }
 
   /* ---------- Sections ---------- */
   section.band { padding: 88px 0 0; }
@@ -34,18 +50,25 @@
   .shead h2 { font-size: 36px; margin: 8px 0 0; }
   .shead p { margin: 8px 0 0; color: var(--muted); max-width: 560px; }
 
-  /* Three ways */
-  .ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-  .way { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; display: flex; flex-direction: column; gap: 10px; text-decoration: none; color: inherit; transition: transform .12s, border-color .12s, box-shadow .12s; }
-  .way:hover { color: inherit; border-color: var(--ink); transform: translateY(-3px); box-shadow: 0 4px 0 var(--ink); }
-  .way .top { display: flex; align-items: center; gap: 10px; }
-  .way .n { width: 30px; height: 30px; display: grid; place-items: center; background: var(--ink); color: var(--signal); font: 400 14px var(--pixel); }
-  .way .rec { font: 400 11px var(--pixel); text-transform: uppercase; background: var(--signal); border: 1px solid var(--ink); padding: 2px 6px; margin-left: auto; }
-  .way h3 { font-size: 22px; margin: 6px 0 0; }
-  .way p { margin: 0; color: var(--muted); font-size: 15.5px; flex: 1; }
-  .way pre { margin: 6px 0 0; font-size: 12.5px; }
-  .way .go { font-weight: 600; font-size: 15px; margin-top: 4px; }
-  .way:hover .go { color: var(--signal-deep); }
+  /* Three ways: a pixel track down the left, each route is a stop, all end at one link */
+  .track { list-style: none; margin: 0; padding: 0; position: relative; }
+  .track::before { content: ""; position: absolute; left: 19px; top: 20px; bottom: 40px; width: 4px;
+    background: repeating-linear-gradient(var(--ink) 0 8px, transparent 8px 14px); }
+  .stop { position: relative; display: grid; grid-template-columns: 42px minmax(0, 1fr) minmax(0, 340px); gap: 8px 28px; align-items: start; padding: 0 0 38px; }
+  .stop .n { position: relative; z-index: 1; width: 42px; height: 42px; display: grid; place-items: center; background: var(--bg); border: 2.5px solid var(--ink); color: var(--ink); font: 400 18px/1 var(--pixel); }
+  .stop.main .n { background: var(--signal); box-shadow: 3px 3px 0 var(--ink); }
+  .stop.end { padding-bottom: 0; }
+  .stop.end .n { background: var(--ink); }
+  .stop.end .n img { width: 24px; height: 24px; image-rendering: pixelated; }
+  .stop h3 { font-size: 22px; margin: 6px 0 6px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .stop.main h3 { font-size: 30px; margin-top: 2px; }
+  .stop p { margin: 0 0 8px; color: var(--muted); max-width: 520px; }
+  .stop .go { font-weight: 600; font-size: 15px; text-decoration: none; border-bottom: 2px solid var(--signal); }
+  .stop .go:hover { border-bottom-color: var(--ink); color: var(--ink); }
+  .stop pre { margin: 8px 0 0; font-size: 12.5px; }
+  .rec { font: 400 11px/1 var(--pixel); text-transform: uppercase; background: var(--signal); border: 1px solid var(--ink); padding: 4px 6px; letter-spacing: 0; }
+  .say { align-self: center; justify-self: start; font: 800 clamp(30px, 3.6vw, 44px)/1 var(--display); letter-spacing: -.03em; transform: rotate(-3deg);
+    background: var(--surface); border: 2px solid var(--ink); border-radius: 18px 18px 18px 4px; padding: 16px 22px; box-shadow: 5px 5px 0 var(--signal); }
 
   /* Comparison */
   .compare { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow-x: auto; }
@@ -61,35 +84,51 @@
   .compare tfoot td { border-bottom: 0; padding-bottom: 22px; }
   .compare .yes::before { content: "✓ "; color: var(--signal-deep); font-weight: 700; }
 
-  /* Developers band */
-  .dev { background: var(--ink); color: #e8efe9; border-radius: 18px; padding: 40px; display: grid; grid-template-columns: 1fr 1.1fr; gap: 40px; align-items: center; }
-  .dev h2 { color: #fff; font-size: 34px; margin: 10px 0 12px; }
-  .dev p { color: #b9c4bd; margin: 0; }
-  .dev ul { list-style: none; padding: 0; margin: 18px 0 24px; display: grid; gap: 8px; }
-  .dev li::before { content: ""; display: inline-block; width: 8px; height: 8px; background: var(--signal); margin-right: 10px; vertical-align: 1px; }
-  .dev pre { background: #111815; margin: 0; font-size: 13px; }
+  /* Developers band: an old monitor, the code types itself */
+  .dev { background: var(--ink); color: #d6f5c8; border-radius: 22px; padding: 14px; box-shadow: 8px 8px 0 var(--signal); }
+  .dev .bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px 12px; font: 400 12px/1 var(--pixel); color: #8fa596; text-transform: uppercase; }
+  .dev .bar i { width: 10px; height: 10px; background: #3a4740; } .dev .bar i:first-child { background: var(--signal); }
+  .dev .bar span { margin-left: 8px; }
+  .dev .screen { position: relative; border-radius: 12px; padding: 34px 36px; display: grid; grid-template-columns: 1fr 1.1fr; gap: 40px; align-items: center;
+    background: #101813; overflow: hidden; }
+  .dev .screen::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(transparent 0 2px, rgba(0, 0, 0, .22) 2px 3px); }
+  .dev h2 { color: #fff; font-size: 34px; margin: 0 0 10px; }
+  .dev p { color: #a9bfae; margin: 0; }
+  .dev ul { list-style: none; padding: 0; margin: 18px 0 24px; display: grid; gap: 6px; font: 14px/1.5 var(--mono); color: #d6f5c8; }
+  .dev li::before { content: "$ "; color: var(--signal); }
+  .dev pre { background: transparent; color: #b5e38f; margin: 0; padding: 0; font-size: 13.5px; text-shadow: 0 0 6px rgba(143, 207, 132, .35); white-space: pre-wrap; }
+  .dev pre .cur { display: inline-block; width: 8px; height: 15px; background: #b5e38f; vertical-align: -2px; animation: blink 1s steps(2) infinite; }
   .dev .btn:not(.primary) { background: transparent; color: #fff; border-color: #5f6a63; }
   .dev .btn:not(.primary):hover { border-color: #fff; }
+  @media (prefers-reduced-motion: reduce) { .dev pre .cur { animation: none; } }
 
-  /* FAQ */
-  .faq { display: grid; gap: 10px; max-width: 820px; }
-  .faq-item { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); transition: border-color .12s; }
-  .faq-item:hover, .faq-item[open] { border-color: var(--ink); }
-  .faq-item > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
+  /* FAQ as a chat: you ask on the right, the mascot answers on the left */
+  .faq { display: grid; gap: 12px; max-width: 760px; }
+  .faq-item > summary { cursor: pointer; list-style: none; display: flex; justify-content: flex-end; }
   .faq-item > summary::-webkit-details-marker { display: none; }
-  .faq-item > summary h3 { font: 600 16.5px/1.35 var(--font); letter-spacing: 0; margin: 0; flex: 1; }
-  .faq-item > summary::after { content: "+"; flex: none; width: 22px; height: 22px; display: grid; place-items: center; background: var(--ink); color: var(--signal); font: 400 14px/1 var(--pixel); }
-  .faq-item[open] > summary::after { content: "-"; background: var(--signal); color: var(--ink); }
-  .faq-a { padding: 0 18px 16px; color: var(--muted); font-size: 15.5px; }
+  .faq-item > summary h3 { font: 500 16px/1.4 var(--font); letter-spacing: 0; margin: 0; max-width: 85%; background: var(--surface); border: 1.5px solid var(--line-strong);
+    border-radius: 16px 16px 4px 16px; padding: 11px 16px; transition: border-color .12s, transform .12s; }
+  .faq-item > summary:hover h3 { border-color: var(--ink); transform: translateX(-3px); }
+  .faq-item[open] > summary h3 { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .faq-a { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px; align-items: end; margin-top: 10px; max-width: 88%; }
+  .faq-a::before { content: ""; width: 40px; height: 40px; background: url(/img/mascot-wave.svg) center / contain no-repeat; image-rendering: pixelated; }
+  .faq-a > div { background: var(--signal-soft); border-radius: 16px 16px 16px 4px; padding: 12px 16px; font-size: 15.5px; color: var(--ink); }
   .faq-a p { margin: 0 0 10px; }
   .faq-a p:last-child { margin-bottom: 0; }
+  .faq-item[open] .faq-a { animation: faq-in .25s ease-out; }
+  @keyframes faq-in { from { opacity: 0; transform: translateY(6px); } }
+  @media (prefers-reduced-motion: reduce) { .faq-item[open] .faq-a { animation: none; } }
 
   @media (max-width: 900px) {
     .hero { grid-template-columns: minmax(0, 1fr); gap: 28px; padding-top: 24px; }
-    .scene { min-height: 0; grid-template-columns: minmax(0, 1fr); }
-    .scene .buddy-big { display: none; }
-    .ways { grid-template-columns: minmax(0, 1fr); }
-    .dev { grid-template-columns: 1fr; padding: 28px; }
+    .scene { min-height: 0; height: 330px; max-width: 520px; width: 100%; margin: 0 auto; }
+    .phone { width: 82px; height: 140px; }
+    .ph-score { font-size: 30px; }
+    .prompt-tag { font-size: 12.5px; }
+    .stop { grid-template-columns: 42px minmax(0, 1fr); }
+    .stop > pre, .stop > .say { grid-column: 2; }
+    .say { font-size: 26px; }
+    .dev .screen { grid-template-columns: minmax(0, 1fr); padding: 24px 20px; }
     .shead { flex-direction: column; align-items: start; }
   }
 </style>
@@ -102,7 +141,7 @@
   <section class="hero">
     <div>
       <h1>Make your own multiplayer game, <span class="hl">online with one prompt.</span></h1>
-      <p class="lead">Ask Claude, ChatGPT or Gemini for the game you want. Say “put it online” and get a link your friends can join. Rooms, live sync and hosting are included.</p>
+      <p class="lead">Dream up a game with Claude, ChatGPT or Gemini. Say “put it online” and you get a link. Drop it in your group chat and everyone plays in the same room, live.</p>
       <div class="cta">
         <a class="btn primary big" href="/make" id="heroMake">Make your own game</a>
         <a class="btn big" href="/dashboard" id="heroStart">Get started</a>
@@ -110,40 +149,46 @@
       </div>
     </div>
     <div class="scene" aria-hidden="true">
-      <div class="chat">
-        <div class="m u">Make my own party game and put it online!</div>
-        <div class="m">Done! Send this link to your friends:</div>
-        <div class="result"><img class="t0" alt=""><div><b>Star Catch</b><small>star-catch.play.example</small></div><span class="btn small primary">Copy</span></div>
+      <div class="prompt-tag"><span class="caret">&gt;</span> <span id="idea">put it online</span> <b>✓</b></div>
+      <div class="tv">
+        <img class="buddy-tv" src="/img/mascot-wave.svg" alt="">
+        <canvas id="liveGame" width="96" height="56"></canvas>
+        <div class="tv-bar"><span class="dot"></span><span>live · star-catch</span><span class="tv-score">2 players</span></div>
       </div>
-      <img class="buddy-big" src="/img/mascot-cheer.svg" alt="">
+      <div class="phone ph1"><div class="ph-top">You</div><div class="ph-score p1">0</div><div class="ph-pad"><i></i><i></i><i></i><i></i></div></div>
+      <div class="phone ph2"><div class="ph-top">Sam</div><div class="ph-score p2">0</div><div class="ph-pad"><i></i><i></i><i></i><i></i></div></div>
     </div>
   </section>
 
   <section class="band" id="ways">
-    <div class="shead"><div><h2>Make your own, three ways</h2><p>Pick whatever fits. All three end the same way: a link that friends open to play together, live.</p></div></div>
-    <div class="ways">
-      <a class="way" href="/publish#connect">
-        <div class="top"><span class="n">1</span><span class="rec">Easiest</span></div>
-        <h3>Publish from your AI chat</h3>
-        <p>Connect Claude, ChatGPT or Gemini once. From then on, one sentence puts your game online, and the next one updates it under the same link.</p>
-        <pre>&gt; put it online</pre>
-        <span class="go">Connect your AI →</span>
-      </a>
-      <a class="way" href="/developers#sdk">
-        <div class="top"><span class="n">2</span></div>
-        <h3>Use the SDK</h3>
-        <p>Add multiplayer to any browser game: rooms, players and messages, plus a ready-made lobby, chat and leaderboard if you want them.</p>
+    <div class="shead"><div><h2>Three ways in, one link out</h2><p>Pick whatever fits you. Every route ends the same way: a link your friends open to play together, live.</p></div></div>
+    <ol class="track">
+      <li class="stop main">
+        <span class="n">1</span>
+        <div class="txt"><h3>Say it in your AI chat <span class="rec">Easiest</span></h3>
+          <p>Connect Claude, ChatGPT or Gemini once. After that one sentence puts your game online, and the next one updates it under the same link.</p>
+          <a class="go" href="/publish#connect">Connect your AI →</a></div>
+        <div class="say">“put it online”</div>
+      </li>
+      <li class="stop">
+        <span class="n">2</span>
+        <div class="txt"><h3>Know how to code? Use the SDK</h3>
+          <p>Totally optional. Add rooms, players and messages to your own browser game, plus a ready lobby, chat and leaderboard.</p>
+          <a class="go" href="/developers#sdk">Read the SDK docs →</a></div>
         <pre>const room = await Multiplayer.join();</pre>
-        <span class="go">Read the SDK docs →</span>
-      </a>
-      <a class="way" href="/publish">
-        <div class="top"><span class="n">3</span></div>
-        <h3>Upload &amp; host</h3>
-        <p>Already have the files? Drop an HTML file, a ZIP or a whole folder and get a public link. New versions keep the same link.</p>
+      </li>
+      <li class="stop">
+        <span class="n">3</span>
+        <div class="txt"><h3>Drop your files</h3>
+          <p>Got an HTML file, a ZIP or a whole folder? Drag it in and get a public link. New versions keep the same link.</p>
+          <a class="go" href="/publish">Upload a game →</a></div>
         <pre>index.html · img/ · sounds/</pre>
-        <span class="go">Upload a game →</span>
-      </a>
-    </div>
+      </li>
+      <li class="stop end">
+        <span class="n"><img src="/img/icon-share.svg" alt=""></span>
+        <div class="txt"><h3>Your link, ready to share</h3><p>Friends tap it and they're in. No app, no account.</p></div>
+      </li>
+    </ol>
   </section>
 
   <!--pro-->
@@ -161,30 +206,33 @@
 
   <section class="band" id="developers">
     <div class="dev">
-      <div>
-        <h2>Under the hood, it's yours.</h2>
-        <p>Everything the one-prompt flow uses is open to you too.</p>
-        <ul>
-          <li>Multiplayer SDK: rooms, presence, messages, shared state</li>
-          <li>MCP connector with OAuth for Claude, ChatGPT and Gemini</li>
-          <li>REST API for uploads from scripts and CI</li>
-          <li>SKILL.md and a build guide your AI can read</li>
-        </ul>
-        <a class="btn primary" href="/developers">Read the developer docs</a>
-        <a class="btn" href="/guide.md">Guide for AIs</a>
-      </div>
-<pre>const room = await Multiplayer.join();
+      <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>~/under-the-hood</span></div>
+      <div class="screen">
+        <div>
+          <h2>Under the hood, it's yours.</h2>
+          <p>For coders: everything the one-prompt flow uses is open to you too. Don't code? Skip this part, your AI handles it.</p>
+          <ul>
+            <li>Multiplayer SDK: rooms, presence, messages, shared state</li>
+            <li>MCP connector with OAuth for Claude, ChatGPT and Gemini</li>
+            <li>REST API for uploads from scripts and CI</li>
+            <li>SKILL.md and a build guide your AI can read</li>
+          </ul>
+          <a class="btn primary" href="/developers">Read the developer docs</a>
+          <a class="btn" href="/guide.md">Guide for AIs</a>
+        </div>
+<pre id="devCode">const room = await Multiplayer.join();
 
 room.presence({ name: "Lea", score: 0 });
 room.on("star", (data, from) =&gt; {
   /* someone caught a star */
 });
 room.send("star", { id: 3 });</pre>
+      </div>
     </div>
   </section>
 
   <section class="band" id="faq">
-    <div class="shead"><div><h2>Questions people ask</h2><p>Short answers about putting your game online. More details for builders are in the <a href="/developers">developer docs</a>.</p></div></div>
+    <div class="shead"><div><h2>Questions people ask</h2><p>Tap a question. More details for builders are in the <a href="/developers">developer docs</a>.</p></div></div>
     <div class="faq">
 {{FAQ}}
     </div>
@@ -200,7 +248,71 @@ room.send("star", { id: 3 });</pre>
 {{FOOTER}}
 <script src="/ui.js"></script>
 <script>
-  document.querySelectorAll(".t0").forEach((e) => { e.src = UI.thumb("star-catch", 0); });
+  // Under the hood: the code types itself once when it scrolls into view
+  (() => {
+    const pre = document.getElementById("devCode"), full = pre.textContent;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const cur = UI.el("span", { class: "cur" });
+    new IntersectionObserver(([e], obs) => {
+      if (!e.isIntersecting) return; obs.disconnect();
+      let n = 0; pre.textContent = ""; pre.append("", cur);
+      const tick = () => { n = Math.min(full.length, n + 2); pre.firstChild.textContent = full.slice(0, n); if (n < full.length) setTimeout(tick, 18); };
+      tick();
+    }, { threshold: .4 }).observe(pre);
+  })();
+
+  // Hero: the chat bubble cycles through game ideas kids actually type, then "put it online"
+  (() => {
+    const box = document.getElementById("idea");
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const ideas = ["make a quiz about our class", "put it online", "zombie tag for me and 3 friends", "put it online", "a drawing game for sleepovers", "put it online"];
+    let i = 0;
+    setInterval(() => { i = (i + 1) % ideas.length; box.textContent = ideas[i]; }, 2600);
+  })();
+
+  // Hero: a tiny pixel game that plays itself, shown on a "TV" with two "phones" that keep score.
+  // Shows what the platform does (one room, several screens, live) without a screenshot.
+  (() => {
+    const cv = document.getElementById("liveGame"), cx = cv.getContext("2d"), W = 96, H = 56;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const P = [{ x: 14, y: 28, c: "#56a758", s: 0, k: "p1" }, { x: 80, y: 28, c: "#f4c84a", s: 0, k: "p2" }];
+    const stars = [{ x: 30, y: 14, f: 0 }, { x: 66, y: 42, f: 0 }];
+    let t = 0;
+    const buddy = document.querySelector(".buddy-tv");
+    const pads = [...document.querySelectorAll(".ph1 .ph-pad i")].concat([...document.querySelectorAll(".ph2 .ph-pad i")]);
+    const score = (p, st) => {
+      p.s = p.s >= 9 ? 0 : p.s + 1;
+      document.querySelectorAll("." + p.k).forEach((e) => { e.textContent = p.s; e.classList.remove("pop"); void e.offsetWidth; e.classList.add("pop"); });
+      buddy.src = "/img/mascot-cheer.svg"; clearTimeout(buddy._t); buddy._t = setTimeout(() => { buddy.src = "/img/mascot-wave.svg"; }, 700);
+      st.x = 8 + Math.floor(Math.random() * (W - 16)); st.y = 8 + Math.floor(Math.random() * (H - 16)); st.f = 6;
+    };
+    function draw() {
+      cx.fillStyle = "#16201b"; cx.fillRect(0, 0, W, H);
+      cx.fillStyle = "#1f2c25"; for (let y = 0; y < H; y += 8) for (let x = (y / 8) % 2 * 8; x < W; x += 16) cx.fillRect(x, y, 8, 8);
+      const tw = (t >> 3) & 1;
+      for (const st of stars) { cx.fillStyle = st.f ? "#ffffff" : "#f4c84a"; cx.fillRect(st.x - 1, st.y - 3, 3, 7); cx.fillRect(st.x - 3, st.y - 1, 7, 3); if (tw) cx.fillRect(st.x, st.y - 4, 1, 9); }
+      for (const p of P) { cx.fillStyle = "#0c120f"; cx.fillRect(Math.round(p.x) - 3, Math.round(p.y) - 3, 7, 7); cx.fillStyle = p.c; cx.fillRect(Math.round(p.x) - 2, Math.round(p.y) - 2, 5, 5); cx.fillStyle = "#fff"; cx.fillRect(Math.round(p.x) - 1, Math.round(p.y) - 1, 1, 1); cx.fillRect(Math.round(p.x) + 1, Math.round(p.y) - 1, 1, 1); }
+    }
+    function step() {
+      t++; stars.forEach((st) => { if (st.f) st.f--; });
+      P.forEach((p, i) => {
+        const st = stars[i], sp = i ? 0.42 : 0.47, dx = st.x - p.x, dy = st.y - p.y, d = Math.hypot(dx, dy) || 1;
+        const wob = Math.sin((t + i * 40) / 9) * 0.25;
+        p.x += (dx / d) * sp + wob * (dy / d); p.y += (dy / d) * sp - wob * (dx / d);
+        // The phone d-pad lights up in the direction the player is moving
+        const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 2 : 1) : (dy > 0 ? 3 : 0);
+        pads.slice(i * 4, i * 4 + 4).forEach((e, j) => e.classList.toggle("on", j === dir));
+        if (d < 3) score(p, st);
+      });
+      draw();
+    }
+    draw();
+    if (still) return;
+    // Only animate while the hero is on screen
+    let last = 0, on = false, running = false;
+    const loop = (ts) => { if (!on) { running = false; return; } if (ts - last > 33) { last = ts; step(); } requestAnimationFrame(loop); };
+    new IntersectionObserver(([e]) => { on = e.isIntersecting; if (on && !running) { running = true; requestAnimationFrame(loop); } }).observe(cv);
+  })();
 
   // Signed in: "Get started" goes straight to the dashboard and says so
   UI.me.then((u) => { if (u) document.getElementById("heroStart").textContent = "Go to your dashboard"; });
