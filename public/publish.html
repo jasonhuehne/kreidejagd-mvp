@@ -55,7 +55,7 @@
           <span class="btn small primary open">Connect your AI</span></summary>
         <div class="body">
           <ol class="muted steps">
-            <li>In Claude: <strong>Settings → Connectors → Add custom connector</strong>. In ChatGPT (paid plans) or Gemini it works the same way.</li>
+            <li>In Claude: <strong>Customize → Connectors → Add → Add custom connector</strong>, and name it {{SITE_NAME}}. In ChatGPT (not on every plan) or Gemini it works the same way.</li>
             <li>Paste this address: <span class="mono" id="mcpUrl"></span> <button class="btn small" id="copyMcp" type="button">Copy</button></li>
             <li>Click <strong>Connect</strong> and allow access. That's it.</li>
           </ol>
@@ -180,7 +180,9 @@ async function upload(picked) {
     const files = g.fileCount > 1 ? ` (${g.fileCount} files)` : "";
     done(msg, g.status === "review" ? `Uploaded${files}, but our automatic check flagged something. It goes live once a person has approved it: ` : `It's online${files}! `, g.warnings, g.url);
     msg.firstChild.append(UI.el("div", { style: "margin-top:6px" }, UI.el("a", { class: "btn small", href: "/dashboard", textContent: "Go to your games" }),
-      " ", UI.el("button", { type: "button", class: "btn small", id: "showQr", textContent: "QR code", onclick: () => UI.qrDialog({ url: g.url, title: g.title }) })));
+      " ", UI.el("button", { type: "button", class: "btn small", id: "showQr", textContent: "QR code", onclick: () => UI.qrDialog({ url: g.url, title: g.title }) }),
+      // Mehrspieler-Test gleich anbieten: in der Chat-Vorschau gab es nur Einzelspieler
+      ...(g.type === "multiplayer" && g.status !== "review" ? [" ", UI.el("a", { class: "btn small", id: "testNow", href: `/test/${g.address || g.id}?players=3`, target: "_blank", rel: "noopener", textContent: "Test with 3 players" })] : [])));
     if (g.status === "review") UI.toast(`“${g.title}” is uploaded and waits for a quick check. We'll tell you here when it's live.`, "info");
     else UI.toast(`“${g.title}” is online!`, "ok", { label: "Copy link", onClick: () => UI.copy(g.url, null, "Link") });
   } catch (err) { notice(msg, err.message, true); UI.fail(null, err.message); }

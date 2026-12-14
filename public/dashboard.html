@@ -460,7 +460,7 @@ function renderGame(g) {
       UI.el("div", { class: "moreleft" }, UI.el("dl", {},
         ...kv("Size", `${size(g.bytes)} · ${UI.plural(g.fileCount || 1, "file", "files")}`),
         ...kv("Updated", UI.ago(g.updatedAt)), ...kv("Created", UI.ago(g.createdAt))),
-        UI.el("a", { class: "btn small advanced", href: editUrl, title: "Picture, address, game settings, files, leaderboard, stats", textContent: "Advanced options" })),
+        UI.el("a", { class: "btn small advanced", href: editUrl, title: UI.beta ? "Picture, game settings, test with several players, errors, files, leaderboard" : "Picture, address, game settings, test with several players, errors, files, leaderboard, stats", textContent: "Advanced options" })),
       GameTools.quickEdit(g, ctx, { tags: true, onCancel: () => { more.open = false; } }));
   });
   // Zahlen: live, Aufrufe, Speicher gegen die Grenze pro Spiel

@@ -37,10 +37,11 @@
         <a class="btn" id="openChatgpt" target="_blank" rel="noopener">Open in ChatGPT</a>
       </div>
       <p class="faint small">Change anything you like: theme, rules, how many players.</p>
+      <p class="muted small" id="fit"><strong>Works best:</strong> party, quiz, drawing, card and turn-based games. <strong>Not yet:</strong> fast action games like shooters, and saving progress between visits. <a href="/#faq">Why?</a></p>
     </div></li>
     <li><div>
       <h2>Let your AI put it online</h2>
-      <p class="muted" style="margin:0">Connect {{SITE_NAME}} to your AI once. Then “put it online” in the chat is enough, and you get a link to share.</p>
+      <p class="muted" style="margin:0">Connect {{SITE_NAME}} to your AI once. Then “put it online” in the chat is enough, and you get a link to share. The chat preview only plays alone; ask your AI for a test link to try it with several players first.</p>
       <div class="linkrow"><a class="btn" href="/publish">Connect your AI</a><span class="faint small">or upload the HTML file there yourself</span></div>
     </div></li>
     <li><div>
@@ -68,7 +69,7 @@ function sync() {
 prompt.addEventListener("input", sync);
 $("#copyPrompt").addEventListener("click", (e) => UI.copy(prompt.value, e.currentTarget, "Prompt"));
 
-const generic = "Build me a multiplayer party game for 2 to 8 friends that we can play in the browser, on phones too. Keep the rules simple and make it look great. When it works, put it online with {{SITE_NAME}} and give me the link.";
+const generic = "Build me a multiplayer party game for 2 to 8 friends that we can play in the browser, on phones too. Keep the rules simple, play in turns or short rounds, and make it look great. When it works, put it online with {{SITE_NAME}} and give me the link.";
 setPrompt(generic);
 try { if (/^[a-z0-9-]{3,40}$/.test(id)) sessionStorage.setItem("ref", id); } catch {}
 if (id) fetch("/api/make/" + encodeURIComponent(id)).then(r => r.ok ? r.json() : null).then((g) => {

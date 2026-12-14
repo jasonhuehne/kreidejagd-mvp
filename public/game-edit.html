@@ -212,7 +212,7 @@ function renderSections() {
     try { G = await api(`/api/games/${G.id}`, { method: "PATCH", body: JSON.stringify({ hideBanner: !bnBox.checked }) }); UI.toast(bnBox.checked ? "The Hostjam banner is shown" : "The Hostjam banner is removed"); }
     catch (e) { bnBox.checked = !bnBox.checked; UI.fail(null, e.message); }
   });
-  if (!(UI.beta && !canHide)) sec("banner", "Hostjam banner", "The bar in the corner of your game: “Hosted with Hostjam”, “Make your own” and “Like”. A small “Report” link always stays.",
+  if (!(UI.beta && !canHide)) sec("banner", "Hostjam banner", "The bar in the corner of your game (on phones a small “Hostjam ⋯” button): “Hosted with Hostjam”, “Make your own” and “Like”. A small “Report” link always stays.",
     UI.el("div", { class: "card linkrow" + (canHide ? "" : " is-locked") },
       UI.el("label", { class: "linkrow", style: "flex:1;cursor:" + (canHide ? "pointer" : "default") + (canHide ? "" : ";opacity:.6") }, bnBox, UI.el("span", { textContent: "Show the Hostjam banner in this game" })),
       canHide ? null : UI.proLock("Remove Hostjam banner", "Remove the Hostjam banner from your games.")));
