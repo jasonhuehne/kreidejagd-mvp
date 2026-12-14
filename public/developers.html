@@ -77,6 +77,7 @@
     <details><summary>More blocks</summary>
       <a href="#leaderboard">Leaderboard</a>
       <a href="#status">Connection</a>
+      <a href="#phones">Phone games</a>
       <a href="#look">Look and styling</a>
     </details>
     <details><summary>Publish</summary>
@@ -377,6 +378,22 @@ Multiplayer.leaderboardBox("main");       // ready-made overlay with the top 10<
   badge.textContent = status === "reconnecting" &amp;&amp; why === "server_restart" ? "Updating…" : status;
 });</pre>
       <p class="muted small">Rooms with no messages for <span data-l="idleCloseMin">30</span> minutes close.</p>
+    </section>
+
+    <section class="doc" id="phones">
+      <div class="tags"><span>{{SITE_NAME}} only</span></div>
+      <h2>Phone games</h2>
+      <p>Most players open your link on a phone. The platform adds the viewport tag if your page has none, keeps the ready-made lobby, chat and leaderboard clear of the notch and keyboard, and shrinks its own badge to a small corner button on phones. The rest is up to your game: tap controls for everything, buttons of 44&nbsp;px or more, <code>100dvh</code> instead of <code>100vh</code>, and nothing that only works with hover or a keyboard.</p>
+<pre>Multiplayer.device;           // { touch, phone, ios, android, landscape, canFullscreen, canVibrate }
+if (Multiplayer.device.touch) showTouchControls();
+
+Multiplayer.orientation("landscape");   // wrong way round on a phone: "Turn your phone sideways to play"
+fsButton.hidden = !Multiplayer.device.canFullscreen;   // iPhones' Safari can't do full screen
+fsButton.onclick = () =&gt; Multiplayer.fullscreen();     // only right after a tap; fullscreen(false) leaves
+
+Multiplayer.keepAwake();      // screen stays on while the page is visible
+Multiplayer.vibrate(80);      // short buzz (not on iPhones)</pre>
+      <p class="muted small">Screen off or app switch: the SDK reconnects by itself (see Connection); pause your loop and sounds while <code>document.hidden</code>. Phones only play sound after the first tap. Full screen and orientation lock work on Android and tablets; iPhones ignore them, so the game must also work without.</p>
     </section>
 
     <section class="doc" id="look">

@@ -545,9 +545,13 @@ function injectRuntime(html, gameId, req) {
   const eff = g && settingsOfGame(g), ui = g && viewUi(g, eff);
   const site = { name: CONFIG.siteName, app: appUrl(req), report: `${appUrl(req)}/report?game=${gameId}`, ...(g && g.visibility === "public" && showBanner(g) ? { page: pageUrl(g, req) } : {}), ...(g && showMakeOwn(g) ? { make: makeUrl(g, req) } : {}), ...(g && !showBanner(g) ? { banner: false } : {}), ...(ui ? { ui } : {}), ...(g && typeOf(g) === "multiplayer" ? { settings: gameSettings.forGame(eff) } : {}) };
   const key = g && g.visibility === "private" && g.accessKey ? `window.MULTIPLAYER_KEY=${JSON.stringify(g.accessKey)};` : "";
-  const tags = `<script>window.MULTIPLAYER_GAME=${JSON.stringify(gameId)};${key}window.HOST_INFO=${JSON.stringify(site).replace(/</g, "\\u003c")};</script>` +
+  // Ohne Viewport-Zeile zeigen Handys die Seite als winzige Desktop-Seite (980 px breit): dann setzen wir sie ein.
+  // viewport-fit=cover: Spiel nutzt den ganzen Bildschirm, die fertigen Bausteine halten per env(safe-area-inset-*) Abstand zu Notch und Wischleiste.
+  const viewport = /<meta[^>]+name\s*=\s*["']?viewport/i.test(html) ? "" : `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`;
+  const tags = viewport + `<script>window.MULTIPLAYER_GAME=${JSON.stringify(gameId)};${key}window.HOST_INFO=${JSON.stringify(site).replace(/</g, "\\u003c")};</script>` +
     `<script src="/qr.js"></script><script src="/multiplayer.js"></script><script src="/host.js"></script>`;
-  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + tags);
+  // <head> oder <head …>, aber nicht <header>
+  if (/<head(\s[^>]*)?>/i.test(html)) return html.replace(/<head(\s[^>]*)?>/i, (m) => m + tags);
   if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => m + "<head>" + tags + "</head>");
   return tags + html;
 }

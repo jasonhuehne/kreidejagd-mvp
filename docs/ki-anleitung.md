@@ -127,7 +127,7 @@ The lobby shows the room code, an invite link, the players with names, a name fi
 | `room.kick(peer)` / `room.mute(peer, on)` | Host only. Kicked players are out of this room; muted players can't chat. |
 | `room.onError(e => …)` | Errors from the server, e.g. `{ code: "name_not_allowed" }` when a player picks an insulting name (the name stays as it was; the ready-made lobby shows a hint). |
 | `room.chat.send(text)` / `room.chat.onMessage(m => …)` / `room.chat.messages()` | Chat. `m = { id, from, name, text, at }`, or `{ system: true, text }` for notices like "you are muted". Links are removed and insults are replaced with `***` on the server. New players see the last messages. |
-| `Multiplayer.chatBox(room)` | Ready-made small chat window (bottom left, collapsible, with a "report" link per message). The platform also shows a small bar in the bottom right corner. Keep about 120 px free at the bottom of the page (e.g. `padding-bottom`) so neither covers a button on a phone. |
+| `Multiplayer.chatBox(room)` | Ready-made small chat window (bottom left, collapsible, with a "report" link per message). The platform also shows a small badge in the bottom right corner. Keep about 64 px free at the bottom of the page (e.g. `padding-bottom`) so neither covers a button on a phone. |
 
 ### Party games: one screen, phones as controllers (on {{SITE_NAME}} only)
 
@@ -152,7 +152,7 @@ if (room.isScreen) {
 
 Or use the ready-made lobby on the screen: `Multiplayer.lobby({ as: "screen", title: "Quiz Night", minPlayers: 3 })` shows the join page, code and QR code instead of the invite button; the screen presses Start. Phones use `Multiplayer.lobby({ title: "Quiz Night" })` or their own view. A second screen is allowed ({{MAX_SCREENS}} per room on the free plan), e.g. a reloaded TV. Without a screen the same game works as before: the first player is host.
 
-Phone helpers: `Multiplayer.keepAwake()` (screen stays on; returns a function to stop, or `false` if the browser can't) and `Multiplayer.vibrate(80)` (does nothing on iPhones).
+Phone helpers: `Multiplayer.keepAwake()` (screen stays on; returns a function to stop, or `false` if the browser can't) and `Multiplayer.vibrate(80)` (does nothing on iPhones). More in "Phones" below.
 
 ### Timers and server time
 
@@ -279,6 +279,20 @@ If the user wants something the automatic look doesn't give, style the blocks fr
 
 Parts: `lobby`, `lobby-header`, `lobby-title`, `code`, `players`, `player`, `me`, `avatar`, `host-tag`, `button`, `primary`, `start`, `invite`, `waiting`, `chat`, `chat-head`, `chat-lines`, `chat-input`, `chat-send`, `chat-message`, `mine`, `leaderboard`, `leaderboard-title`, `leaderboard-list`, `entry`, `rank`, `score`, `leaderboard-tabs`, `leaderboard-tab`, `active`, `new-lobby`, `join-code`. For a completely own interface, skip the ready-made blocks and use the calls above (`room.peers`, `room.state`, `room.chat`, `lb.top`).
 
+## Phones (most players are on one)
+
+Most players open the link on a phone, often young players who play nowhere else. Build every game so it is fully playable on a phone, unless the user clearly wants a desktop-only game:
+
+- **Touch first, keyboard too.** Every action must work by tapping. If the game uses arrow keys or WASD on a computer, also show on-screen buttons on touch devices (`if (Multiplayer?.device?.touch)`, or the CSS media query `(pointer: coarse)`). Use `pointerdown`/`pointerup` (one code path for mouse, finger and pen); on-screen controls that are held down need `pointerdown` + `pointerup` + `pointercancel`. Put `touch-action: none` on a canvas or joystick area that handles swipes and drags itself, `touch-action: manipulation` on the page (no double-tap zoom). Hover may add a highlight, but never hide something that's only reachable by hovering.
+- **Big and readable.** Buttons and tap targets at least 44 px, about 8 px apart, body text at least 16 px. Text inputs need `font-size: 16px` or more, otherwise iPhones zoom in when they are tapped. Thumbs reach the bottom of the screen best; keep important controls there, but leave about 64 px free in the bottom right corner for the platform's small badge.
+- **Fit the screen.** Keep `<meta name="viewport" content="width=device-width, initial-scale=1">` (the platform adds it if it's missing). Use `100dvh` instead of `100vh` (100vh hides under the phone's browser bar), and `max(12px, env(safe-area-inset-bottom))` for padding at the edges. Lay out with flex/grid and `min()`/`clamp()`, never a fixed 800 px width. A canvas game scales its canvas to the window and redraws on `resize`.
+- **Portrait or landscape.** Most phone games should work upright. If the game really needs a wide screen, call `Multiplayer.orientation("landscape")`: on phones held the wrong way it shows "Turn your phone sideways to play", and in full screen the browser keeps the orientation where it can.
+- **Full screen.** On Android, players can tap the badge in the corner and choose "Full screen". The game can also offer its own button that calls `Multiplayer.fullscreen()` (only works right after a tap; `Multiplayer.fullscreen(false)` leaves; iPhones' Safari can't do full screen, so `Multiplayer.device.canFullscreen` is `false` there and the button should be hidden).
+- **Phone in the pocket, screen off, app switch.** The SDK reconnects by itself and keeps the player's id; others see them as `away`. Pause animation loops and sounds while `document.hidden` (`requestAnimationFrame` stops by itself; timers made with `setInterval` don't). Use `room.now()` and `room.timeLeft()` for countdowns, never count frames, so a phone that was asleep is right again immediately. `Multiplayer.keepAwake()` keeps the screen on during a match.
+- **Sound starts after the first tap.** Phones block audio until the player touches the screen: create/resume the `AudioContext` (or call `play()`) inside the first `pointerdown`. Offer a mute button.
+- **Light on weak phones.** Cap the canvas resolution at `Math.min(devicePixelRatio, 2)`, draw only what changed, avoid big `filter`/`box-shadow` animations and huge images, keep total size small (players download everything over mobile data). One `requestAnimationFrame` loop, not one per object.
+- `Multiplayer.device` tells you `{ touch, phone, ios, android, landscape, canFullscreen, canVibrate }` when you need to adapt something. Don't use it to block computers or phones; adapt instead.
+
 ## Patterns that work
 
 **Host decides, everyone sees:** only the host writes the game flow into `room.state`; players send their moves to the host with `room.send`. Example quiz:
@@ -333,7 +347,7 @@ Numbers you put into `lobby({ minPlayers, maxPlayers })` are the starting values
 - Screen + phones: try it with one tab as screen and two phone-sized tabs that join with the code.
 - Uses only the building blocks it needs (no chat in a game that doesn't need one).
 - Clear title in `<title>`, short `<meta name="description" content="…">` (shown on the game's page and on Discover; max 500 characters, no links, no rude words). The start screen should look good without other players: {{SITE_NAME}} takes a screenshot of it as the game's cover picture.
-- Works on phones: responsive layout, touch input, no hover-only controls.
+- Works on phones: tried in a phone-sized window (portrait, and landscape if it plays sideways), every action works by tapping, nothing needs a keyboard or hover, text readable without zooming.
 - Readable at a glance: big buttons, visible "who is here" list, clear whose turn it is.
 
 ## Publishing
