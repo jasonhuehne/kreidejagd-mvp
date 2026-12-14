@@ -67,6 +67,7 @@
  * Bestenliste (dauerhaft, pro Spiel, ohne Account; pro Name zählt der Bestwert):
  *   const lb = Multiplayer.leaderboard("main", { order: "desc" })   // "asc" z. B. für Zeiten
  *   await lb.submit(1234, { name: "Lea" })        // -> { rank, best, improved }
+ *   lb.start()                                    // neue Runde: Spielzeit für "Punkte pro Sekunde" zählt ab jetzt
  *   await lb.top(10)                               // -> { entries: [{ rank, name, score }] }
  *   Multiplayer.leaderboardBox("main")             // fertige Anzeige (Overlay)
  *
@@ -1101,6 +1102,7 @@
   // "both" = Ergebnisse zählen in beiden, die Anzeige hat zwei Reiter. Standard aus dem Dashboard, Code darf überschreiben.
   const lbListeners = new Set(); // Anzeigen, die nach einem eigenen Eintrag neu laden
   const pinned = new Map();      // board -> dauerhaft sichtbare Anzeige
+  const lbRun = { p: null }; // Spiel-Token der Bestenliste (Startzeit der Runde)
   function leaderboard(board = "main", opts = {}) {
     const game = opts.game || global.MULTIPLAYER_GAME;
     const cfg = uiFor("leaderboard", null, opts);
@@ -1114,26 +1116,43 @@
       // text/plain: kein CORS-Vorab-Request nötig (Spiele laufen in der Sandbox)
       const r = await fetch(base + query, body ? { method, headers: { "content-type": "text/plain" }, body: JSON.stringify(body) } : { method });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw Object.assign(new Error(d.error || "Leaderboard error"), { code: r.status === 429 ? "too_fast" : r.status === 409 ? "too_many_boards" : r.status === 404 ? "closed" : "error" });
+      if (!r.ok) throw Object.assign(new Error(d.error || "Leaderboard error"), { status: r.status, code: r.status === 429 ? "too_fast" : r.status === 409 ? "too_many_boards" : r.status === 404 ? "closed" : r.status === 403 ? "rejected" : "error" });
       return d;
     }
     const q = (s, extra = "") => {
       if (s !== "lobby") return extra ? "?" + extra : "";
       return "?room=" + encodeURIComponent(roomCode()) + (extra ? "&" + extra : "");
     };
+    // Spiel-Token vom Server (Startzeit der Runde): ohne Token nimmt der Server keine Punkte an
+    const runUrl = `${location.protocol}//${location.host}/g/${encodeURIComponent(game || "")}${accessKey ? "/~" + encodeURIComponent(accessKey) : ""}/_lbrun`;
+    // Ein Token für die ganze Seite (alle Listen): leaderboard() darf bei jedem Eintrag neu aufgerufen werden, die Uhr läuft weiter
+    const newRun = () => {
+      if (!game || TEST) return (lbRun.p = Promise.resolve(null));
+      return (lbRun.p = fetch(runUrl, { method: "POST" }).then((r) => r.ok ? r.json() : {}).then((d) => d.run || null).catch(() => null));
+    };
+    if (!lbRun.p) { if (global.MULTIPLAYER_RUN && !opts.game) lbRun.p = Promise.resolve(global.MULTIPLAYER_RUN); else newRun(); }
     const lb = {
       board, scope,
+      // Neue Runde: die Spielzeit für die Prüfung "Punkte pro Sekunde" zählt ab jetzt
+      start() { newRun(); },
       async submit(score, o = {}) {
         const name = o.name || (lastRoom && lastRoom.me && lastRoom.me.name) || loadName() || "Player";
-        const body = { score, name, order: opts.order };
-        let res;
-        if (scope === "lobby") {
-          if (!roomCode()) throw Object.assign(new Error("Join a lobby first"), { code: "no_room" });
-          res = await call("POST", body, q("lobby"));
-        } else {
-          res = await call("POST", body);
-          if (scope === "both" && roomCode()) res.lobby = await call("POST", body, q("lobby")).catch(() => null);
-        }
+        if (scope === "lobby" && !roomCode()) throw Object.assign(new Error("Join a lobby first"), { code: "no_room" });
+        const send = async (retry) => {
+          const body = { score, name, order: opts.order, run: (await lbRun.p) || (await newRun()) };
+          try {
+            if (scope === "lobby") return await call("POST", body, q("lobby"));
+            const r = await call("POST", body);
+            if (scope === "both" && roomCode()) r.lobby = await call("POST", body, q("lobby")).catch(() => null);
+            return r;
+          } catch (e) {
+            // Token abgelaufen oder schon benutzt (z. B. Seite sehr lange offen): einmal mit neuem Token
+            if (e.status === 403 && /game session|already sent|running game/.test(e.message)) { await newRun(); if (retry) return send(false); }
+            throw e;
+          }
+        };
+        const res = await send(true);
+        if (res && res.next) { lbRun.p = Promise.resolve(res.next); delete res.next; }
         lbListeners.forEach((fn) => fn(board));
         return res;
       },

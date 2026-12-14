@@ -80,7 +80,7 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     e = S.effectiveSettings({ settings: { teamCount: 8, watchers: 50, screens: 4, lbReset: "weekly", lbMin: 0, lbMax: 999, lbOrder: "low" } }, ["teams", "leaderboard"], free);
     assert.deepEqual([e.values.teamCount, e.values.watchers, e.values.screens, e.values.lbReset], [4, 10, 2, "never"], "Free kappt");
     assert.deepEqual(e.caps.lbReset, ["never"]);
-    assert.deepEqual(S.leaderboardRules(e), { order: "asc", reset: "never", min: 0, max: 999 });
+    assert.deepEqual(S.leaderboardRules(e), { order: "asc", reset: "never", min: 0, max: 999, rate: null });
     e = S.effectiveSettings({ settings: { teamCount: 8, lbReset: "weekly", turnTime: 30 } }, ["teams", "turns"], pro);
     assert.deepEqual([e.values.teamCount, e.values.lbReset, e.values.watchers, S.forGame(e).teams.count, S.forGame(e).turnTime], [8, "weekly", 50, 8, 30]);
     assert.deepEqual(S.sanitizeSettings({ lbMin: 500, lbMax: 10, teamCount: 9, watchers: 7 }), { lbMin: 10, lbMax: 500 });
@@ -89,7 +89,7 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     // Bestenliste: feste Wertung, erlaubter Bereich, abgelaufener Zeitraum = leer
     const boards = new Map(), rulesOf = { g1: { order: "asc", min: 0, max: 100 }, g2: { reset: "daily" } };
     const LB = createLeaderboards({ store: { leaderboard: (g, b) => boards.get(g + b), putLeaderboard: (g, b, v) => boards.set(g + b, v), leaderboardNames: () => [] },
-      rulesFor: (g) => rulesOf[g], limitsFor: () => ({ leaderboard: { maxBoards: 3, maxEntries: 10 } }) });
+      rulesFor: (g) => rulesOf[g], limitsFor: () => ({ leaderboard: { maxBoards: 3, maxEntries: 10 } }), requireRun: false });
     LB.submit("g1", "main", { name: "A", score: 50, order: "desc" }); LB.submit("g1", "main", { name: "B", score: 20 });
     assert.deepEqual(LB.top("g1").entries.map((x) => x.name), ["B", "A"], "niedriger besser trotz order desc im Code");
     assert.throws(() => LB.submit("g1", "main", { name: "C", score: 101 }), /outside the range/);

@@ -167,7 +167,10 @@
             row("Start fresh", el("div", { class: "gs-inline" }, choice("lbReset", [["never", "Never"], ["daily", "Every day"], ["weekly", "Every week"], ["monthly", "Every month"]].filter(([r]) => S.caps.lbReset.includes(r))),
               lock(S.caps.lbReset.length < 4, "Daily, weekly, monthly", "Start the leaderboard fresh every day, week or month.")), v.lbReset !== "never" ? "New day starts at midnight UTC, weeks on Monday." : null),
             row("Allowed scores", el("div", { class: "gs-inline" }, el("span", { textContent: "From" }), num("lbMin", "no limit"), el("span", { textContent: "to" }), num("lbMax", "no limit")),
-              "Scores come from players' browsers, so someone who knows how can fake them. Scores outside this range are refused, which stops impossible ones."),
+              "Scores outside this range are refused, which stops impossible ones."),
+            v.lbOrder !== "low" ? row("Max points per second", el("div", { class: "gs-inline" }, num("lbRate", "no limit")),
+              "Most points a player can earn per second of play. Faster scores are refused as impossible.") : null,
+            el("p", { class: "muted small", textContent: "Scores are only saved from a running game, each one once. Scores come from players' browsers, so these checks make faking much harder but not impossible. Unusually high scores are marked under “Scores so far”, where you can remove single scores." }),
             row("On screen", choice("lbShow", [["manual", "When the game shows it"], ["always", "Always, in the corner"]])),
             boards ? row("Scores so far", boards) : null] }));
       }

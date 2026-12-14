@@ -2,6 +2,8 @@
 // Admin-Zurücksetzen, Auslieferung unter /g/<adresse>/ und im Subdomain-Modus <adresse>.<spiele-domain>.
 // Start: node test/address.js
 "use strict";
+// Spiel-Token für die Bestenliste holen (wie das SDK beim Laden des Spiels) und in den Eintrag legen
+const withRun = async (lbUrl, body) => ({ ...body, run: (await (await fetch(lbUrl.replace(/\/_lb\/[^/?]+(\?.*)?$/, "/_lbrun"), { method: "POST" })).json().catch(() => ({}))).run });
 const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
@@ -99,7 +101,7 @@ const get = (url, headers = {}) => fetch(url, { redirect: "manual", headers });
     assert.equal(r.status, 301); assert.equal(r.headers.get("location"), "/g/big-hunt/");
     r = await get(`${B}/g/nope-nope/`);
     assert.equal(r.status, 404);
-    r = await fetch(`${B}/g/big-hunt/_lb/main`, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify({ name: "A", score: 1 }) });
+    r = await fetch(`${B}/g/big-hunt/_lb/main`, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify(await withRun(`${B}/g/big-hunt/_lb/main`, { name: "A", score: 1 })) });
     assert.equal(r.status, 200, "Bestenliste auch über die Adresse");
 
     // Über die API (mit Login): Free darf nicht, Pro darf, Fehlermeldungen kommen an

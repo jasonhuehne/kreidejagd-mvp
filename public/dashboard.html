@@ -156,7 +156,11 @@
   .lbhead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .lbhead button { margin-left: auto; }
   .lbpanel ol { margin: 6px 0 0; padding-left: 22px; }
-  .lbpanel li span:last-child { float: right; }
+  .lbpanel li > span:first-child { margin-right: 6px; }
+  .lbpanel li .mono { float: right; }
+  .lbpanel li .lbdel { float: right; margin: -3px 0 0 8px; padding: 1px 6px; }
+  .lbpanel li.lbflag { color: var(--warn); }
+  .lbflag-note { color: var(--warn); margin-top: 4px; }
   @media (max-width: 1080px) { .game { grid-template-columns: 112px minmax(0, 1fr) 240px; } .game .actions { grid-column: 2 / -1; justify-content: flex-start; } }
   @media (max-width: 760px) { .game { grid-template-columns: 88px minmax(0, 1fr); gap: 14px; } .game .th { width: 88px; } .game .nums, .game .actions { grid-column: 1 / -1; }
     .game .actions { flex-wrap: wrap; } .game .th .pill { display: none; } .det { grid-template-columns: 1fr; } }
