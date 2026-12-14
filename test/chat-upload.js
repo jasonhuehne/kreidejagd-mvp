@@ -59,7 +59,7 @@ const textOf = (r) => r.content.map(c => c.text).join("\n");
     const client = await mcpClient(jason.apiKey);
     assert.match(client.getInstructions() || "", /get_game_guide/);
     const tools = (await client.listTools()).tools.map(t => t.name).sort();
-    assert.deepEqual(tools, ["get_game_guide", "list_my_games", "publish_game", "test_game", "update_game"]);
+    assert.deepEqual(tools, ["get_game_guide", "list_my_games", "publish_game", "read_game_file", "test_game", "update_game"]);
     ok("MCP verbunden, Werkzeuge: " + tools.join(", "));
 
     const guide = textOf(await client.callTool({ name: "get_game_guide", arguments: {} }));
@@ -116,6 +116,30 @@ const textOf = (r) => r.content.map(c => c.text).join("\n");
     const bad = await client.callTool({ name: "publish_game", arguments: { html: "hallo welt" } });
     assert.ok(bad.isError && /HTML/.test(textOf(bad)));
     ok("update_game: neue Version unter gleichem Link, kaputtes HTML abgelehnt");
+
+    // Suchen und Ersetzen statt ganzer Datei (Jasons KI-Test 2026-12-14), Datei lesen
+    const vBefore = (await client.callTool({ name: "list_my_games", arguments: {} })).structuredContent.games.find((g) => g.id === game.id);
+    let ed = await client.callTool({ name: "update_game", arguments: { game_id: game.id, edits: [{ find: "<h1>Rechenduell 2</h1>", replace: "<h1>Rechenduell 3</h1>" }] } });
+    assert.ok(!ed.isError, textOf(ed));
+    assert.ok((await (await fetch(game.url)).text()).includes("Rechenduell 3"));
+    ed = await client.callTool({ name: "update_game", arguments: { game_id: game.id, edits: [{ find: "Rechenduell 3", replace: "X" }, { find: "gibt es nicht", replace: "Y" }] } });
+    assert.ok(ed.isError && /Edit 2: .*was not found in index\.html.*Nothing was changed/s.test(textOf(ed)), textOf(ed));
+    assert.ok((await (await fetch(game.url)).text()).includes("Rechenduell 3"), "alles oder nichts");
+    ed = await client.callTool({ name: "update_game", arguments: { game_id: game.id, edits: [{ find: "</div>", replace: "</div>" }] } });
+    assert.ok(ed.isError && /appears \d+ times/.test(textOf(ed)), textOf(ed));
+    ed = await client.callTool({ name: "update_game", arguments: { game_id: game.id, edits: [{ find: "<h1>Rechenduell   3</h1>".replace("   ", " \n "), replace: "" }] } });
+    assert.ok(ed.isError && /spaces and line breaks are ignored/.test(textOf(ed)), textOf(ed));
+    let rd = await client.callTool({ name: "read_game_file", arguments: { game_id: game.id } });
+    assert.ok(textOf(rd).includes("<h1>Rechenduell 3</h1>"));
+    rd = await client.callTool({ name: "read_game_file", arguments: { game_id: game.id, from_line: 1, to_line: 2 } });
+    assert.match(textOf(rd), /^1\t.*\n2\t.*\n\(lines 1-2 of \d+/);
+    assert.ok((await client.callTool({ name: "read_game_file", arguments: { game_id: game.id, path: "nope.js" } })).isError);
+    // Auch über die REST-API (Claude Code mit Schlüssel): { edits } ändert nur diese Stelle
+    const restPut = await fetch(`${BASE}/api/games/${game.id}`, { method: "PUT", headers: { authorization: "Bearer " + jason.apiKey, "content-type": "application/json" }, body: JSON.stringify({ edits: [{ find: "Rechenduell 3", replace: "Rechenduell 4" }] }) });
+    assert.equal(restPut.status, 200, await restPut.clone().text());
+    assert.ok((await (await fetch(game.url)).text()).includes("Rechenduell 4"));
+    assert.ok(vBefore);
+    ok("update_game edits: Suchen und Ersetzen, alles oder nichts, eindeutig; read_game_file; REST mit { edits }");
 
     // Fremde Spiele sind tabu
     const eve = await mcpClient((await signUp("eve@example.com")).apiKey);
