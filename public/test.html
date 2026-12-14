@@ -13,6 +13,7 @@
   body { background: var(--bg, #f4f1ea); }
   .tbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 18px; border-bottom: 1px solid rgba(28,36,32,.12); background: #fff; position: sticky; top: 0; z-index: 2; }
   .tbar h1 { font-size: 18px; margin: 0; }
+  .tbar .tlogo { display: inline-flex; } .tbar .tlogo img { image-rendering: pixelated; display: block; }
   .tbar .grow { flex: 1; }
   .tbar select { padding: 6px 8px; }
   .hint { padding: 10px 18px 0; margin: 0; font-size: 14px; }
@@ -29,13 +30,14 @@
 </head>
 <body>
 <div class="tbar">
+  <a class="tlogo" href="/" title="{{SITE_NAME}} home" aria-label="{{SITE_NAME}} home"><img src="/img/mark.svg" alt="" width="24" height="24"></a>
   <h1 id="title">Test with several players</h1>
   <span class="muted small" id="status"></span>
   <span class="grow"></span>
   <label class="small">Players <select id="count"></select></label>
   <button class="btn small" type="button" id="add">Add a player</button>
   <button class="btn small" type="button" id="fresh">New test room</button>
-  <a class="btn small" id="edit" hidden>Errors &amp; settings</a>
+  <a class="btn small" id="edit" data-back hidden>← Errors &amp; settings</a>
 </div>
 <p class="hint muted">Each window is a real player in a private test room. Play a round with all of them. Close a window to test what happens when a player (or the host) leaves, reload one to test reconnecting. Test scores aren't saved to the leaderboard. Errors show up under each player and in the game's error log.</p>
 <div id="msg" role="status"></div>

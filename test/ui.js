@@ -26,7 +26,7 @@ const PAGES = ["/", "/discover", "/developers", "/login", "/report", "/new", "/d
     // 1. Gleicher Kopf und Fuß überall (ohne Anmeldung)
     const anon = await (await browser.newContext()).newPage();
     anon.on("pageerror", (e) => errors.push(anon.url() + " " + e.message));
-    const navOf = () => [...document.querySelectorAll("header.site nav.top a")].map(a => a.getAttribute("href")).join(" ");
+    const navOf = () => [...document.querySelectorAll("header.site nav.top a")].map(a => a.getAttribute("href").replace(/^\/login\?next=.*/, "/login")).join(" "); // Sign in trägt den Rückweg (?next=)
     const footOf = () => [...document.querySelectorAll("footer.site a")].map(a => a.getAttribute("href")).join(" ");
     let nav0, foot0;
     for (const p of ["/", "/discover", "/developers", "/login", "/report", "/new"]) {

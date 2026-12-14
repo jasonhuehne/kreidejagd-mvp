@@ -107,7 +107,7 @@ const ago = UI.ago;
 let limits = { maxBytes: 2 * MB };
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { ...H, ...(opts.headers || {}) } });
-  if (r.status === 401) { location.href = "/login"; throw new Error("not signed in"); }
+  if (r.status === 401) { location.href = UI.loginUrl(); throw new Error("not signed in"); }
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || "That didn't work. Please try again.");
   return d;
