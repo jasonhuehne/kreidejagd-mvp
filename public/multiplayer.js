@@ -50,6 +50,9 @@
  *   room.tally("best")                             // [{ choice, count, voters }] meiste Stimmen zuerst
  *   room.clearSubmissions("answer")                // nur Host; ohne Schlüssel: alle
  *   Multiplayer.keepAwake() / Multiplayer.vibrate(200)  // Handy als Controller: Bildschirm bleibt an, kurze Vibration
+ *   Multiplayer.device                             // { touch, phone, ios, android, landscape, canFullscreen, canVibrate }
+ *   Multiplayer.fullscreen() / fullscreen(false)   // Vollbild nach einem Tippen (nicht auf dem iPhone)
+ *   Multiplayer.orientation("landscape")           // Handy falsch herum: Hinweis "Turn your phone"; im Vollbild festhalten
  *   Multiplayer.join({ as: "spectator" })          // Zuschauer: zählt nicht als Spieler, auch in volle/gestartete Räume
  *   room.isSpectator / room.spectators()
  *   peers()/players(): away: true                  // Verbindung kurz weg oder Tab/Handy im Hintergrund
@@ -747,7 +750,8 @@
     :host { all: initial; font: 14px/1.45 var(--mp-font); color: var(--mp-ink); }
     * { box-sizing: border-box; font-family: inherit; }
     :host(.inline) .ov, :host(.inline) .chat, :host(.inline) .corner { position: absolute; }
-    .ov { position: fixed; inset: 0; display: flex; padding: 16px; background: color-mix(in srgb, #000 45%, transparent); align-items: center; justify-content: center; }
+    .ov { position: fixed; inset: 0; display: flex; background: color-mix(in srgb, #000 45%, transparent); align-items: safe center; justify-content: center; overflow: auto;
+          padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
     .box { background: var(--mp-bg); color: var(--mp-ink); border: 1px solid color-mix(in srgb, var(--mp-ink) 18%, transparent); border-radius: var(--mp-radius);
            overflow: auto; pointer-events: auto; box-shadow: 0 12px 40px rgba(0,0,0,.28); }
     .ov .box { width: min(400px, 100%); max-height: 100%; }
@@ -801,7 +805,10 @@
     /* Bestenliste */
     .score { font: 700 14px/1 ${MONO}; }
     .av.rank { color: var(--mp-ink); background: color-mix(in srgb, var(--mp-ink) 10%, transparent); }
-    .corner { position: fixed; top: 12px; right: 12px; width: min(260px, calc(100vw - 24px)); }
+    .corner { position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); width: min(260px, calc(100vw - 24px)); }
+    .corner .top { cursor: pointer; }
+    .corner.folded .body { display: none; }
+    .corner.folded .top { padding-bottom: 10px; }
     .corner .top { padding: 10px 12px 0; display: flex; justify-content: space-between; align-items: center; }
     .corner h2 { font-size: 15px; margin: 0; }
     .corner .body { padding: 10px; }
@@ -810,9 +817,11 @@
     .tabs button { flex: 1; padding: 6px 8px; font-size: 13px; }
     .tabs button.on { background: var(--mp-accent); color: var(--mp-on-accent); border-color: var(--mp-accent); }
     /* Chat */
-    .chat { position: fixed; bottom: 12px; left: 12px; width: min(300px, calc(100vw - 24px)); background: var(--mp-bg); color: var(--mp-ink); border-radius: var(--mp-radius);
+    .chat { position: fixed; bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--mp-kb, 0px)); left: max(12px, env(safe-area-inset-left)); width: min(300px, calc(100vw - 24px)); background: var(--mp-bg); color: var(--mp-ink); border-radius: var(--mp-radius);
             border: 1px solid color-mix(in srgb, var(--mp-ink) 18%, transparent); box-shadow: 0 8px 24px rgba(0,0,0,.22); overflow: hidden; }
-    @media (max-width: 640px) { .chat { bottom: 58px; } }   /* auf dem Handy über der Leiste "Hosted with …" (unten rechts) */
+    /* Handy: offener Chat über der Hostjam-Plakette (unten rechts); bei offener Tastatur direkt darüber (--mp-kb, siehe chatBox) */
+    @media (max-width: 640px) { .chat.open { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 52px + var(--mp-kb, 0px)); } .chat.open.kb { bottom: calc(8px + var(--mp-kb, 0px)); } }
+    @media (max-height: 500px) { .lines { height: 110px; } }   /* Handy quer: Chat nimmt nicht den halben Bildschirm */
     .chat .head { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; cursor: pointer; font-weight: 700; font-size: 13px;
                   border-bottom: 1px solid color-mix(in srgb, var(--mp-ink) 10%, transparent); }
     .chat:not(.open) { width: auto; min-width: 140px; }   /* zugeklappt nur ein kleiner Knopf, verdeckt weniger vom Spiel */
@@ -824,6 +833,22 @@
     .line b { margin-right: 4px; }
     .line .sys { opacity: .7; font-style: italic; }
     .line a { opacity: .6; font-size: 11px; margin-left: 4px; text-decoration: none; color: inherit; }
+    /* Touch (Handy, Tablet): Felder mit 16 px (sonst zoomt das iPhone beim Antippen hinein) und Tippflächen ab ~44 px */
+    @media (pointer: coarse) {
+      input { font-size: 16px; }
+      button { min-height: 44px; }
+      button.chip { min-height: 40px; padding: 8px 12px; font-size: 13px; }
+      button.ghost { min-height: 40px; min-width: 40px; padding: 8px 10px; }
+      .chat .head { padding: 12px 14px; font-size: 14px; }
+      .tabs button { min-height: 40px; }
+    }
+    @media (max-width: 380px) { .invite { flex-wrap: wrap; } .invite .grow { flex-basis: 50%; } }
+    .ov.turn { background: var(--mp-bg); color: var(--mp-ink); text-align: center; }
+    .turnbox { display: grid; gap: 14px; justify-items: center; }
+    .turnicon { font-size: 44px; animation: mp-turn 1.6s ease-in-out infinite; }
+    .turntext { font-size: 18px; font-weight: 700; }
+    @keyframes mp-turn { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(90deg); } }
+    @media (prefers-reduced-motion: reduce) { .turnicon { animation: none; } }
     .badge { background: var(--mp-accent); color: var(--mp-on-accent); border-radius: 99px; padding: 1px 7px; font-size: 11px; }
   `;
 
@@ -881,6 +906,14 @@
           input, el("button", { type: "submit", className: "primary", part: "chat-send" }, "Send"))));
     box.style.pointerEvents = "auto";
     root.append(box);
+    // Handy-Tastatur: das Chatfeld rückt über die Tastatur statt darunter zu verschwinden (visualViewport = sichtbarer Teil)
+    const vv = global.visualViewport;
+    const onVv = () => {
+      const kb = opts.container || !vv ? 0 : Math.max(0, Math.round(global.innerHeight - vv.height - vv.offsetTop));
+      host.style.setProperty("--mp-kb", kb > 60 ? kb + "px" : "0px");
+      box.classList.toggle("kb", kb > 60);
+    };
+    if (vv) { vv.addEventListener("resize", onVv); vv.addEventListener("scroll", onVv); }
     const report = (global.HOST_INFO || {}).report;
     function line(m) {
       if (m.system) return el("div", { className: "line" }, el("span", { className: "sys" }, m.text));
@@ -904,7 +937,7 @@
     // Game settings "nur in der Lobby": Chat verschwindet, sobald das Spiel startet, und kommt in der nächsten Lobby wieder
     const lobbyOnly = () => { if (room.settings && room.settings.chat === "lobby") host.style.display = room.lobby && room.lobby.started ? "none" : ""; };
     const offLobby = room.onLobby ? room.onLobby(lobbyOnly) : null; lobbyOnly();
-    return { element: host, open() { if (!open) box.querySelector(".head").click(); }, remove() { off(); if (typeof offLobby === "function") offLobby(); host.remove(); } };
+    return { element: host, open() { if (!open) box.querySelector(".head").click(); }, remove() { off(); if (typeof offLobby === "function") offLobby(); if (vv) { vv.removeEventListener("resize", onVv); vv.removeEventListener("scroll", onVv); } host.remove(); } };
   }
 
   // ---------- Lobby ----------
@@ -1117,9 +1150,14 @@
     drawTabs();
     let box;
     if (corner) {
-      box = el("div", { className: "box corner", role: "region", "aria-label": "Leaderboard", part: "leaderboard" },
-        el("div", { className: "top" }, el("h2", { part: "leaderboard-title" }, title),
-          always ? null : el("button", { type: "button", className: "ghost x", "aria-label": "Close", on: { click: close } }, "✕")),
+      // Kopf antippen klappt die Liste ein und aus; auf Handys (schmal oder quer) startet sie eingeklappt, damit sie nicht das Spiel verdeckt
+      const small = global.matchMedia && global.matchMedia("(max-width: 640px), (max-height: 500px)").matches;
+      const fold = el("button", { type: "button", className: "ghost", "aria-label": "Show or hide the leaderboard", "aria-expanded": String(!small),
+        on: { click: (e) => { e.stopPropagation(); const f = box.classList.toggle("folded"); fold.setAttribute("aria-expanded", String(!f)); fold.textContent = f ? "▸" : "▾"; } } }, small ? "▸" : "▾");
+      box = el("div", { className: "box corner" + (small ? " folded" : ""), role: "region", "aria-label": "Leaderboard", part: "leaderboard" },
+        el("div", { className: "top", on: { click: (e) => { if (!e.target.closest("button")) fold.click(); } } },
+          el("h2", { part: "leaderboard-title" }, title),
+          el("span", {}, fold, always ? null : el("button", { type: "button", className: "ghost x", "aria-label": "Close", on: { click: close } }, "✕"))),
         el("div", { className: "body" }, tabs, list));
       root.append(box);
     } else {
@@ -1190,5 +1228,65 @@
   // Kurze Vibration (z. B. "du bist dran"). iPhones können das im Browser nicht: dann passiert nichts.
   function vibrate(pattern = 80) { try { return !!(global.navigator && navigator.vibrate && navigator.vibrate(pattern)); } catch { return false; } }
 
-  global.Multiplayer = { join, lobby, chatBox, leaderboard, leaderboardBox, keepAwake, vibrate, random: seededRandom, shuffle: (arr, seed) => shuffleWith(arr, seededRandom(seed)), UI_DEFAULTS };
+  // ---------- Handyspiele ----------
+  // Multiplayer.device: was das Gerät kann, z. B. Touch-Knöpfe nur auf Touch-Geräten zeigen
+  const mq = (q) => !!(global.matchMedia && global.matchMedia(q).matches);
+  const device = {
+    get touch() { return mq("(pointer: coarse)") || (global.navigator && navigator.maxTouchPoints > 0) || false; },
+    get phone() { return this.touch && Math.min(screen.width, screen.height) < 600; },
+    get ios() { const n = global.navigator || {}; return /iPhone|iPad|iPod/.test(n.userAgent || "") || (n.platform === "MacIntel" && n.maxTouchPoints > 1); },
+    get android() { return /Android/.test((global.navigator || {}).userAgent || ""); },
+    get landscape() { return global.innerWidth > global.innerHeight; },
+    get canFullscreen() { return !!(document.fullscreenEnabled || document.webkitFullscreenEnabled); },
+    get canVibrate() { return !!(global.navigator && navigator.vibrate) && !this.ios; },
+  };
+  const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  let wantedOrientation = null;
+  const lockOrientation = () => { if (wantedOrientation && fsElement() && screen.orientation && screen.orientation.lock) screen.orientation.lock(wantedOrientation).catch(() => {}); };
+  // Vollbild (Android, Tablets, Desktop; iPhone-Safari kann es nicht): nur nach einem Tippen/Klick aufrufen.
+  // fullscreen() = an, fullscreen(false) = aus. Liefert true, wenn das Spiel danach im Vollbild ist.
+  async function fullscreen(on = true, elem = document.documentElement) {
+    try {
+      if (on && !fsElement()) {
+        if (elem.requestFullscreen) await elem.requestFullscreen({ navigationUI: "hide" });
+        else if (elem.webkitRequestFullscreen) elem.webkitRequestFullscreen();
+        else return false;
+        lockOrientation();
+      } else if (!on && fsElement()) {
+        if (document.exitFullscreen) await document.exitFullscreen(); else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      }
+    } catch { return false; }
+    return !!fsElement() === !!on;
+  }
+  // Ausrichtung, für die das Spiel gebaut ist ("landscape" | "portrait"; null = aus). Auf Handys erscheint
+  // "Turn your phone", solange es falsch herum gehalten wird; im Vollbild wird die Ausrichtung festgehalten, wo der Browser es kann.
+  let turnHint = null;
+  function orientation(want) {
+    wantedOrientation = want === "landscape" || want === "portrait" ? want : null;
+    const check = () => {
+      if (!wantedOrientation || !document.body) { if (turnHint) turnHint.host.style.display = "none"; return; }
+      const wrong = device.touch && (wantedOrientation === "landscape") !== device.landscape;
+      if (wrong && !turnHint) {
+        turnHint = mount("__mp_turn", 2147483646);
+        turnHint.root.append(el("div", { className: "ov turn", role: "alert", part: "turn-hint" },
+          el("div", { className: "turnbox" }, el("div", { className: "turnicon", "aria-hidden": "true" }, "📱↻"), el("div", { className: "turntext" }))));
+        turnHint.host.style.pointerEvents = "auto";
+      }
+      if (turnHint) {
+        turnHint.root.querySelector(".turntext").textContent = wantedOrientation === "landscape" ? "Turn your phone sideways to play" : "Turn your phone upright to play";
+        turnHint.host.style.display = wrong ? "" : "none";
+      }
+    };
+    if (!orientation.bound) {
+      orientation.bound = true;
+      global.addEventListener("resize", check);
+      global.addEventListener("orientationchange", check);
+      document.addEventListener("fullscreenchange", lockOrientation);
+    }
+    if (document.body) check(); else document.addEventListener("DOMContentLoaded", check, { once: true });
+    if (wantedOrientation) lockOrientation(); else if (screen.orientation && screen.orientation.unlock) try { screen.orientation.unlock(); } catch { /* egal */ }
+    return () => orientation(null);
+  }
+
+  global.Multiplayer = { join, lobby, chatBox, leaderboard, leaderboardBox, keepAwake, vibrate, device, fullscreen, orientation, random: seededRandom, shuffle: (arr, seed) => shuffleWith(arr, seededRandom(seed)), UI_DEFAULTS };
 })(window);
