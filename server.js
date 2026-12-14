@@ -258,7 +258,7 @@ function subdomainOf(req) {
 const isAdmin = (user) => !!user && (CONFIG.adminEmails.includes(user.email) || (CONFIG.devMode && user.role === "admin"));
 
 // Nach dem Login zurück zur Seite, von der man kam (nur eigene Seiten, z. B. /neu)
-const safeNext = (n) => (typeof n === "string" && (/^\/[a-z0-9-]*$/.test(n) || /^\/dashboard\?welcome(=[a-z]+)?$/.test(n) || /^\/connect\?req=[A-Za-z0-9_-]{10,64}$/.test(n) || /^\/(games\/[a-z0-9-]{1,30}|u\/[A-Za-z0-9_]{1,20})(#comments)?$/.test(n)) ? n : null);
+const safeNext = (n) => (typeof n === "string" && (/^\/[a-z0-9-]*$/.test(n) || /^\/dashboard\?welcome(=[a-z]+)?$/.test(n) || /^\/connect\?req=[A-Za-z0-9_-]{10,64}$/.test(n) || /^\/(games\/[a-z0-9-]{1,30}|u\/[A-Za-z0-9_]{1,20})(#comments)?$/.test(n) || /^\/games\/[a-z0-9-]{1,30}\/edit$/.test(n)) ? n : null);
 
 // Einfaches Zählfenster gegen Missbrauch (pro Schlüssel, z. B. IP oder Nutzer)
 const windows = new Map();
@@ -600,7 +600,7 @@ const OFFLINE_TEXT = {
   private: [404, "This game is private", "Only people with the creator's secret link can play it. Ask them to send you the link."],
   missing: [404, "Game not found", "This game doesn't exist (anymore). Maybe the link has a typo?"],
 };
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const { esc } = require("./lib/html");
 const SAD_MASCOT = fs.readFileSync(path.join(PUBLIC_DIR, "img", "mascot-sad.svg"), "utf8").replace("<svg ", '<svg width="96" height="96" ');
 function sendOffline(req, res, reason) {
   let [status, title, text] = OFFLINE_TEXT[reason] || OFFLINE_TEXT.blocked;

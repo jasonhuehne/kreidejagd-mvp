@@ -5,19 +5,14 @@
 (function (global) {
   "use strict";
   const el = UI.el;
-  const H = { "x-requested-with": "app" };
   const SITE = document.title.split("–").pop().trim() || "Hostjam";
   const TITLES = { name: "Your name", ai: "Connect your AI", game: "First game", plan: "What's free" };
 
   let dlg = null, me = null, ob = null, idx = 0, poll = null, opts = {};
   const $ = (s) => dlg.querySelector(s);
 
-  async function api(path, o = {}) {
-    const r = await fetch(path, { ...o, headers: { ...H, ...(o.headers || {}) } });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(d.error || "That didn't work. Please try again."), { status: r.status });
-    return d;
-  }
+  // Shared API helper (ui.js). Public page: no sign-in redirect, 401 is handled where it happens.
+  function api(path, opts = {}) { return UI.api(path, { signIn: false, ...opts }); }
   const post = (body) => api("/api/onboarding", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
   function build() {

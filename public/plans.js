@@ -1,10 +1,9 @@
 // Plan comparison (Free vs Pro) shared by the dashboard and the account page. Values come from /api/me (lib/limits.js).
 (function (global) {
   "use strict";
-  const MB = 1048576;
-  const size = (b) => b >= MB ? (b / MB).toFixed(b >= 100 * MB ? 0 : 1).replace(/\.0$/, "") + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
-  const big = (b) => b >= 1024 * MB ? (b / 1024 / MB).toFixed(0) + " GB" : size(b);
-  const num = (n) => Number(n || 0).toLocaleString("en-US");
+  const size = UI.size; // shared in ui.js
+  const big = UI.big;
+  const num = UI.num;
   const yes = (v) => (v ? "✓" : "–");
 
   function rows(p) {

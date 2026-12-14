@@ -151,6 +151,28 @@
     catch { toast("Couldn't copy. Select the text and copy it yourself.", "err"); return false; }
   }
 
+  // ---------- Talking to our API ----------
+  // api(path, opts): fetch with the app header, JSON in and out. A string body is sent as JSON unless the caller sets a
+  // content-type. Errors throw with the server's message and .status. Signed out (401) sends people to the sign-in page
+  // and back here afterwards; public pages pass { signIn: false } and handle 401 themselves.
+  async function api(path, opts = {}) {
+    const { signIn = true, ...init } = opts;
+    const headers = { "x-requested-with": "app", ...(typeof init.body === "string" ? { "content-type": "application/json" } : {}), ...(init.headers || {}) };
+    const r = await fetch(path, { ...init, headers });
+    if (r.status === 401 && signIn) {
+      if (!document.documentElement.dataset.signingOut) location.href = "/login?next=" + encodeURIComponent(location.pathname);
+      throw Object.assign(new Error("Please sign in."), { status: 401 });
+    }
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(d.error || "That didn't work. Please try again."), { status: r.status });
+    return d;
+  }
+  // Numbers and sizes the same way on every page
+  const MB = 1024 * 1024;
+  const size = (b) => b >= MB ? (b / MB).toFixed(b >= 100 * MB ? 0 : 1).replace(/\.0$/, "") + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
+  const big = (b) => b >= 1024 * MB ? (b / 1024 / MB).toFixed(0) + " GB" : size(b);
+  const num = (n) => Number(n || 0).toLocaleString("en-US");
+
   // ---------- Loading and error states for whole sections ----------
   // loading(): three pixel blocks + text while data comes. loadError(): what went wrong + "Try again".
   // load(node, fn): both together. fn fills the node; if it throws, the error card with retry appears.
@@ -416,5 +438,5 @@
     return { refresh: mark, select: (hash) => { const a = links().find(l => l.hash === hash); if (a) { held = a; releaseAt = Date.now() + 900; set(a); } } };
   }
 
-  global.UI = { beta, teaser, sectionNav, lamp, typeTag, loading, loadError, load, errorText, thumb, el, ago, plural, gameCard, avatar, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, qrDialog, me, toastAfterReload, feedback };
+  global.UI = { api, size, big, num, beta, teaser, sectionNav, lamp, typeTag, loading, loadError, load, errorText, thumb, el, ago, plural, gameCard, avatar, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, qrDialog, me, toastAfterReload, feedback };
 })(window);
