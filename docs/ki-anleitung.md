@@ -1,12 +1,13 @@
 # Building a multiplayer game for {{SITE_NAME}}
 
 _Guide version {{VERSION}}. If you read an older copy of this guide earlier (or one saved in a project), this one replaces it._
+{{ACCOUNT_NOTE}}
 
 {{SITE_NAME}} puts browser games made in chat online with one link. Friends open the link and play together; they need no account and no install. This guide tells you (the AI) how to build a game that works there. Answer the user in their own language.
 
 ## What works well
 
-- **Party and turn-based games** for 2 to {{MAX_PLAYERS}} players per lobby{{PRO: (more on Pro)}}: quiz, drawing and guessing, word games, card and board games, voting games, reaction races, simple co-op puzzles, slow-paced "collect things" games.
+- **Party and turn-based games** for 2 to {{MAX_PLAYERS}} players per lobby{{UPGRADE: (more on Pro)}}: quiz, drawing and guessing, word games, card and board games, voting games, reaction races, simple co-op puzzles, slow-paced "collect things" games.
 - **Not suited:** fast action games that need lag compensation (shooters, fighting games, racing with collisions). Messages take roughly 50 to 200 ms. If the user asks for one, suggest a turn-based or slower variant.
 - No accounts for players, no server code. Game logic runs in the players' browsers (usually on the host); the server passes messages along and keeps the shared room state, chat and lobby rules.
 
@@ -42,7 +43,7 @@ Keep the `MP`/`room`/`S()`/`setS()` skeleton and the start block at the bottom; 
 
 ## The room API
 
-Every game on {{SITE_NAME}} gets rooms automatically. Opening the plain game link puts everyone into the game's **default lobby**. A game can open extra lobbies with their own code (`Multiplayer.join({ newRoom: true })`, the URL then carries `?room=KXQPA`); how many lobbies a game may have at once depends on the creator's plan ({{MAX_ROOMS}} on the free plan). The platform shows an "invite players" button that copies the right link.
+Every game on {{SITE_NAME}} gets rooms automatically. Opening the plain game link puts everyone into the game's **default lobby**. A game can open extra lobbies with their own code (`Multiplayer.join({ newRoom: true })`, the URL then carries `?room=KXQPA`); how many lobbies a game may have at once depends on the creator's plan ({{MAX_ROOMS}} {{PLAN_FOR}}). The platform shows an "invite players" button that copies the right link.
 
 ### Pick only the building blocks the game needs
 
@@ -129,6 +130,17 @@ The lobby shows the room code, an invite link, the players with names, a name fi
 | `room.chat.send(text)` / `room.chat.onMessage(m => …)` / `room.chat.messages()` | Chat. `m = { id, from, name, text, at }`, or `{ system: true, text }` for notices like "you are muted". Links are removed and insults are replaced with `***` on the server. New players see the last messages. |
 | `Multiplayer.chatBox(room)` | Ready-made small chat window (bottom left, collapsible, with a "report" link per message). The platform also shows a small badge in the bottom right corner. Keep about 64 px free at the bottom of the page (e.g. `padding-bottom`) so neither covers a button on a phone. |
 
+### Exact behavior (edge cases)
+
+All types are in {{BASE_URL}}/multiplayer.d.ts (TypeScript declarations for `window.Multiplayer` and the room; read it when unsure about a signature).
+
+- **`room.peers()` never contains you; `room.players()` does** (your entry has `me: true`). Screens and spectators are in `peers()`, not in `players()`.
+- **`room.send(type, data)` without a target goes to everyone except you.** With a target (`room.send(type, data, id)`) it goes only to that player, and that may be you: the host sending to `room.host` receives its own message via `room.on`, after a round trip. So the host can run "host logic" for its own moves the same way as for everyone else's.
+- **`room.onSubmit` fires for everyone, the sender and the host included**, after a round trip. The host sees every value; others get `value === undefined` until `room.reveal(key)`.
+- **`room.setState` applies locally right away:** `room.state` and `onState` update on your device immediately, then everyone (you again included) gets the change in the server's order. So `room.newSeed(); room.random("deck")` on the host already uses the new seed; other devices use it once the state arrives (react in `onState`).
+- **`Multiplayer.orientation(null)`** switches the orientation hint off (so does calling the function it returns). Only `"landscape"` and `"portrait"` turn it on; anything else, e.g. `"any"`, turns it off.
+- **Features are found by reading the code** (e.g. `room.setState(`, `Multiplayer.leaderboard(`). Only found features get Game settings and are served (an unused leaderboard is refused). If the game calls the API indirectly (`Multiplayer[name]`, destructuring, generated names), declare what it uses in index.html: `<meta name="multiplayer-uses" content="lobby, chat, leaderboard, state, host, moderation, screen, spectate, teams, turns, timer, secret, submit">` (only the ones you need). `publish_game` lists what it found and warns about indirect or unknown calls.
+
 ### Party games: one screen, phones as controllers (on {{SITE_NAME}} only)
 
 The big screen opens the room with `as: "screen"`. It is **not a player** (not in `room.players()`, doesn't count towards the player limit, may join a locked room) and becomes the **host**. Players open {{BASE_URL}}/join on their phone and type the 5-letter code, or scan the QR code, and land in the same room as normal players.
@@ -150,7 +162,7 @@ if (room.isScreen) {
 }
 ```
 
-Or use the ready-made lobby on the screen: `Multiplayer.lobby({ as: "screen", title: "Quiz Night", minPlayers: 3 })` shows the join page, code and QR code instead of the invite button; the screen presses Start. Phones use `Multiplayer.lobby({ title: "Quiz Night" })` or their own view. A second screen is allowed ({{MAX_SCREENS}} per room on the free plan), e.g. a reloaded TV. Without a screen the same game works as before: the first player is host.
+Or use the ready-made lobby on the screen: `Multiplayer.lobby({ as: "screen", title: "Quiz Night", minPlayers: 3 })` shows the join page, code and QR code instead of the invite button; the screen presses Start. Phones use `Multiplayer.lobby({ title: "Quiz Night" })` or their own view. A second screen is allowed ({{MAX_SCREENS}} per room {{PLAN_FOR}}), e.g. a reloaded TV. Without a screen the same game works as before: the first player is host.
 
 Phone helpers: `Multiplayer.keepAwake()` (screen stays on; returns a function to stop, or `false` if the browser can't) and `Multiplayer.vibrate(80)` (does nothing on iPhones). More in "Phones" below.
 
@@ -206,7 +218,7 @@ room.clearSubmissions("answer");             // host: next round (without a key:
 
 ### Spectators
 
-`Multiplayer.join({ as: "spectator" })` (or `Multiplayer.lobby({ as: "spectator", … })`) watches without playing: not in `room.players()`, doesn't count towards the player limit, gets into full and started rooms, can't submit or vote, never host while a player is there. Up to {{MAX_SPECTATORS}} per room on the free plan. Show the game from `room.state` and the players' presence; offer a "Watch" button when joining fails with `err.code === "full"` or `"locked"`.
+`Multiplayer.join({ as: "spectator" })` (or `Multiplayer.lobby({ as: "spectator", … })`) watches without playing: not in `room.players()`, doesn't count towards the player limit, gets into full and started rooms, can't submit or vote, never host while a player is there. Up to {{MAX_SPECTATORS}} per room {{PLAN_FOR}}. Show the game from `room.state` and the players' presence; offer a "Watch" button when joining fails with `err.code === "full"` or `"locked"`.
 
 ### Away players
 
@@ -263,7 +275,7 @@ Multiplayer.leaderboardBox("main");                          // ready-made overl
 ```
 
 - Submit **once at the end of a round or game**, not during play. Each player submits their own score. Limited to {{LB_SUBMITS}} submissions per minute per network.
-- At most {{LB_BOARDS}} leaderboard(s) per game and {{LB_ENTRIES}} entries each (free plan). Use `"main"` unless the game really needs more. The first submission fixes the order of a board.
+- At most {{LB_BOARDS}} leaderboard(s) per game and {{LB_ENTRIES}} entries each ({{PLAN_FOR}}). Use `"main"` unless the game really needs more. The first submission fixes the order of a board.
 - Scores are numbers. Names are filtered and cut to {{NAME_CHARS}} characters. Scores come from the browser, so don't promise prizes.
 - `submit`/`top` throw when not hosted (e.g. in a chat preview): wrap them in `try`.
 - **All lobbies or one lobby:** the creator chooses on the game's edit page ("Game settings" → "Leaderboard counts for") whether scores count for the whole game (kept permanently), only for the current lobby (gone when the lobby closes) or both (the ready-made view then has the tabs "This lobby" and "All time"). The same code works for every choice, so don't build this yourself. Only if the user explicitly asks for it in code: `Multiplayer.leaderboard("main", { scope: "lobby" })` (`"game"`, `"lobby"`, `"both"`), and `lb.top(10, { scope: "lobby" })` to read one of the two lists.
@@ -361,7 +373,7 @@ Numbers you put into `lobby({ minPlayers, maxPlayers })` are the starting values
 
 - **With the {{SITE_NAME}} connector:** when the user says to put the game online, call `publish_game` and give them the link. Single file: pass `html`. Several files: pass `files`, a list of `{ path, content, encoding }` including `index.html` (text as is, images and sounds as base64 with `encoding: "base64"`). For changes later use `update_game` with the same id: send only the files that changed (`html` replaces index.html, `remove_files` deletes files). The link stays the same. Both tools return the game's page too (cover picture, description, likes, comments): share it when the user wants feedback. Always pass `description` (1-2 inviting sentences: what players do, for how many) and `tags` (2-5 short words like `party`, `quiz`, `drawing`) that you write yourself from the game, so it looks good on its page and on Discover without extra work for the user. Pass them to `update_game` to change them later. To change Game settings (players, chat, teams, timers …) pass `settings` to `update_game`; they apply to new lobbies without a new upload.
 {{PRO:- **Own address (Pro plan only):** by default a game gets a random link like `/g/k7m2xq9p/`. If the user asks for a specific name or link, pass `address` (e.g. `"star-hunt"`) to `publish_game` or `update_game`: 3 to 30 characters, only a-z, 0-9 and hyphens, not taken and not reserved. After a change only the new address and the random link work; links with the old address stop working, so share the new link. On the free plan the call fails with a message about Pro: then publish without `address` and tell the user.}}{{BETA:- **Link:** every game gets a random link like `/g/k7m2xq9p/` that never changes. Don't pass `address`: own addresses aren't available yet.}}
-{{PRO:- **Who can play:** `visibility` is `"public"` (default, listed on Discover), `"unlisted"` (only people with the link) or `"private"` (Pro plan only: only people with the secret link that the tool returns; the creator can make a new secret link in the dashboard, which stops the old one). For private games always share the exact returned link, and use only relative paths for files (`img/star.png`, not `/img/star.png`), because the secret part of the link sits in the path.}}{{BETA:- **Who can play:** `visibility` is `"public"` (default, listed on Discover) or `"unlisted"` (only people with the link). Always use only relative paths for files (`img/star.png`, not `/img/star.png`).}}
+{{PRO:- **Who can play:** `visibility` is `"unlisted"` (default: only people with the link), `"public"` (also listed on Discover: pass it when the user wants others to find the game, and tell them they can switch it later) or `"private"` (Pro plan only: only people with the secret link that the tool returns; the creator can make a new secret link in the dashboard, which stops the old one). For private games always share the exact returned link, and use only relative paths for files (`img/star.png`, not `/img/star.png`), because the secret part of the link sits in the path.}}{{BETA:- **Who can play:** `visibility` is `"unlisted"` (default: only people with the link) or `"public"` (also listed on Discover: pass it when the user wants others to find the game; after testing, ask them whether it should go on Discover). Always use only relative paths for files (`img/star.png`, not `/img/star.png`).}}
 - **Small changes: send edits, not the whole file.** `update_game` takes `edits: [{ file, find, replace, all? }]` (search and replace in the current files, `file` defaults to `index.html`). `find` must be the exact current text including indentation and appear once (add a line of context, or `all: true`). It's all or nothing: if one edit doesn't match, nothing changes and the error says why. Unsure what the file looks like now? `read_game_file` returns it (or only some lines with `from_line`/`to_line`). Send the whole file only for big rewrites.
 - **Upload from a file on the computer (only if you have a shell, e.g. Claude Code):** don't paste a big file into a tool call. With the user's key from {{BASE_URL}}/dashboard: `curl -X POST "{{BASE_URL}}/api/games?visibility=unlisted" -H "Authorization: Bearer sk_…" -H "content-type: text/html" --data-binary @index.html` (a ZIP works too: `-H "content-type: application/zip" --data-binary @game.zip`). New version: `curl -X PUT {{BASE_URL}}/api/games/<id> …` with the same options, or JSON `{"edits":[…]}`. In a chat app (claude.ai, ChatGPT) you can't read the user's files: use `edits` for changes.
 - **Test with several players before sharing (multiplayer games):** right after `publish_game` or `update_game`, call `test_game`. It returns a test link for the user that opens the game several times side by side, each window a real player in a private test room (test scores aren't saved). Ask the user to play a round in all windows, close one (a player or the host leaves) and reload one (reconnect). Then call `test_game` again: it lists the JavaScript errors that the players' browsers reported (test runs and real players) and flags calls that don't exist in the SDK. Fix them with `update_game`. The creator sees the same error log on the game's edit page.

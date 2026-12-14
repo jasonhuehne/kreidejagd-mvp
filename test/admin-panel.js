@@ -48,7 +48,7 @@ const wait = (ms) => new Promise(r => setTimeout(r, ms));
 
     // ---------- 1. Audit-Log ----------
     const key = (await (await fetch(APP + "/api/key", { method: "POST", headers: as(dev) })).json()).apiKey;
-    const game = await (await fetch(`${APP}/api/games?title=Star%20Hunt`, { method: "POST", headers: { authorization: "Bearer " + key, "content-type": "text/html" }, body: FIXTURE })).json();
+    const game = await (await fetch(`${APP}/api/games?visibility=public&title=Star%20Hunt`, { method: "POST", headers: { authorization: "Bearer " + key, "content-type": "text/html" }, body: FIXTURE })).json();
     assert.equal((await fetch(`${APP}/api/games/${game.id}`, { method: "PUT", headers: { authorization: "Bearer " + key, "content-type": "text/html" }, body: FIXTURE })).status, 200);
     assert.equal((await fetch(`${APP}/api/games/${game.id}`, { method: "PATCH", headers: as(dev), body: JSON.stringify({ title: "Star Hunt 2", visibility: "unlisted" }) })).status, 200);
     assert.equal((await adm(boss, `users/${devId}`, { action: "plan", plan: "pro" })).status, 200);

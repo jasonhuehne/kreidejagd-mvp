@@ -59,8 +59,8 @@ const ld = (html) => [...html.matchAll(/<script type="application\/ld\+json">([\
     r = await fetch(B + "/api/profile", { method: "PUT", headers: { ...me, "content-type": "application/json" }, body: JSON.stringify({ handle: "pixel_fox", bio: "I make quiz games." }) });
     assert.equal(r.status, 200, await r.text());
     const html = `<!doctype html><title>Quiz Night</title><meta name="description" content="A fast quiz for friends."><body><h1>Quiz</h1><script>Multiplayer.join();</script></body>`;
-    const game = await (await fetch(B + "/api/games", { method: "POST", headers: { ...me, "content-type": "text/html" }, body: html })).json();
-    const hidden = await (await fetch(B + "/api/games", { method: "POST", headers: { ...me, "content-type": "text/html" }, body: html.replace("Quiz Night", "Secret Quiz") })).json();
+    const game = await (await fetch(B + "/api/games?visibility=public", { method: "POST", headers: { ...me, "content-type": "text/html" }, body: html })).json();
+    const hidden = await (await fetch(B + "/api/games?visibility=public", { method: "POST", headers: { ...me, "content-type": "text/html" }, body: html.replace("Quiz Night", "Secret Quiz") })).json();
     r = await fetch(`${B}/api/games/${hidden.id}`, { method: "PATCH", headers: { ...me, "content-type": "application/json" }, body: JSON.stringify({ visibility: "unlisted" }) });
     assert.equal(r.status, 200, await r.text());
 

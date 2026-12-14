@@ -57,7 +57,7 @@ const call = (cookie, p, body, method = "POST") => fetch(APP + p, { method: body
     const boss = await login("jason@example.com");
     const dev = await login("dev@example.com");
     const key = (await (await fetch(APP + "/api/key", { method: "POST", headers: as(dev) })).json()).apiKey;
-    const upload = async (title) => (await fetch(`${APP}/api/games?title=${encodeURIComponent(title)}`, { method: "POST", headers: { authorization: "Bearer " + key, "content-type": "text/html" }, body: FIXTURE })).json();
+    const upload = async (title) => (await fetch(`${APP}/api/games?visibility=public&title=${encodeURIComponent(title)}`, { method: "POST", headers: { authorization: "Bearer " + key, "content-type": "text/html" }, body: FIXTURE })).json();
     const g1 = await upload("Jam Star"), g2 = await upload("Secret Star");
     const patch = (g, body) => call(dev, `/api/games/${g.id}`, body, "PATCH");
 

@@ -55,7 +55,7 @@
           <span class="btn small primary open">Connect your AI</span></summary>
         <div class="body">
           <ol class="muted steps">
-            <li>In Claude: <strong>Settings → Connectors → Add custom connector</strong>. In ChatGPT (paid plans) or Gemini it works the same way.</li>
+            <li>In Claude: <strong>Settings → Connectors → Add custom connector</strong>, name it <strong>{{SITE_NAME}}</strong>. In ChatGPT (paid plans) or Gemini it works the same way.</li>
             <li>Paste this address: <span class="mono" id="mcpUrl"></span> <button class="btn small" id="copyMcp" type="button">Copy</button></li>
             <li>Click <strong>Connect</strong> and allow access. That's it.</li>
           </ol>
@@ -82,8 +82,8 @@
           <div class="drop" id="drop">
             <span class="txt"><strong>Drop your game here</strong><span class="muted small"><button type="button" class="pick" id="pickFile">choose file</button> or <button type="button" class="pick" id="pickFolder">choose folder</button><span class="beta-hide"> · max <span id="maxMb">20 MB</span></span></span></span>
             <select id="vis" aria-label="Who can find it">
+              <option value="unlisted" selected>Only people with the link</option>
               <option value="public">Everyone (on Discover)</option>
-              <option value="unlisted">Only people with the link</option>
               <option value="private" disabled>🔒 Private (secret link) · Pro</option>
             </select>
             <input type="file" id="file" accept=".html,.htm,.zip,text/html,application/zip" hidden>

@@ -146,6 +146,40 @@ function typo(room) { room.sendd("x"); }
     await edit.click("#errors button:has-text('Clear list')");
     await edit.waitForSelector("#noErrors");
     ok("Edit-Seite zeigt Fehler und „Test with 3 players“, Liste lässt sich leeren");
+    // 5. Guide mit den Grenzen des Kontos, Typen-Datei, Funktionsliste per <meta>, Hinweise beim Hochladen
+    const freeGuide = textOf(await client.callTool({ name: "get_game_guide", arguments: {} }));
+    assert.match(freeGuide, /limits of the signed-in user's account/);
+    assert.match(freeGuide, /2 to 8 players per lobby/);
+    assert.match(freeGuide, /multiplayer\.d\.ts/);
+    assert.ok(!/\{\{/.test(freeGuide), "keine Platzhalter übrig");
+    const adm = { cookie: owner.cookie, "content-type": "application/json", "x-requested-with": "app" };
+    const otherId = (await (await fetch(BASE + "/api/admin/users", { headers: adm })).json()).users.find((u) => u.email === "other@example.com").id;
+    assert.strictEqual((await fetch(`${BASE}/api/admin/users/${otherId}`, { method: "POST", headers: adm, body: JSON.stringify({ action: "plan", plan: "pro" }) })).status, 200);
+    const proKey = (await (await fetch(BASE + "/api/key", { method: "POST", headers: { cookie: other.cookie, "x-requested-with": "app" } })).json()).apiKey;
+    const pc = new Client({ name: "test-pro", version: "1.0.0" });
+    await pc.connect(new StreamableHTTPClientTransport(new URL(BASE + "/mcp"), { requestInit: { headers: { authorization: "Bearer " + proKey } } }));
+    const proGuide = textOf(await pc.callTool({ name: "get_game_guide", arguments: {} }));
+    assert.match(proGuide, /2 to 32 players per lobby/);
+    assert.ok(!/more on Pro/.test(proGuide), "Pro-Konto: kein Upgrade-Hinweis");
+    if (process.env.BETA_MODE === "0") assert.ok(/more on Pro/.test(freeGuide) && !/more on Pro/.test(proGuide), "ohne Beta: Upgrade-Hinweis nur für Free");
+    else assert.ok(!/\bPro\b/.test(freeGuide) && !/\bPro\b/.test(proGuide), "Beta: Pro wird im Guide nie erwähnt");
+    const proTools = (await pc.listTools()).tools;
+    assert.match(proTools.find((t) => t.name === "publish_game").description, /Limits of this account: multiplayer games 100 MB|Limits of this account/);
+    await pc.close();
+    // /guide.md ohne Konto bleibt allgemein
+    const pubGuide = await (await fetch(BASE + "/guide.md")).text();
+    assert.ok(!/signed-in user's account/.test(pubGuide));
+    const dts = await fetch(BASE + "/multiplayer.d.ts");
+    assert.strictEqual(dts.status, 200);
+    assert.match(dts.headers.get("content-type"), /text\/plain/);
+    assert.match(await dts.text(), /players\(\): Peer\[\];/);
+    const declared = await client.callTool({ name: "publish_game", arguments: { html: `<!doctype html><html><head><title>Declared</title><meta name="multiplayer-uses" content="leaderboard, votes"></head><body><script>Multiplayer["jo" + "in"]().then((room) => room.sendd && 0);</script></body></html>` } });
+    const dt = textOf(declared);
+    assert.match(dt, /Features found in the code: leaderboard, submit/);
+    assert.match(dt, /Code check: .*room\.sendd/s);
+    assert.match(dt, /calls Multiplayer indirectly/);
+    ok("Guide mit Konto-Grenzen (Free 8, Pro 32), multiplayer.d.ts, <meta multiplayer-uses>, Code-Hinweise beim Hochladen");
+
     assert.deepStrictEqual(errs.filter((m) => !/boom from tester 2/.test(m)), []);
   } finally {
     await browser.close();

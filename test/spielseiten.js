@@ -73,7 +73,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
     const html = `<!doctype html><html><head><title>Star Hunt</title><meta name="description" content="Catch stars."></head>
       <body style="background:#123;color:#fff"><h1>STAR HUNT</h1><p>Press start</p><script>Multiplayer.join().then(r => window.room = r);</script></body></html>`;
-    let r = await fetch(B + "/api/games", { method: "POST", headers: { ...creator, "content-type": "text/html" }, body: html });
+    let r = await fetch(B + "/api/games?visibility=public", { method: "POST", headers: { ...creator, "content-type": "text/html" }, body: html });
     const game = await r.json();
     assert.equal(r.status, 201);
     assert.equal(game.page, `${B}/games/${game.id}`);
