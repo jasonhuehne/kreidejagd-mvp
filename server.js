@@ -567,9 +567,9 @@ a{display:inline-block;color:#1c2420;font-weight:600;text-decoration:none;border
 // Nur für Browser, die eine Seite wollen (GET + Accept: text/html). API, Skripte und Bilder bekommen weiter kurze Antworten.
 const wantsHtml = (req) => (req.method === "GET" || req.method === "HEAD") && /text\/html/i.test(String(req.headers.accept || ""));
 const ERROR_PAGES = {
-  404: { title: "Page not found", text: "This page doesn't exist. Maybe the link has a typo, or the page moved.", actions: [["/", "Go to the start page", true], ["/discover", "Discover games"]] },
-  500: { title: "Something went wrong", text: "That's on us, not you. Please try again in a moment. If it keeps happening, let us know.", actions: [["", "Try again", true], ["/", "Go to the start page"]] },
-  503: { title: "Back in a moment", text: "We're doing some maintenance right now. Please try again in a few minutes. Your games and account are safe.", actions: [["", "Try again", true]] },
+  404: { title: "Page not found", face: "think", text: "Hmm, nothing lives here. Maybe the link has a typo, or the page moved on.", actions: [["/", "Go to the start page", true], ["/discover", "Discover games"]] },
+  500: { title: "Something went wrong", face: "sad", text: "That's on us, not you. Please try again in a moment. If it keeps happening, let us know.", actions: [["", "Try again", true], ["/", "Go to the start page"]] },
+  503: { title: "Back in a moment", face: "sleep", text: "We're tidying up behind the scenes. Try again in a few minutes. Your games and account are safe.", actions: [["", "Try again", true]] },
 };
 function sendErrorPage(req, res, status, { text, title } = {}) {
   const e = ERROR_PAGES[status] || ERROR_PAGES[500];
@@ -577,7 +577,7 @@ function sendErrorPage(req, res, status, { text, title } = {}) {
   const btns = e.actions.map(([href, label, primary]) => `<a class="btn${primary ? " primary" : ""}" href="${href ? esc(href) : here}">${esc(label)}</a>`).join("");
   sendPage(req, res, { status, title: title || e.title, noindex: true, extraHead: status === 503 ? '<meta http-equiv="refresh" content="120">' : "",
     headers: { "cache-control": "no-store", ...(status === 503 ? { "retry-after": "120" } : {}) },
-    body: `<div class="wrap narrow error-page"><img class="error-mascot" src="/img/mascot-sad.svg" alt="" width="112" height="112"><h1>${esc(title || e.title)}</h1><p class="muted">${esc(text || e.text)}</p><div class="row error-actions">${btns}</div></div>` });
+    body: `<div class="wrap narrow error-page"><img class="error-mascot" src="/img/mascot-${e.face}.svg" alt="" width="112" height="112"><h1>${esc(title || e.title)}</h1><p class="muted">${esc(text || e.text)}</p><div class="row error-actions">${btns}</div></div>` });
 }
 
 // Gemeinsamer Kopf und Fuß aller Plattform-Seiten (eine Quelle, damit Navigation und Links überall gleich sind)

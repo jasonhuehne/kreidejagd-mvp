@@ -120,8 +120,8 @@ async function page(first) {
     if (!d.games.length) {
       const filtered = state.tag || state.q || state.type;
       grid.replaceChildren(UI.el("div", { class: "card empty-state", style: "grid-column: 1 / -1" },
-        UI.el("img", { src: "/img/mascot.svg", alt: "" }), UI.el("h2", { textContent: filtered ? "No games match" : "Nothing here yet" }),
-        UI.el("p", { textContent: filtered ? "Try another tag or search, or make the game you're looking for." : "Be the first to put a game online." }),
+        UI.el("img", { src: filtered ? "/img/mascot-think.svg" : "/img/mascot-sleep.svg", alt: "" }), UI.el("h2", { textContent: filtered ? "No games match" : "Nothing here yet" }),
+        UI.el("p", { textContent: filtered ? "Try another tag or search, or make the game you're looking for." : "It's quiet in here. Be the first to put a game online." }),
         UI.el("a", { class: "btn primary", href: "/make", textContent: "Make your own" })));
       more.hidden = true;
       return;
