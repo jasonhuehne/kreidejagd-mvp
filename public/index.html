@@ -265,7 +265,7 @@ room.send("star", { id: 3 });</pre>
   (() => {
     const box = document.getElementById("idea");
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const ideas = ["make a quiz about our class", "put it online", "zombie tag for me and 3 friends", "put it online", "a drawing game for sleepovers", "put it online"];
+    const ideas = ["make a quiz about our class", "put it online", "a trivia battle for me and 3 friends", "put it online", "a drawing game for sleepovers", "put it online"];
     let i = 0;
     setInterval(() => { i = (i + 1) % ideas.length; box.textContent = ideas[i]; }, 2600);
   })();

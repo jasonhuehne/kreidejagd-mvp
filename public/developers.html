@@ -81,6 +81,7 @@
       <a href="#look">Look and styling</a>
     </details>
     <details><summary>Publish</summary>
+      <a href="#testing">Test and errors</a>
       <a href="#connector">Connector (MCP)</a>
       <a href="#rest">REST API</a>
       <a href="#limits">Limits and safety</a>
@@ -111,6 +112,7 @@ room.send("buzz", { at: Date.now() });          // send one to all others</pre>
   } catch (e) { console.warn("no multiplayer", e); }
   return null;                                                               // single player
 }</pre>
+      <p>To try it with several players, put the game online and open it in the <a href="#testing">test view</a>.</p>
       <div class="note">Only use the building blocks your game needs. {{SITE_NAME}} reads your code on every upload and only switches on shared state, chat, the leaderboard, secret info and submissions for games that call them. Write the calls out plainly, and upload a new version when you add a block.</div>
     </section>
 
@@ -367,6 +369,7 @@ try {
 } catch (e) { /* not hosted, e.g. in a chat preview */ }
 
 Multiplayer.leaderboardBox("main");       // ready-made overlay with the top 10</pre>
+      <p>Scores are sent by the player's browser, so a player who knows how can send a fake one. Set <strong>Allowed scores</strong> in Game settings to drop impossible values, and don't promise real prizes for the top spot.</p>
       <p class="muted small">Submit once at the end of a round, not during play. <span data-l="leaderboards" data-plan="free">1</span> leaderboard with <span data-l="leaderboardEntries" data-plan="free">100</span> entries<!--pro--> on Free, <span data-l="leaderboards" data-plan="pro">10</span> with <span data-l="leaderboardEntries" data-plan="pro">1,000</span> on Pro<!--/pro-->, <span data-l="lbSubmitsPerMin">10</span> submissions per minute per network. Whether scores count for the whole game, one lobby or both is set on the game's edit page under Game settings, with the same code.</p>
     </section>
 
@@ -411,10 +414,18 @@ body  { font-family: "Space Grotesk", sans-serif; background: #101820; color: #f
       <p class="muted small">Rules (players per lobby, one lobby or codes or links, what happens to latecomers, chat off / lobby only / always, kid-safe chat, host rights, teams, watchers, round and turn time, screens, leaderboard scope, best score, automatic reset and allowed score range) are set on the game's edit page under Game settings, without a new upload. The server enforces them, so they also apply to your own lobby screens. Read them in your code with <code>room.settings</code> instead of hard-coding numbers.</p>
     </section>
 
+    <section class="doc" id="testing">
+      <div class="tags"><span>{{SITE_NAME}} only</span></div>
+      <h2>Test and errors</h2>
+      <p>A chat preview runs your game alone, so multiplayer can only be tried once it's online. On the game's edit page, <strong>Test &amp; errors</strong> → <strong>Test with 3 players</strong> opens it several times side by side. Each window is a real player in a private test room: close one to test a player leaving, reload one to test reconnecting, or add more players.</p>
+      <p>The same section lists JavaScript errors from players' browsers for the last 14 days, grouped and with browser and device. Only you see them. Copy one into your AI chat to get it fixed. A connected AI can do both with <code>test_game</code>: it returns a test link (valid for 24 hours) and the errors.</p>
+      <p class="muted small">Test rooms don't count against your lobbies, and leaderboard scores from test runs are not saved.</p>
+    </section>
+
     <section class="doc" id="connector">
       <div class="tags"><span>MCP</span></div>
       <h2>Publish straight from the chat</h2>
-      <p>Connect your AI once, then “put it online” is enough. The connector speaks MCP over Streamable HTTP and offers four tools: <code>get_game_guide</code>, <code>publish_game</code>, <code>update_game</code>, <code>list_my_games</code>. Sign-in is OAuth 2.1 (dynamic client registration, PKCE), so in Claude, ChatGPT or Gemini you just add <code><span class="origin"></span>/mcp</code> as a custom connector and click Connect. Scripts can use a personal key instead:</p>
+      <p>Connect your AI once, then “put it online” is enough. The connector speaks MCP over Streamable HTTP and offers tools to read the build guide (<code>get_game_guide</code>), publish (<code>publish_game</code>), update under the same link (<code>update_game</code>, also small find-and-replace edits), read a file of an online game (<code>read_game_file</code>), test (<code>test_game</code>) and list your games (<code>list_my_games</code>). Sign-in is OAuth 2.1 (dynamic client registration, PKCE), so in Claude, ChatGPT or Gemini you just add <code><span class="origin"></span>/mcp</code> as a custom connector and click Connect. Scripts can use a personal key instead:</p>
 <pre>claude mcp add --transport http {{SITE_NAME_LC}} <span class="origin"></span>/mcp \
   --header "Authorization: Bearer sk_…"</pre>
     </section>
@@ -438,11 +449,19 @@ curl -X POST "<span class="origin"></span>/api/games" \
       <h2>Limits and safety</h2>
       <dl>
         <dt>Sandbox</dt><dd>Games run under a CSP sandbox on a separate domain, with no access to cookies, localStorage or the platform.</dd>
-        <dt>Paths</dt><dd>Only relative paths (<code>img/star.png</code>), never <code>/img/star.png</code>. Private games break otherwise.</dd>
+        <dt>Paths</dt><dd>Only relative paths (<code>img/star.png</code>), never <code>/img/star.png</code>. Absolute paths can break once the game is online.</dd>
         <dt>Checks</dt><dd>Every upload is scanned for phishing, miners and redirects. Players can report a game from the in-game bar.</dd>
         <dt>Network</dt><dd>Games may call outside APIs with <code>fetch</code>, <code>WebSocket</code> and <code>EventSource</code>, over <code>https://</code> and <code>wss://</code> only. The other server must answer CORS requests from origin <code>null</code> (the sandbox). Calls to the {{SITE_NAME}} website and API are refused. Servers found in the code are listed on the game page. Known IP loggers and crypto miners are blocked.</dd>
         <dt>Keys</dt><dd>Never ship secret API keys in a game: every player can read them. The upload warns when it finds one.</dd>
         <dt>Players</dt><dd>Players never need an account.</dd>
+      </dl>
+      <h3>What doesn't work (yet)</h3>
+      <dl>
+        <dt>Saving</dt><dd>Nothing is saved reliably between visits: the sandbox blocks or clears <code>localStorage</code> and cookies, and a room with its shared state closes when everyone has left or after <span data-l="idleCloseMin">30</span> idle minutes. Only leaderboards for the whole game stay.</dd>
+        <dt>Fast action</dt><dd>Messages go through a relay with no prediction or lag compensation. Turn-based, round-based and casual games work; shooters, racing and fighting games don't feel right.</dd>
+        <dt>Server code</dt><dd>You can't run your own code on {{SITE_NAME}}'s servers. The host's browser (or the big screen) decides the game; anything else needs your own server or an outside API.</dd>
+        <dt>Fair scores</dt><dd>Leaderboards trust the browser and can be faked. Fine for fun, not for prizes.</dd>
+        <dt>App</dt><dd>Games can't be installed as an app or work offline (no service worker, no manifest). “Add to Home Screen” only saves a bookmark.</dd>
       </dl>
       <!--pro-->      <table class="ref beta-hide" id="limitTable" aria-label="Limits per plan">
         <thead><tr><th>Limit</th><th>Free</th><th>Pro <span class="muted small" style="font-weight:400">{{PRO_PRICE}}</span></th></tr></thead>

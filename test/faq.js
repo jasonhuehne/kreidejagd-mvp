@@ -30,7 +30,7 @@ async function startServer(dataDir) {
     assert.ok(m, "JSON-LD vorhanden");
     const ld = JSON.parse(m[1]);
     assert.strictEqual(ld["@type"], "FAQPage");
-    assert.ok(ld.mainEntity.length >= 8 && ld.mainEntity.length <= 12, "8–12 Fragen");
+    assert.ok(ld.mainEntity.length >= 8 && ld.mainEntity.length <= 14, "8–14 Fragen");
     ok(`FAQPage-Schema mit ${ld.mainEntity.length} Fragen`);
 
     const shown = [...html.matchAll(/<details class="faq-item"><summary><h3>([^<]+)<\/h3>/g)].map((x) => x[1].replace(/&#39;/g, "'"));
@@ -43,6 +43,11 @@ async function startServer(dataDir) {
       assert.ok(all.includes(String(n)), "Zahl aus limits.js: " + n);
     assert.ok(!/\{\{/.test(all), "keine Platzhalter im Schema");
     ok("Zahlen kommen aus lib/limits.js");
+    // Grenzen früh sichtbar (Jasons KI-Test): kein Speichern, fälschbare Bestenliste, Mehrspieler-Test
+    const names = ld.mainEntity.map((q) => q.name);
+    assert.ok(names.some((n) => /save progress/.test(n)) && /fake/.test(all) && /no server code/.test(all), "Grenzen in der FAQ");
+    assert.ok(names.some((n) => /test my multiplayer game/.test(n)) && all.includes("Test with 3 players"), "Mehrspieler-Test in der FAQ");
+    ok("FAQ nennt Grenzen und den Mehrspieler-Test");
     assert.ok(/id="faq"/.test(html) && /<h2>Questions people ask<\/h2>/.test(html));
     ok("Abschnitt #faq mit H2");
   } finally { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); }

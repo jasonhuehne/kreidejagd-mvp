@@ -121,8 +121,8 @@
   const APPS = {
     claude: { label: "Claude", steps: () => [
       ["Open ", strong("claude.ai"), " and go to ", strong("Customize → Connectors"), "."],
-      ["Click ", strong("+ Add"), ", then ", strong("Add custom connector"), ". Name: ", strong(SITE), ", URL: paste the address below."],
-      ["Click ", strong("Add"), ", then ", strong("Connect"), ", and sign in with this email."],
+      ["Click ", strong("Add"), ", then ", strong("Add custom connector"), ". Paste the address below and name it ", strong(SITE), "."],
+      ["Click ", strong("Continue"), ", ", strong("Add"), " and ", strong("Connect"), ", and sign in with this email."],
     ], note: "Works on the free Claude plan too (one custom connector there)." },
     chatgpt: { label: "ChatGPT", steps: () => [
       ["Open ", strong("chatgpt.com/plugins"), " in your browser."],
@@ -195,7 +195,10 @@
       result.replaceChildren(el("div", { class: "won" }, el("img", { class: "th", src: g.cover || UI.thumb(g.id), alt: "" }),
         el("div", { style: "flex:1;min-width:0" }, el("div", { class: "t", textContent: review ? `“${g.title}” is waiting for a quick check` : `“${g.title}” is online!` }),
           el("a", { class: "l", href: g.url, target: "_blank", rel: "noopener", textContent: g.url })),
-        el("button", { type: "button", class: "btn small", textContent: "Copy link", onclick: (e) => UI.copy(g.url, e.currentTarget) })));
+        el("button", { type: "button", class: "btn small", textContent: "Copy link", onclick: (e) => UI.copy(g.url, e.currentTarget) })),
+        // Vor dem Teilen mit mehreren Spielern ausprobieren (die Chat-Vorschau spielt nur allein)
+        g.type === "multiplayer" && !review ? el("p", { class: "hint" }, "Try it with several players first: ",
+          el("a", { href: `/test/${g.address || g.id}?players=3`, target: "_blank", rel: "noopener", textContent: "Test with 3 players" }), ".") : "");
       if (fresh) { face("cheer", true); if (!review) UI.toast(`“${g.title}” is online! Send the link to your friends.`); if (opts.onChange) opts.onChange(); }
       const n = $("#next"); if (n && n.textContent === "Next") n.textContent = "Continue";
     };
