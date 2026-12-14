@@ -84,6 +84,11 @@
   "use strict";
   if (global.Multiplayer) return; // schon geladen (z. B. vom Hosting automatisch eingefügt)
 
+  // Mehrspieler-Test (Testansicht /test/<spiel> der Plattform): jeder Rahmen bekommt Test-Raum, Marke und Namen im Link.
+  // Alle join()-Aufrufe landen dann in diesem Test-Raum; Bestenlisten-Einträge werden im Test nicht gespeichert.
+  const TEST = (() => {
+    try { const u = new URL(location.href), t = u.searchParams.get("hjtest"); return t ? { token: t, room: (u.searchParams.get("room") || "").toUpperCase(), name: u.searchParams.get("hjname") || "" } : null; } catch { return null; }
+  })();
   const PRESENCE_INTERVAL_MS = 50; // höchstens 20 Presence-Updates pro Sekunde (oder weniger, wenn der Plan weniger erlaubt)
 
   // Kurzer Raumcode ohne verwechselbare Zeichen (kein I, L, O, 0, 1), gut am Handy einzutippen
@@ -151,7 +156,7 @@
 
   function join(opts = {}) {
     const url = new URL(location.href);
-    let roomId = opts.room || opts.code || url.searchParams.get("room");
+    let roomId = TEST ? TEST.room : opts.room || opts.code || url.searchParams.get("room");
     if (roomId) roomId = String(roomId).trim().toUpperCase(); // Codes gelten ohne Groß-/Kleinschreibung
     // Ohne Raum im Link landen alle in der Standard-Lobby des Spiels ("MAIN"). Eine weitere Lobby mit eigenem Code
     // gibt es nur auf Wunsch (join({ newRoom: true })), begrenzt durch die Anzahl Lobbys pro Spiel (Plan).
@@ -165,9 +170,9 @@
     if (!roomId) roomId = DEFAULT_ROOM;
     const server = opts.server || global.MULTIPLAYER_SERVER || defaultServer();
     const game = opts.game || global.MULTIPLAYER_GAME; // vom Hosting gesetzt: Räume gehören zu diesem Spiel
-    let myName = opts.name || loadName();
+    let myName = opts.name || (TEST && TEST.name) || loadName();
     const accessKey = opts.key || global.MULTIPLAYER_KEY; // private Spiele: geheimer Schlüssel aus dem Link (vom Hosting gesetzt)
-    const baseUrl = `${server}?room=${encodeURIComponent(roomId)}${game ? `&game=${encodeURIComponent(game)}` : ""}${accessKey ? `&key=${encodeURIComponent(accessKey)}` : ""}${asRole ? `&as=${asRole}` : ""}`;
+    const baseUrl = `${server}?room=${encodeURIComponent(roomId)}${game ? `&game=${encodeURIComponent(game)}` : ""}${accessKey ? `&key=${encodeURIComponent(accessKey)}` : ""}${asRole ? `&as=${asRole}` : ""}${TEST ? `&test=${encodeURIComponent(TEST.token)}` : ""}`;
 
     return new Promise((resolve, reject) => {
       const peers = new Map();            // peerId -> { peer, presence }
@@ -1092,6 +1097,7 @@
     const roomCode = () => opts.room || (lastRoom && lastRoom.code) || null;
     async function call(method, body, query = "") {
       if (!game) throw Object.assign(new Error("Leaderboards work only on the hosted game"), { code: "unavailable" });
+      if (TEST && method === "POST") return { test: true, saved: false }; // Testlauf: echte Bestenliste bleibt sauber
       // text/plain: kein CORS-Vorab-Request nötig (Spiele laufen in der Sandbox)
       const r = await fetch(base + query, body ? { method, headers: { "content-type": "text/plain" }, body: JSON.stringify(body) } : { method });
       const d = await r.json().catch(() => ({}));
@@ -1288,5 +1294,5 @@
     return () => orientation(null);
   }
 
-  global.Multiplayer = { join, lobby, chatBox, leaderboard, leaderboardBox, keepAwake, vibrate, device, fullscreen, orientation, random: seededRandom, shuffle: (arr, seed) => shuffleWith(arr, seededRandom(seed)), UI_DEFAULTS };
+  global.Multiplayer = { join, lobby, chatBox, leaderboard, leaderboardBox, keepAwake, vibrate, device, fullscreen, orientation, random: seededRandom, shuffle: (arr, seed) => shuffleWith(arr, seededRandom(seed)), UI_DEFAULTS, testRun: !!TEST };
 })(window);

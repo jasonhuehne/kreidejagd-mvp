@@ -11,6 +11,33 @@
   const MP = global.Multiplayer;
   if (!MP || MP.__hosted) return;
 
+  // ---------- Fehlerprotokoll pro Spiel (lib/game-errors.js) ----------
+  // JavaScript-Fehler gehen an den Server, der Ersteller sieht sie auf der Edit-Seite (und die KI über test_game).
+  // In der Testansicht zusätzlich an das Elternfenster, das sie neben dem jeweiligen Spieler zeigt.
+  (function reportErrors() {
+    const gameId = global.MULTIPLAYER_GAME, key = global.MULTIPLAYER_KEY;
+    if (!gameId) return;
+    const sent = new Set(); let count = 0;
+    const url = `${location.protocol}//${location.host}/g/${encodeURIComponent(gameId)}${key ? "/~" + encodeURIComponent(key) : ""}/_err`;
+    function report(message, source, line, col, stack) {
+      message = String(message || "Unknown error").slice(0, 300);
+      const sig = message + "|" + source + "|" + line;
+      if (MP.testRun) try { global.parent.postMessage({ hjtest: "error", message, source, line, col, stack: String(stack || "").slice(0, 1200) }, "*"); } catch { /* egal */ }
+      if (sent.has(sig) || ++count > 10) return; // pro Seitenaufruf jeden Fehler einmal, höchstens 10
+      sent.add(sig);
+      const body = JSON.stringify({ message, source, line, col, stack: String(stack || "").slice(0, 1200), test: !!MP.testRun });
+      try { fetch(url, { method: "POST", headers: { "content-type": "text/plain" }, body, keepalive: true }).catch(() => {}); } catch { /* egal */ }
+    }
+    global.addEventListener("error", (e) => {
+      if (!e || !e.message) return; // Ladefehler von Bildern o. Ä. (kein Skriptfehler)
+      report(e.message, e.filename || "", e.lineno || 0, e.colno || 0, e.error && e.error.stack);
+    });
+    global.addEventListener("unhandledrejection", (e) => {
+      const r = e && e.reason;
+      report("Unhandled promise rejection: " + (r && r.message ? r.message : String(r)), "", 0, 0, r && r.stack);
+    });
+  })();
+
   // ---------- Raum mitschneiden, damit der Einladen-Knopf den Link kennt ----------
   let joined = null;
   const origJoin = MP.join;

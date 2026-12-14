@@ -224,6 +224,15 @@ function renderSections() {
   fcard.addEventListener("dragleave", (e) => { if (!fcard.contains(e.relatedTarget)) fcard.classList.remove("over"); });
   fcard.addEventListener("drop", async (e) => { e.preventDefault(); fcard.classList.remove("over"); newVersion(await Upload.droppedFiles(e.dataTransfer)); });
   sec("files", "Files & versions", "Upload a new version or change single files. The link stays the same.", fcard);
+  // Testen & Fehler (Jasons KI-Test 2026-12-14): Mehrspieler-Test vor dem Teilen, JavaScript-Fehler der Spieler
+  const errBox = UI.el("div", { class: "errlist" }, UI.el("p", { class: "muted small", textContent: "Loading…" }));
+  sec("errors", "Test & errors", G.type === "multiplayer" ? "Try your game with several players at once before you share it, and see errors that happened on players' devices." : "Errors that happened on players' devices.",
+    UI.el("div", { class: "card" },
+      G.type === "multiplayer" ? UI.el("div", { class: "linkrow", style: "margin-bottom:12px" },
+        UI.el("a", { class: "btn small primary", id: "testRun", href: `/test/${G.address || G.id}?players=3`, target: "_blank", rel: "noopener", textContent: "Test with 3 players" }),
+        UI.el("span", { class: "muted small", textContent: "Opens your game 3 times side by side in a private test room." })) : null,
+      errBox));
+  loadErrors(errBox);
   if (!(UI.beta && !(limits.perks || {}).stats)) sec("stats", "Stats", "Last 30 days.", UI.el("div", { class: "card" }, GameTools.stats(G, ctx)));
   sec("comments", "Comments", null, UI.el("div", { class: "card linkrow" },
     UI.el("span", { textContent: `♥ ${GameTools.num(G.likes)} · ${UI.plural(G.comments || 0, "comment", "comments")}` }), UI.el("span", { style: "flex:1" }),
@@ -237,6 +246,22 @@ function renderSections() {
   $("#opts").hidden = false;
   if (location.hash && !render.jumped) { render.jumped = true; const t = document.querySelector(location.hash); if (t) setTimeout(() => { t.scrollIntoView(); sideNav.select(location.hash); }, 50); }
   sideNav.refresh();
+}
+
+// Fehlerprotokoll (lib/game-errors.js): gleiche Fehler zusammengefasst, neueste zuerst, 14 Tage
+async function loadErrors(box) {
+  let list;
+  try { list = (await api(`/api/games/${G.id}/errors`)).errors; } catch { box.replaceChildren(UI.el("p", { class: "muted small", textContent: "Couldn't load the error log." })); return; }
+  if (!list.length) { box.replaceChildren(UI.el("p", { class: "muted small", id: "noErrors", textContent: "No errors reported in the last 14 days. 🎉" })); return; }
+  const clear = UI.el("button", { class: "btn small", type: "button", textContent: "Clear list" });
+  clear.addEventListener("click", (e) => UI.run(e.currentTarget, () => api(`/api/games/${G.id}/errors`, { method: "DELETE" }), { done: "Cleared" }).then(() => loadErrors(box)).catch(() => {}));
+  box.replaceChildren(
+    UI.el("p", { class: "muted small", textContent: "JavaScript errors from players' browsers. Ask your AI to fix them: copy an error into the chat." }),
+    ...list.map((g) => UI.el("details", { class: "err-item" },
+      UI.el("summary", {}, UI.el("code", { textContent: g.message }), " ",
+        UI.el("span", { class: "muted small", textContent: `${g.source || ""}${g.line ? ":" + g.line : ""} · ${g.count}× · last ${UI.ago(g.lastAt)}${g.test === g.count ? " · in tests" : ""}` })),
+      UI.el("pre", { class: "small", style: "white-space:pre-wrap;margin:6px 0 0", textContent: (g.stack || g.message) + (g.devices.length ? "\n\n" + g.devices.join(", ") : "") }))),
+    UI.el("div", { style: "margin-top:10px" }, clear));
 }
 
 async function newVersion(picked) {
