@@ -37,7 +37,7 @@
   .ph-pad i { background: var(--ink); }
   .ph-pad i:nth-child(1) { grid-area: 1 / 2; } .ph-pad i:nth-child(2) { grid-area: 2 / 1; } .ph-pad i:nth-child(3) { grid-area: 2 / 3; } .ph-pad i:nth-child(4) { grid-area: 3 / 2; }
   .ph-pad i.on { background: var(--signal); }
-  .prompt-tag { position: absolute; left: 0; top: 0; z-index: 2; background: var(--surface); border: 1.5px solid var(--ink); border-radius: 10px 10px 10px 2px; padding: 8px 12px; font: 500 14px/1 var(--mono); box-shadow: 3px 3px 0 var(--ink); }
+  .prompt-tag { position: absolute; left: 0; top: 0; z-index: 2; background: var(--surface); border: 1.5px solid var(--ink); border-radius: 10px 10px 10px 2px; padding: 8px 12px; font: 500 14px/1.2 var(--mono); box-shadow: 3px 3px 0 var(--ink); max-width: calc(100% - 100px); }
   .prompt-tag .caret { color: var(--signal-deep); }
   .prompt-tag b { color: var(--signal-deep); margin-left: 4px; }
   @keyframes blink { to { opacity: 0; } }
@@ -124,6 +124,7 @@
     .scene { min-height: 0; height: 330px; max-width: 520px; width: 100%; margin: 0 auto; }
     .phone { width: 82px; height: 140px; }
     .ph-score { font-size: 30px; }
+    .prompt-tag { font-size: 12.5px; }
     .stop { grid-template-columns: 42px minmax(0, 1fr); }
     .stop > pre, .stop > .say { grid-column: 2; }
     .say { font-size: 26px; }
@@ -262,7 +263,7 @@ room.send("star", { id: 3 });</pre>
   (() => {
     const box = document.getElementById("idea");
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const ideas = ["make a quiz about our class", "put it online", "zombie tag for me and 3 friends", "put it online", "a drawing game like at sleepovers", "put it online"];
+    const ideas = ["make a quiz about our class", "put it online", "zombie tag for me and 3 friends", "put it online", "a drawing game for sleepovers", "put it online"];
     let i = 0;
     setInterval(() => { i = (i + 1) % ideas.length; box.textContent = ideas[i]; }, 2600);
   })();
