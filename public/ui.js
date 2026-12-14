@@ -160,7 +160,7 @@
     const headers = { "x-requested-with": "app", ...(typeof init.body === "string" ? { "content-type": "application/json" } : {}), ...(init.headers || {}) };
     const r = await fetch(path, { ...init, headers });
     if (r.status === 401 && signIn) {
-      if (!document.documentElement.dataset.signingOut) location.href = "/login?next=" + encodeURIComponent(location.pathname);
+      if (!document.documentElement.dataset.signingOut) location.href = loginUrl();
       throw Object.assign(new Error("Please sign in."), { status: 401 });
     }
     const d = await r.json().catch(() => ({}));
@@ -309,6 +309,12 @@
         el("span", { class: "name", textContent: u.handle || u.email }));
       if (u && u.viewAs) viewAsBanner(u);
     });
+    // Keine Sackgassen (Jason 2026-12-14): "Sign in" bringt nach der Anmeldung zurück auf diese Seite
+    const backHere = location.pathname + location.search + location.hash;
+    if (!/^\/(login|auth\/)?$/.test(location.pathname)) for (const a of document.querySelectorAll("[data-auth-link]")) a.href = "/login?next=" + encodeURIComponent(backHere);
+    newTabLinks(document);
+    new MutationObserver((ms) => { for (const m of ms) { if (m.type === "attributes") newTabLinks(m.target); else for (const n of m.addedNodes) if (n.nodeType === 1) newTabLinks(n); } })
+      .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["href"] });
     const out = document.getElementById("logout");
     if (out) out.addEventListener("click", async () => {
       busy(out, true);
@@ -321,6 +327,29 @@
     const pending = sessionStorage.getItem("ui-toast");
     if (pending) { sessionStorage.removeItem("ui-toast"); toast(pending); }
   }
+  // Fremde Seiten und gehostete Spiele öffnen in einem neuen Tab, damit die Seite davor offen bleibt (Jason 2026-12-14).
+  // Gilt auch für Links, die erst später ins Dokument kommen (Markdown, Profile, Admin-Listen).
+  function leavesSite(a) {
+    const h = a.getAttribute("href");
+    if (!h || /^(#|mailto:|tel:|javascript:|blob:|data:)/i.test(h) || a.hasAttribute("download") || a.hasAttribute("data-same-tab")) return false;
+    let u; try { u = new URL(a.href, location.href); } catch { return false; }
+    return /^https?:$/.test(u.protocol) && (u.origin !== location.origin || /^\/g\//.test(u.pathname));
+  }
+  function newTabLinks(root) {
+    const list = root.matches && root.matches("a[href]") ? [root] : [...(root.querySelectorAll ? root.querySelectorAll("a[href]") : [])];
+    for (const a of list) {
+      if (!leavesSite(a)) continue;
+      a.target = "_blank";
+      if (!/\bnoopener\b/.test(a.rel)) a.rel = (a.rel + " noopener").trim();
+    }
+  }
+  // Sicherheitsnetz für Links, deren Adresse erst nach dem Einfügen gesetzt wird
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a[href]");
+    if (a && !a.target && leavesSite(a)) newTabLinks(a);
+  }, true);
+  // Anmeldeseite mit Rückweg auf die aktuelle Seite (für 401-Umleitungen)
+  const loginUrl = () => "/login?next=" + encodeURIComponent(location.pathname + location.search + location.hash);
   // Admin looks around as a test account: banner on every page with the way back
   function viewAsBanner(u) {
     if (document.getElementById("viewAs")) return;
@@ -438,5 +467,5 @@
     return { refresh: mark, select: (hash) => { const a = links().find(l => l.hash === hash); if (a) { held = a; releaseAt = Date.now() + 900; set(a); } } };
   }
 
-  global.UI = { api, size, big, num, beta, teaser, sectionNav, lamp, typeTag, loading, loadError, load, errorText, thumb, el, ago, plural, gameCard, avatar, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, qrDialog, me, toastAfterReload, feedback };
+  global.UI = { api, size, big, num, beta, teaser, sectionNav, lamp, typeTag, loading, loadError, load, errorText, thumb, el, ago, plural, gameCard, avatar, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, qrDialog, me, toastAfterReload, feedback, loginUrl };
 })(window);

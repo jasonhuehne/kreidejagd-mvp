@@ -15,8 +15,8 @@ const ROOT = path.join(__dirname, "..");
 // Reicht für 51 Suiten; danach test/port.js auf weniger Ports pro Suite umstellen.
 const portBase = (i) => { const p = 1100 + i * 610; if (p + 600 > 32768) throw new Error("Zu viele Suiten für die Test-Ports"); return p; };
 const ALL = ["discover", "qr", "make-own", "metrics", "store", "backup", "betrieb", "konto", "limits", "hosting", "moderation", "chat-upload", "multi-file", "security", "oauth", "bausteine", "leaderboard",
-  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten", "bezahlung", "privat", "kontoseite", "aufraeumen", "einspruch", "entwickler", "spielbearbeiten", "party", "jams", "ankuendigungen", "google-login", "fremde-apis", "faq", "seo", "profilbild", "feedback", "beta", "handy", "testlauf", "missbrauch"];
-const SLOW = ["missbrauch", "beta", "ui", "spielseiten", "onboarding", "hosting", "demo-spiel"]; // langsamste zuletzt in der Liste = zuerst gestartet
+  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten", "bezahlung", "privat", "kontoseite", "aufraeumen", "einspruch", "entwickler", "spielbearbeiten", "party", "jams", "ankuendigungen", "google-login", "fremde-apis", "faq", "seo", "profilbild", "feedback", "beta", "handy", "testlauf", "missbrauch", "sackgassen"];
+const SLOW = ["sackgassen", "missbrauch", "beta", "ui", "spielseiten", "onboarding", "hosting", "demo-spiel"]; // langsamste zuletzt in der Liste = zuerst gestartet
 const SDK = ["testlauf", "handy", "fremde-apis", "party", "bausteine", "leaderboard", "configurator", "hosting", "demo-spiel", "vorlage", "wortfilter", "security", "multi-file", "privat", "qr", "make-own"];
 const DASHBOARD = ["testlauf", "beta", "ui", "hosting", "multi-file", "pro-vorteile", "address", "leaderboard", "onboarding", "privat", "kontoseite", "spielbearbeiten", "qr", "make-own"];
 
@@ -36,29 +36,29 @@ const RULES = [
   [/^docs\/.*\.md$/, []],
   // Reines Design: Stylesheet, Schriften, Bilder
   [/^public\/(style\.css|fonts\/|img\/)/, ["ui", "fehlerseiten", "rechtsseiten", "ankuendigungen"]],
-  [/^views\//, ["ui", "onboarding", "fehlerseiten", "rechtsseiten", "feedback"]],
+  [/^views\//, ["ui", "onboarding", "fehlerseiten", "rechtsseiten", "feedback", "sackgassen"]],
   [/^public\/(multiplayer|host)\.js$/, SDK],
   [/^public\/qr\.js$/, ["qr"]],
-  [/^public\/make\.html$/, ["make-own", "metrics", "rechtsseiten"]],
-  [/^public\/(dashboard\.html|upload\.js|plans\.js)$/, [...DASHBOARD, "bezahlung", "entwickler"]],
-  [/^public\/account\.html$/, ["profilbild", "google-login", "ui", "onboarding", "admin-panel", "konto", "bezahlung", "kontoseite", "entwickler"]],
-  [/^public\/(admin\.html|admin-more\.js)$/, ["profilbild", "admin-panel", "moderation", "ui", "backup", "konto", "aufraeumen", "einspruch", "metrics", "jams", "ankuendigungen", "feedback"]],
-  [/^public\/connect\.html$/, ["oauth", "onboarding"]],
+  [/^public\/make\.html$/, ["make-own", "metrics", "rechtsseiten", "sackgassen"]],
+  [/^public\/(dashboard\.html|upload\.js|plans\.js)$/, [...DASHBOARD, "bezahlung", "entwickler", "sackgassen"]],
+  [/^public\/account\.html$/, ["profilbild", "google-login", "ui", "onboarding", "admin-panel", "konto", "bezahlung", "kontoseite", "entwickler", "sackgassen"]],
+  [/^public\/(admin\.html|admin-more\.js)$/, ["profilbild", "admin-panel", "moderation", "ui", "backup", "konto", "aufraeumen", "einspruch", "metrics", "jams", "ankuendigungen", "feedback", "sackgassen"]],
+  [/^public\/connect\.html$/, ["oauth", "onboarding", "sackgassen"]],
   [/^public\/cropper\.js$/, ["spielbearbeiten", "profilbild"]],
-  [/^public\/(customize|game-tools)\.js$|^public\/game-edit\.html$/, ["configurator", "spielbearbeiten", "spielseiten", "ui", "jams", "testlauf"]],
-  [/^public\/test\.html$/, ["testlauf"]],
+  [/^public\/(customize|game-tools)\.js$|^public\/game-edit\.html$/, ["configurator", "spielbearbeiten", "spielseiten", "ui", "jams", "testlauf", "sackgassen"]],
+  [/^public\/test\.html$/, ["testlauf", "sackgassen"]],
   [/^public\/multiplayer\.d\.ts$/, ["testlauf"]],
-  [/^public\/(discover|game-page|profile)\.html$/, ["profilbild", "google-login", "discover", "spielseiten", "pro-vorteile", "fehlerseiten", "kontoseite", "spielbearbeiten", "qr", "make-own"]],
+  [/^public\/(discover|game-page|profile)\.html$/, ["profilbild", "google-login", "discover", "spielseiten", "pro-vorteile", "fehlerseiten", "kontoseite", "spielbearbeiten", "qr", "make-own", "sackgassen"]],
   [/^public\/example-game\.html$/, ["hosting"]],
-  [/^public\/(index|developers)\.html$/, ["ui", "onboarding", "fehlerseiten", "entwickler", "faq", "seo", "handy"]],
-  [/^public\/login\.html$/, ["google-login", "security", "ui", "rechtsseiten", "metrics"]],
-  [/^public\/verify\.html$/, ["security", "ui"]],
-  [/^public\/join\.html$/, ["party"]],
-  [/^public\/(new|publish)\.html$/, ["onboarding", "ui", "multi-file"]],
-  [/^public\/report\.html$/, ["moderation"]],
-  [/^public\/onboarding\.js$/, ["onboarding", "beta", "ui"]],
-  [/^public\/jams\.js$/, ["jams"]],
-  [/^public\/ui\.js$/, ["profilbild", "ui", "onboarding", "spielseiten", "admin-panel", "fehlerseiten", "qr", "jams", "ankuendigungen", "feedback"]],
+  [/^public\/(index|developers)\.html$/, ["ui", "onboarding", "fehlerseiten", "entwickler", "faq", "seo", "handy", "sackgassen"]],
+  [/^public\/login\.html$/, ["google-login", "security", "ui", "rechtsseiten", "metrics", "sackgassen"]],
+  [/^public\/verify\.html$/, ["security", "ui", "sackgassen"]],
+  [/^public\/join\.html$/, ["party", "sackgassen"]],
+  [/^public\/(new|publish)\.html$/, ["onboarding", "ui", "multi-file", "sackgassen"]],
+  [/^public\/report\.html$/, ["moderation", "sackgassen"]],
+  [/^public\/onboarding\.js$/, ["onboarding", "beta", "ui", "sackgassen"]],
+  [/^public\/jams\.js$/, ["jams", "sackgassen"]],
+  [/^public\/ui\.js$/, ["profilbild", "ui", "onboarding", "spielseiten", "admin-panel", "fehlerseiten", "qr", "jams", "ankuendigungen", "feedback", "sackgassen"]],
 ];
 
 function suitesFor(files) {
