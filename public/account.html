@@ -88,13 +88,24 @@
   </div>
 
   <div class="acc">
-    <nav class="side-nav" aria-label="Account sections"><a href="#profile">Profile &amp; account</a><!--pro--><a href="#plan">Plan &amp; usage</a><!--/pro--><a href="#email">Emails</a><a href="#devices">Devices</a><a href="#data">Your data</a></nav>
+    <nav class="side-nav" aria-label="Account sections"><a href="#profile">Profile &amp; account</a><!--pro--><a href="#plan">Plan &amp; usage</a><!--/pro--><!--beta:<a href="#plan">Your plan</a>:beta--><a href="#email">Emails</a><a href="#devices">Devices</a><a href="#data">Your data</a></nav>
     <div>
       <section id="profile">
         <div class="sh"><h2>Profile &amp; account</h2><span class="spacer"></span><button class="btn small" type="button" id="editBtn" hidden>Edit</button></div>
         <div class="card" style="padding:18px 22px" id="profCard"><p class="muted">Loading…</p></div>
       </section>
 
+      <!--beta:
+      <section id="plan">
+        <div class="sh"><h2>Your plan</h2></div>
+        <div class="card" style="padding:18px 22px">
+          <div class="plan-line">
+            <div><span class="eyebrow">Your plan</span><div class="name" id="betaPlan">Beta tester</div></div>
+          </div>
+          <p class="muted small" style="margin:8px 0 0">Everything is free while {{SITE_NAME}} is in beta. Thanks for testing and telling us what you think!</p>
+        </div>
+      </section>
+      :beta-->
       <!--pro--><!-- Beta (lib/beta.js): Plan und Nutzung fallen weg -->
       <section id="plan">
         <div class="sh"><h2>Plan &amp; usage</h2></div>

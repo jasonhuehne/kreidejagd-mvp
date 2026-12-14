@@ -14,7 +14,7 @@
       if (kind === "user") {
         const u = d.user;
         $("#histTitle").textContent = u.email;
-        $("#histMeta").replaceChildren(`${u.plan === "pro" ? "Pro" : "Free"}${u.paid ? ` (paid ${u.paid.interval}, ${u.paid.status}${u.paid.ends ? ", ends " + day(u.paid.ends) : ""})` : ""} · since ${day(u.createdAt)} · last sign-in ${when(u.lastLoginAt)} · newsletter ${u.newsletter ? "on" : "off"}${u.blocked ? " · BLOCKED" : ""} `,
+        $("#histMeta").replaceChildren(`${u.plan === "pro" ? "Pro" : UI.beta ? "Beta tester" : "Free"}${u.paid ? ` (paid ${u.paid.interval}, ${u.paid.status}${u.paid.ends ? ", ends " + day(u.paid.ends) : ""})` : ""} · since ${day(u.createdAt)} · last sign-in ${when(u.lastLoginAt)} · newsletter ${u.newsletter ? "on" : "off"}${u.blocked ? " · BLOCKED" : ""} `,
           h("button", { class: "btn small", type: "button", onclick: () => { hd.close(); window.openMail(u); } }, "Email"), " ",
           // Pro schenken: in der Beta nur hier (nicht in der Kontoliste), Abrechnung gibt es noch nicht
           h("button", { class: "btn small ghost act-plan", type: "button", title: "Set the plan by hand (no billing yet)", onclick: async () => {

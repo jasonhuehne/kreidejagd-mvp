@@ -7,9 +7,10 @@
 <meta name="description" content="Tap the star first. Five rounds, the fastest wins. With lobby and a leaderboard.">
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; font: 18px/1.4 system-ui, sans-serif; background: #1d2330; color: #fff; display: grid; place-items: center; }
+  /* Phones: 100dvh (not 100vh, which hides under the browser bar), room at the bottom for the platform's small badge, no double-tap zoom */
+  body { margin: 0; min-height: 100dvh; padding-bottom: 64px; touch-action: manipulation; -webkit-tap-highlight-color: transparent; font: 18px/1.4 system-ui, sans-serif; background: #1d2330; color: #fff; display: grid; place-items: center; }
   main { width: min(560px, 94vw); text-align: center; padding: 16px; }
-  #field { position: relative; height: 320px; border-radius: 16px; background: #2a3242; margin: 16px 0; touch-action: manipulation; }
+  #field { position: relative; height: min(320px, 55dvh); user-select: none; -webkit-user-select: none; border-radius: 16px; background: #2a3242; margin: 16px 0; touch-action: manipulation; }
   #star { position: absolute; width: 64px; height: 64px; border: 0; border-radius: 50%; background: #ffd54a; font-size: 34px; cursor: pointer; }
   #scores { list-style: none; padding: 0; margin: 0; } #scores li.me { color: #ffd54a; }
   button.big { font: inherit; padding: 12px 22px; border: 0; border-radius: 12px; background: #ffd54a; color: #1d2330; font-weight: 700; cursor: pointer; }
@@ -51,7 +52,8 @@ function scorePoint(id, round) {
   if (s.round >= ROUNDS) setS({ phase: "over", scores, winner: Object.entries(scores).sort((a, b) => b[1] - a[1])[0][0] });
   else setS(roundPatch(s.round + 1, scores));
 }
-$("star").onclick = () => {
+// pointerdown instead of click: reacts the moment a finger touches the screen (works for mouse too)
+$("star").onpointerdown = () => {
   const r = S().round;
   $("star").hidden = true;
   if (room && !room.isHost) room.send("tap", { round: r }, room.host); else scorePoint(myId(), r);

@@ -545,9 +545,13 @@ function injectRuntime(html, gameId, req) {
   const eff = g && settingsOfGame(g), ui = g && viewUi(g, eff);
   const site = { name: CONFIG.siteName, app: appUrl(req), report: `${appUrl(req)}/report?game=${gameId}`, ...(g && g.visibility === "public" && showBanner(g) ? { page: pageUrl(g, req) } : {}), ...(g && showMakeOwn(g) ? { make: makeUrl(g, req) } : {}), ...(g && !showBanner(g) ? { banner: false } : {}), ...(ui ? { ui } : {}), ...(g && typeOf(g) === "multiplayer" ? { settings: gameSettings.forGame(eff) } : {}) };
   const key = g && g.visibility === "private" && g.accessKey ? `window.MULTIPLAYER_KEY=${JSON.stringify(g.accessKey)};` : "";
-  const tags = `<script>window.MULTIPLAYER_GAME=${JSON.stringify(gameId)};${key}window.HOST_INFO=${JSON.stringify(site).replace(/</g, "\\u003c")};</script>` +
+  // Ohne Viewport-Zeile zeigen Handys die Seite als winzige Desktop-Seite (980 px breit): dann setzen wir sie ein.
+  // viewport-fit=cover: Spiel nutzt den ganzen Bildschirm, die fertigen Bausteine halten per env(safe-area-inset-*) Abstand zu Notch und Wischleiste.
+  const viewport = /<meta[^>]+name\s*=\s*["']?viewport/i.test(html) ? "" : `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`;
+  const tags = viewport + `<script>window.MULTIPLAYER_GAME=${JSON.stringify(gameId)};${key}window.HOST_INFO=${JSON.stringify(site).replace(/</g, "\\u003c")};</script>` +
     `<script src="/qr.js"></script><script src="/multiplayer.js"></script><script src="/host.js"></script>`;
-  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + tags);
+  // <head> oder <head …>, aber nicht <header>
+  if (/<head(\s[^>]*)?>/i.test(html)) return html.replace(/<head(\s[^>]*)?>/i, (m) => m + tags);
   if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => m + "<head>" + tags + "</head>");
   return tags + html;
 }
@@ -596,8 +600,9 @@ function sendErrorPage(req, res, status, { text, title } = {}) {
 }
 
 // Beta-Modus: <html data-beta="1">, damit Stylesheet und ui.js Pro-Stellen und Grenzen ausblenden (lib/beta.js)
-// <!--pro-->…<!--/pro--> (Preise, Planvergleich, Pro-Hinweise) fällt in der Beta ganz aus dem HTML, nicht nur aus der Ansicht
-const betaAttr = (html) => BETA ? html.replace('<html lang="en">', '<html lang="en" data-beta="1">').replace(/<!--pro-->[\s\S]*?<!--\/pro-->/g, "") : html;
+// <!--pro-->…<!--/pro--> (Preise, Planvergleich, Pro-Hinweise) fällt in der Beta ganz aus dem HTML, nicht nur aus der Ansicht.
+// Umgekehrt steht Beta-Inhalt als Kommentar <!--beta: … :beta--> im HTML: ohne Beta unsichtbar, in der Beta ausgepackt.
+const betaAttr = (html) => BETA ? html.replace('<html lang="en">', '<html lang="en" data-beta="1">').replace(/<!--pro-->[\s\S]*?<!--\/pro-->/g, "").replace(/<!--beta:([\s\S]*?):beta-->/g, "$1") : html;
 // Gemeinsamer Kopf und Fuß aller Plattform-Seiten (eine Quelle, damit Navigation und Links überall gleich sind)
 const PARTIALS = { header: fs.readFileSync(path.join(__dirname, "views", "header.html"), "utf8"), footer: fs.readFileSync(path.join(__dirname, "views", "footer.html"), "utf8") };
 
@@ -1599,7 +1604,7 @@ async function handle(req, res) {
       return json(res, 200, { id: user.id, email: user.email, role: user.role, isAdmin: isAdmin(user), plan: user.plan, apiKeyHint: user.apiKeyHint || null,
         handle: user.handle || null, avatar: avatars.url(user), bio: user.bio || "", links: user.links || {}, google: { enabled: google.enabled, connected: !!user.googleSub }, hiddenGames: user.hiddenGames || [], pinnedGame: user.pinnedGame || null,
         createdAt: user.createdAt || null, adminEmail: CONFIG.adminEmails.includes(user.email),
-        newsletter: !!user.newsletter, limits: userLimits(user), billing: billing.infoFor(user), onboarding: onboardingOf(user), test: !!user.test, viewAs: viewAsOf(req, user), beta: BETA, proInterest: !!user.proInterestAt });
+        newsletter: !!user.newsletter, limits: userLimits(user), billing: billing.infoFor(user), onboarding: onboardingOf(user), test: !!user.test, viewAs: viewAsOf(req, user), beta: BETA, proInterest: !!user.proInterestAt, planLabel: beta.planLabel(user.plan, { beta: BETA }) });
     }
     // E-Mail-Adresse ändern: Link an die neue Adresse, geändert wird erst beim Klick (lib/auth.js requestEmailChange)
     if (p === "/api/me/email-change" && req.method === "POST") {
