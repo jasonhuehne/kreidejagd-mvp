@@ -16,6 +16,7 @@
     const sel = el("select", { class: "vis " + g.visibility, "aria-label": "Who can find it" },
       el("option", { value: "public", textContent: "Public" }), el("option", { value: "unlisted", textContent: "Link only" }),
       el("option", { value: "private", textContent: limits.privateGames || g.visibility === "private" ? "Private" : "🔒 Private · Pro", disabled: !(limits.privateGames || g.visibility === "private") }));
+    if (UI.beta && !(limits.privateGames || g.visibility === "private")) sel.querySelector("option[value=private]").remove(); // Beta: keine Pro-Schlösser
     sel.value = g.visibility; sel.title = VIS_HINT[g.visibility] || "";
     return sel;
   }
@@ -131,8 +132,8 @@
     const end = new Date(g.boostedUntil).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
     const tip = el("span", { class: "tip", role: "tooltip" },
       el("strong", { textContent: `${hoursLeft(g.boostedUntil)} left` }), ` · until ${end}`, el("br"),
-      "Shown at the top of Discover, marked as boosted.", el("br"), el("span", { class: "pro-badge", textContent: "Pro" }), " Included in your Pro plan");
-    const pill = el("span", { class: "pill boosted hastip", tabindex: "0", "aria-label": `Boosted, ${hoursLeft(g.boostedUntil)} left, until ${end}. Included in Pro.` }, short ? "Boosted" : `Boosted · ${hoursLeft(g.boostedUntil)} left`, tip);
+      "Shown at the top of Discover, marked as boosted.", ...(UI.beta ? [] : [el("br"), el("span", { class: "pro-badge", textContent: "Pro" }), " Included in your Pro plan"]));
+    const pill = el("span", { class: "pill boosted hastip", tabindex: "0", "aria-label": `Boosted, ${hoursLeft(g.boostedUntil)} left, until ${end}.${UI.beta ? "" : " Included in Pro."}` }, short ? "Boosted" : `Boosted · ${hoursLeft(g.boostedUntil)} left`, tip);
     return pill;
   };
 
@@ -205,7 +206,7 @@
       if (limits.customAddress) kids.push(btn(g.address ? "Change address" : "Choose your own address", "", edit));
       else kids.push(UI.proLock("Own address", "Use my-game instead of a random link."));
       if (g.address) kids.push(btn("Use random link", "ghost", async () => { if (await UI.confirm(`Remove the address “${g.address}”? Links with this address stop working; the random link works again.`, { ok: "Use random link" })) save(null); }));
-      box.replaceChildren(...kids);
+      box.replaceChildren(...kids.filter(Boolean));
     };
     const edit = () => {
       const input = el("input", { value: g.address || "", placeholder: "my-game", maxLength: (limits.addressPattern || {}).max || 30, "aria-label": "Address" });
@@ -236,7 +237,7 @@
       panel.classList.remove("muted");
       panel.replaceChildren(...d.leaderboards.map((b) => el("div", { class: "lb" },
         el("div", { class: "lbhead" }, el("strong", { textContent: b.board }),
-          el("span", { class: "muted small", textContent: `${b.count} of ${num(d.limits.maxEntries)} players · ${b.order === "asc" ? "lowest" : "highest"} wins` }),
+          el("span", { class: "muted small", textContent: `${UI.beta ? UI.plural(b.count, "player", "players") : `${b.count} of ${num(d.limits.maxEntries)} players`} · ${b.order === "asc" ? "lowest" : "highest"} wins` }),
           el("button", { class: "btn small ghost danger", type: "button", textContent: "Reset", onclick: async () => {
             if (!await UI.confirm(`Reset the leaderboard “${b.board}” of “${g.title}”? All scores are deleted.`, { ok: "Reset scores", danger: true })) return;
             try { await ctx.api(`/api/games/${g.id}/leaderboards/${encodeURIComponent(b.board)}`, { method: "DELETE" }); UI.toast(`Leaderboard “${b.board}” reset`); }
@@ -252,7 +253,7 @@
   // Statistik (Pro) als Liniengraph
   function stats(g, ctx) {
     const panel = el("div", { class: "statpanel small muted" });
-    if (!(ctx.limits.perks || {}).stats) { panel.replaceChildren(UI.proLock("Stats", "Plays per day, peak players and play time for the last 30 days.")); return panel; }
+    if (!(ctx.limits.perks || {}).stats) { const lock = UI.proLock("Stats", "Plays per day, peak players and play time for the last 30 days."); panel.replaceChildren(...(lock ? [lock] : [])); return panel; }
     panel.textContent = "Loading…";
     ctx.api(`/api/games/${g.id}/stats`).then((d) => {
       const t = d.totals, mp = g.type !== "singleplayer";

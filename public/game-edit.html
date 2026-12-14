@@ -198,7 +198,8 @@ function renderSections() {
     UI.el("div", { class: "linkrow" }, UI.el("code", { id: "gameUrl", textContent: G.url }), UI.el("button", { class: "btn small", type: "button", textContent: "Copy link", onclick: (e) => UI.copy(G.url, e.currentTarget, "Link") }),
       G.visibility === "private" ? GameTools.secretLink(G, ctx) : null),
     G.visibility === "private" ? UI.el("p", { class: "muted small", textContent: "Private: only people with this secret link can play. A new secret link locks everyone else out." }) : null,
-    UI.el("div", { class: "sub", textContent: "Own address" }), GameTools.address(G, ctx),
+    // Beta (lib/beta.js): eigene Adresse nur, wenn der Account sie hat (vom Team geschenktes Pro), sonst gar nicht zeigen
+    ...(UI.beta && !limits.customAddress && !G.address ? [] : [UI.el("div", { class: "sub", textContent: "Own address" }), GameTools.address(G, ctx)]),
     G.idUrl && G.address ? UI.el("p", { class: "muted small", textContent: "The random link always works too: " + G.idUrl.replace(/^https?:\/\//, "") }) : null);
   sec("link", "Link & address", "Where players find your game.", link);
   // Hostjam-Banner (Jason 2026-12-12): für alle an, ausblenden nur mit Pro (Free sieht den Schalter ausgegraut mit Pro-Schloss).
@@ -209,7 +210,7 @@ function renderSections() {
     try { G = await api(`/api/games/${G.id}`, { method: "PATCH", body: JSON.stringify({ hideBanner: !bnBox.checked }) }); UI.toast(bnBox.checked ? "The Hostjam banner is shown" : "The Hostjam banner is removed"); }
     catch (e) { bnBox.checked = !bnBox.checked; UI.fail(null, e.message); }
   });
-  sec("banner", "Hostjam banner", "The bar in the corner of your game: “Hosted with Hostjam”, “Make your own” and “Like”. A small “Report” link always stays.",
+  if (!(UI.beta && !canHide)) sec("banner", "Hostjam banner", "The bar in the corner of your game: “Hosted with Hostjam”, “Make your own” and “Like”. A small “Report” link always stays.",
     UI.el("div", { class: "card linkrow" + (canHide ? "" : " is-locked") },
       UI.el("label", { class: "linkrow", style: "flex:1;cursor:" + (canHide ? "pointer" : "default") + (canHide ? "" : ";opacity:.6") }, bnBox, UI.el("span", { textContent: "Show the Hostjam banner in this game" })),
       canHide ? null : UI.proLock("Remove Hostjam banner", "Remove the Hostjam banner from your games.")));
@@ -217,13 +218,13 @@ function renderSections() {
   const replace = UI.el("label", { class: "btn small primary", title: "Choose an HTML file or a ZIP, or drop a folder here" }, "Upload new version", UI.el("input", { type: "file", id: "replace", accept: ".html,.htm,.zip,text/html,application/zip", hidden: true }));
   replace.querySelector("input").addEventListener("change", (e) => { newVersion([...e.target.files].map(f => ({ path: f.name, file: f }))); e.target.value = ""; });
   const fcard = UI.el("div", { class: "card dropzone", id: "filesCard" },
-    UI.el("div", { class: "linkrow", style: "margin-bottom:10px" }, replace, UI.el("span", { class: "muted small", textContent: `${GameTools.size(G.bytes)} of ${GameTools.size((G.limits && G.limits.maxGameBytes) || limits.maxBytes)} · updated ${UI.ago(G.updatedAt)} · created ${UI.ago(G.createdAt)}` })),
+    UI.el("div", { class: "linkrow", style: "margin-bottom:10px" }, replace, UI.el("span", { class: "muted small", textContent: `${GameTools.size(G.bytes)}${UI.beta ? "" : " of " + GameTools.size((G.limits && G.limits.maxGameBytes) || limits.maxBytes)} · updated ${UI.ago(G.updatedAt)} · created ${UI.ago(G.createdAt)}` })),
     GameTools.files(G, ctx));
   ["dragenter", "dragover"].forEach(ev => fcard.addEventListener(ev, (e) => { e.preventDefault(); fcard.classList.add("over"); }));
   fcard.addEventListener("dragleave", (e) => { if (!fcard.contains(e.relatedTarget)) fcard.classList.remove("over"); });
   fcard.addEventListener("drop", async (e) => { e.preventDefault(); fcard.classList.remove("over"); newVersion(await Upload.droppedFiles(e.dataTransfer)); });
   sec("files", "Files & versions", "Upload a new version or change single files. The link stays the same.", fcard);
-  sec("stats", "Stats", "Last 30 days.", UI.el("div", { class: "card" }, GameTools.stats(G, ctx)));
+  if (!(UI.beta && !(limits.perks || {}).stats)) sec("stats", "Stats", "Last 30 days.", UI.el("div", { class: "card" }, GameTools.stats(G, ctx)));
   sec("comments", "Comments", null, UI.el("div", { class: "card linkrow" },
     UI.el("span", { textContent: `♥ ${GameTools.num(G.likes)} · ${UI.plural(G.comments || 0, "comment", "comments")}` }), UI.el("span", { style: "flex:1" }),
     G.visibility === "public" ? UI.el("a", { class: "btn small", href: G.page + "#comments", textContent: "Read and moderate comments" }) : UI.el("span", { class: "muted small", textContent: "Only public games have a page others can see." })));

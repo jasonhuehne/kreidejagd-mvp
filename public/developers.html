@@ -140,7 +140,7 @@ room.onPeers((peers) =&gt; {
 const other = await Multiplayer.join({ code: "kxqpa" });  // join by code, case doesn't matter
 room.code;        // short code to read out loud
 room.singleRoom;  // true when the game may only have one lobby: share the link, there's no code</pre>
-      <p class="muted small">A game can have <span data-l="maxRoomsPerGame" data-plan="free">3</span> lobbies at once on Free and <span data-l="maxRoomsPerGame" data-plan="pro">100</span> on Pro. One more is refused with <code>err.code === "rooms_full"</code>.</p>
+      <p class="muted small">A game can have <span data-l="maxRoomsPerGame" data-plan="free">3</span> lobbies at once<!--pro--> on Free and <span data-l="maxRoomsPerGame" data-plan="pro">100</span> on Pro<!--/pro-->. One more is refused with <code>err.code === "rooms_full"</code>.</p>
       <div class="note">Presence is throttled automatically (more players means fewer updates). Never send it every frame: send when something changes, and keep it under <span data-l="maxPresenceBytes" data-fmt="kb">1 KB</span>.</div>
     </section>
 
@@ -151,7 +151,7 @@ room.singleRoom;  // true when the game may only have one lobby: share the link,
 
 room.send("card", { card: "7♥" });           // to all others
 room.send("hint", { text: "left!" }, peerId); // to one player</pre>
-      <p class="muted small">Up to <span data-l="msgsPerSecond" data-plan="free">5</span> messages per second per player on Free (<span data-l="msgsPerSecond" data-plan="pro">10</span> on Pro), each under <span data-l="maxMessageBytes" data-fmt="kb">4 KB</span> on Free (<span data-l="maxMessageBytes" data-fmt="kb" data-plan="pro">16 KB</span> on Pro). Messages that are too fast or too big are dropped and the sender gets an error.</p>
+      <p class="muted small">Up to <span data-l="msgsPerSecond" data-plan="free">5</span> messages per second per player<!--pro--> on Free (<span data-l="msgsPerSecond" data-plan="pro">10</span> on Pro)<!--/pro-->, each under <span data-l="maxMessageBytes" data-fmt="kb">4 KB</span><!--pro--> on Free (<span data-l="maxMessageBytes" data-fmt="kb" data-plan="pro">16 KB</span> on Pro)<!--/pro-->. Messages that are too fast or too big are dropped and the sender gets an error.</p>
     </section>
 
     <section class="doc" id="host">
@@ -179,7 +179,7 @@ room.setState({ scores: { ...room.state.scores, [room.me.id]: 3 } });
 room.setState({ question: null });   // null deletes a key
 
 room.state.round;                    // read only</pre>
-      <p class="muted small"><code>setState</code> changes single top-level keys. The whole state can be up to <span data-l="stateBytes" data-fmt="kb" data-plan="free">32 KB</span> on Free and <span data-l="stateBytes" data-fmt="kb" data-plan="pro">128 KB</span> on Pro; bigger changes are refused. It lives as long as someone is in the room.</p>
+      <p class="muted small"><code>setState</code> changes single top-level keys. The whole state can be up to <span data-l="stateBytes" data-fmt="kb" data-plan="free">32 KB</span><!--pro--> on Free and <span data-l="stateBytes" data-fmt="kb" data-plan="pro">128 KB</span> on Pro<!--/pro-->; bigger changes are refused. It lives as long as someone is in the room.</p>
       <div class="note">After a server update, players get new IDs and the first one back restores the state. Don't key scores only on player IDs; a name works better.</div>
     </section>
 
@@ -251,7 +251,7 @@ const room = await Multiplayer.join();
 Multiplayer.keepAwake();    // screen stays on while the page is visible
 Multiplayer.vibrate(80);    // short buzz, e.g. "your turn" (not on iPhones)</pre>
       <p>The ready-made lobby does this too: <code>Multiplayer.lobby({ as: "screen", title: "Quiz Night", minPlayers: 3 })</code> shows the join page, code and QR code on the screen, and the screen presses Start.</p>
-      <p class="muted small">Up to <span data-l="maxScreensPerRoom" data-plan="free">2</span> screens per room on Free and <span data-l="maxScreensPerRoom" data-plan="pro">4</span> on Pro. Codes work as long as the room is open. Without a screen, the same game works as before: the first player is host.</p>
+      <p class="muted small">Up to <span data-l="maxScreensPerRoom" data-plan="free">2</span> screens per room<!--pro--> on Free and <span data-l="maxScreensPerRoom" data-plan="pro">4</span> on Pro<!--/pro-->. Codes work as long as the room is open. Without a screen, the same game works as before: the first player is host.</p>
     </section>
 
     <section class="doc" id="timers">
@@ -278,7 +278,7 @@ room.setSecret(peerId, { role: "spy" });    // null clears it
 // the player
 room.secret;                                // { role: "spy" }
 room.onSecret((s) =&gt; showRole(s));</pre>
-      <p class="muted small">Up to <span data-l="secretBytes" data-fmt="kb" data-plan="free">2 KB</span> per player on Free and <span data-l="secretBytes" data-fmt="kb" data-plan="pro">8 KB</span> on Pro. Never put secrets into shared state, presence or messages to everyone.</p>
+      <p class="muted small">Up to <span data-l="secretBytes" data-fmt="kb" data-plan="free">2 KB</span> per player<!--pro--> on Free and <span data-l="secretBytes" data-fmt="kb" data-plan="pro">8 KB</span> on Pro<!--/pro-->. Never put secrets into shared state, presence or messages to everyone.</p>
     </section>
 
     <section class="doc" id="submissions">
@@ -300,7 +300,7 @@ room.clearSubmissions("answer");            // next round; without a key: all
 
 room.submissions("answer");                 // { peerId: value }, true = hidden from you
 room.submitted("answer");                   // did I submit?</pre>
-      <p class="muted small">Only players submit, screens don't. Up to <span data-l="submitKeys" data-plan="free">10</span> keys at once and <span data-l="submitBytes" data-fmt="kb" data-plan="free">1 KB</span> per value on Free (<span data-l="submitKeys" data-plan="pro">20</span> and <span data-l="submitBytes" data-fmt="kb" data-plan="pro">2 KB</span> on Pro). After a reveal, a key is closed until the host clears it.</p>
+      <p class="muted small">Only players submit, screens don't. Up to <span data-l="submitKeys" data-plan="free">10</span> keys at once and <span data-l="submitBytes" data-fmt="kb" data-plan="free">1 KB</span> per value<!--pro--> on Free (<span data-l="submitKeys" data-plan="pro">20</span> and <span data-l="submitBytes" data-fmt="kb" data-plan="pro">2 KB</span> on Pro)<!--/pro-->. After a reveal, a key is closed until the host clears it.</p>
       <div class="note">After a server update (rare), submissions, secrets and the screen role are gone: the host starts the round again.</div>
     </section>
 
@@ -314,7 +314,7 @@ room.spectators();       // everyone watching (players() leaves them out)
 
 // any player whose connection is briefly gone or whose tab/phone is in the background:
 room.players().filter((p) =&gt; p.away);</pre>
-      <p class="muted small">Up to <span data-l="maxSpectatorsPerRoom" data-plan="free">10</span> spectators per room on Free and <span data-l="maxSpectatorsPerRoom" data-plan="pro">50</span> on Pro. Away players keep their id and come back by themselves, so mark them instead of removing them.</p>
+      <p class="muted small">Up to <span data-l="maxSpectatorsPerRoom" data-plan="free">10</span> spectators per room<!--pro--> on Free and <span data-l="maxSpectatorsPerRoom" data-plan="pro">50</span> on Pro<!--/pro-->. Away players keep their id and come back by themselves, so mark them instead of removing them.</p>
     </section>
 
     <section class="doc" id="teams">
@@ -364,7 +364,7 @@ try {
 } catch (e) { /* not hosted, e.g. in a chat preview */ }
 
 Multiplayer.leaderboardBox("main");       // ready-made overlay with the top 10</pre>
-      <p class="muted small">Submit once at the end of a round, not during play. <span data-l="leaderboards" data-plan="free">1</span> leaderboard with <span data-l="leaderboardEntries" data-plan="free">100</span> entries on Free, <span data-l="leaderboards" data-plan="pro">10</span> with <span data-l="leaderboardEntries" data-plan="pro">1,000</span> on Pro, <span data-l="lbSubmitsPerMin">10</span> submissions per minute per network. Whether scores count for the whole game, one lobby or both is set on the game's edit page under Game settings, with the same code.</p>
+      <p class="muted small">Submit once at the end of a round, not during play. <span data-l="leaderboards" data-plan="free">1</span> leaderboard with <span data-l="leaderboardEntries" data-plan="free">100</span> entries<!--pro--> on Free, <span data-l="leaderboards" data-plan="pro">10</span> with <span data-l="leaderboardEntries" data-plan="pro">1,000</span> on Pro<!--/pro-->, <span data-l="lbSubmitsPerMin">10</span> submissions per minute per network. Whether scores count for the whole game, one lobby or both is set on the game's edit page under Game settings, with the same code.</p>
     </section>
 
     <section class="doc" id="status">
@@ -425,11 +425,11 @@ curl -X POST "<span class="origin"></span>/api/games" \
         <dt>Keys</dt><dd>Never ship secret API keys in a game: every player can read them. The upload warns when it finds one.</dd>
         <dt>Players</dt><dd>Players never need an account.</dd>
       </dl>
-      <table class="ref" id="limitTable" aria-label="Limits per plan">
+      <!--pro-->      <table class="ref beta-hide" id="limitTable" aria-label="Limits per plan">
         <thead><tr><th>Limit</th><th>Free</th><th>Pro <span class="muted small" style="font-weight:400">{{PRO_PRICE}}</span></th></tr></thead>
         <tbody></tbody>
       </table>
-      <p class="muted small"><a href="/#pricing">Compare plans</a></p>
+      <p class="muted small beta-hide"><a href="/#pricing">Compare plans</a></p><!--/pro-->
     </section>
   </article>
 </div>
@@ -504,7 +504,8 @@ spy();
     ["Submissions: keys / value size", (x) => `${num(x.submitKeys)} / ${kb(x.submitBytes)}`],
     ["Own address / private games", (x) => `${x.customAddress ? "✓" : "–"} / ${x.privateGames ? "✓" : "–"}`],
   ];
-  document.querySelector("#limitTable tbody").replaceChildren(...rows.map(([label, f]) =>
+  const tbody = document.querySelector("#limitTable tbody"); // fehlt in der Beta (<!--pro--> entfernt der Server)
+  if (tbody) tbody.replaceChildren(...rows.map(([label, f]) =>
     UI.el("tr", {}, UI.el("td", { textContent: label }), UI.el("td", { textContent: f(p.free) }), UI.el("td", { textContent: f(p.pro) }))));
 })();
 </script>

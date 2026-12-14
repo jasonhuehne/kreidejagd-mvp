@@ -145,7 +145,7 @@
       <div class="cta">
         <a class="btn primary big" href="/make" id="heroMake">Make your own game</a>
         <a class="btn big" href="/dashboard" id="heroStart">Get started</a>
-        <small>Free to start · players never need an account · <a href="/SKILL.md" download="SKILL.md" id="heroSkill">Download the skill</a></small>
+        <small><span class="beta-hide">Free to start</span><span class="beta-only">Free during the beta</span> · players never need an account · <a href="/SKILL.md" download="SKILL.md" id="heroSkill">Download the skill</a></small>
       </div>
     </div>
     <div class="scene" aria-hidden="true">
@@ -191,7 +191,8 @@
     </ol>
   </section>
 
-  <section class="band" id="pricing">
+  <!--pro-->
+  <section class="band beta-hide" id="pricing">
     <div class="shead"><div><h2>Start free, or do it all yourself</h2><p>What you get with {{SITE_NAME}}, and what you'd have to build and run if you host a multiplayer game on your own.</p></div></div>
     <div class="compare">
       <table>
@@ -201,6 +202,7 @@
       </table>
     </div>
   </section>
+  <!--/pro-->
 
   <section class="band" id="developers">
     <div class="dev">
@@ -316,7 +318,9 @@ room.send("star", { id: 3 });</pre>
   UI.me.then((u) => { if (u) document.getElementById("heroStart").textContent = "Go to your dashboard"; });
   document.getElementById("heroSkill").addEventListener("click", () => UI.toast("SKILL.md is downloading. Add it to your AI's project or instructions."));
 
-  // Comparison: Free and Pro values come from the server (lib/limits.js), self-hosting is a fixed list
+  // Comparison: Free and Pro values come from the server (lib/limits.js), self-hosting is a fixed list.
+  // Beta (lib/beta.js): the server leaves the pricing section out of the page, so there is nothing to fill.
+  if (document.getElementById("cmp")) {
   const MB = 1024 * 1024;
   const size = (b) => (b >= 1024 * MB ? `${Math.round(b / 1024 / MB)} GB` : `${Math.round(b / MB)} MB`);
   const row = (label, free, pro, self) => {
@@ -347,6 +351,7 @@ room.send("star", { id: 3 });</pre>
     if (!r.ok) throw Object.assign(new Error("Couldn't load the plans."), { status: r.status });
     renderCompare((await r.json()).plans);
   }, { title: "Couldn't load the plans", loadingText: "Loading plans…" });
+  }
 
   fetch("/api/discover").then((r) => r.json()).then(({ games }) => {
     if (!games || !games.length) return;

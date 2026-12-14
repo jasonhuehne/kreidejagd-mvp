@@ -70,10 +70,29 @@
     if (pic) img.addEventListener("error", () => { img.classList.remove("pic"); img.src = pixel; }, { once: true });
     return img;
   }
+  // ---------- Beta (lib/beta.js): Pro and visible limits are left out ----------
+  // The server marks every page with <html data-beta="1">. Locks and PRO badges disappear (proLock gives null),
+  // the stylesheet hides .beta-hide and .pro-badge. Instead there is one small teaser with "Notify me".
+  const beta = document.documentElement.dataset.beta === "1";
+  function teaser(already) {
+    const btn = el("button", { type: "button", class: "btn small", id: "notifyMe", textContent: already ? "We'll let you know ✓" : "Notify me", disabled: !!already });
+    btn.addEventListener("click", async () => {
+      try {
+        const r = await fetch("/api/pro-interest", { method: "POST", headers: { "x-requested-with": "app" } });
+        if (!r.ok) throw new Error();
+        btn.textContent = "We'll let you know ✓"; btn.disabled = true;
+        toast("Thanks! We'll tell you when new creator features arrive.");
+      } catch { fail(null, "That didn't work. Please try again."); }
+    });
+    return el("div", { class: "teaser", id: "teaser" }, el("span", { class: "spark", "aria-hidden": "true" }),
+      el("span", { class: "txt" }, el("strong", { textContent: "More is coming." }), " We're building extra features for creators. Want to hear first?"), btn);
+  }
+
   // ---------- Pro-only features: one look everywhere ----------
   // A greyed-out control with a lock and a PRO badge. Shown only to Free accounts, instead of the real control.
   // Click: pages that have the plan comparison listen for "ui:pro" (and cancel it); elsewhere it goes to pricing.
   function proLock(label, hint) {
+    if (beta) return null; // Beta: no locks, the option just isn't there
     const b = el("button", { type: "button", class: "pro-lock", title: hint ? hint + " Available with Pro." : "Available with Pro." },
       el("span", { class: "lock", "aria-hidden": "true" }), el("span", { textContent: label }), el("span", { class: "pro-badge", textContent: "Pro" }));
     b.setAttribute("aria-label", `${label} (Pro only)`);
@@ -83,6 +102,7 @@
 
   // The counterpart for Pro accounts: the same spot, tinted green with a PRO badge, so they see what Pro gives them
   function proMark(target) {
+    if (beta) return target; // Beta: gifted Pro works without a badge
     target.classList.add("pro-on");
     target.append(el("span", { class: "pro-badge", title: "Included in your Pro plan", textContent: "Pro" }));
     return target;
@@ -396,5 +416,5 @@
     return { refresh: mark, select: (hash) => { const a = links().find(l => l.hash === hash); if (a) { held = a; releaseAt = Date.now() + 900; set(a); } } };
   }
 
-  global.UI = { sectionNav, lamp, typeTag, loading, loadError, load, errorText, thumb, el, ago, plural, gameCard, avatar, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, qrDialog, me, toastAfterReload, feedback };
+  global.UI = { beta, teaser, sectionNav, lamp, typeTag, loading, loadError, load, errorText, thumb, el, ago, plural, gameCard, avatar, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, qrDialog, me, toastAfterReload, feedback };
 })(window);

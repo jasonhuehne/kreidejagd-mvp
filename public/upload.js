@@ -1,4 +1,4 @@
-// Upload helpers shared by the dashboard and the welcome tour: HTML file, ZIP or whole folder.
+// Upload helpers shared by the dashboard (and its onboarding overlay) and the publish page: HTML file, ZIP or whole folder.
 (function (global) {
   "use strict";
   const MB = 1048576;
