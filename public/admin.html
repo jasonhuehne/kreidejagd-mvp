@@ -427,11 +427,11 @@ function renderMetrics(m) {
 }
 
 // Game settings: wie oft gespeichert, welche Funktionen an/aus, welche Einstellungen am häufigsten geändert
-const GS_LABELS = { players: "Players per lobby", join: "How friends join", afterStart: "Join after the start", chat: "Chat", kidSafe: "Kid-safe chat", slowMode: "Chat slow mode",
+const GS_LABELS = { addChat: "Chat added by us", players: "Players per lobby", join: "How friends join", afterStart: "Join after the start", chat: "Chat", kidSafe: "Kid-safe chat", slowMode: "Chat slow mode",
   chatOpen: "Chat starts open", reconnect: "Dropping out", hostKick: "Host can remove", hostMute: "Host can mute", teamCount: "Number of teams", teamPick: "Who picks teams",
   teamBalance: "Teams same size", watchers: "Watchers", spectatorChat: "Watchers can chat", roundTime: "Round time", turnTime: "Time per turn", screens: "Big screens",
   lbScope: "Leaderboard counts for", lbShow: "Leaderboard on screen", lbOrder: "Best score is", lbReset: "Leaderboard starts fresh", lbMin: "Lowest allowed score", lbMax: "Highest allowed score" };
-const GS_SWITCHES = { chat: "Chat", lateJoin: "Join after the start", watchers: "Watchers", turnLimit: "Time limit per turn" };
+const GS_SWITCHES = { chat: "Chat", addedChat: "Chat added by us", lateJoin: "Join after the start", watchers: "Watchers", turnLimit: "Time limit per turn" };
 function renderSettingsMetrics(st) {
   if (!st) return;
   const src = st.source || {};

@@ -275,7 +275,10 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     await ed.goto(`${B}/games/${tg.id}/edit#settings`);
     await ed.waitForSelector("#gsSummary");
     assert.match(await ed.textContent("#gsSummary"), /team game.*2 teams/);
-    assert.deepEqual(await groupsOf(), ["late:off", "teams", "round", "turn:off", "host", "reconnect"]);
+    assert.deepEqual(await groupsOf(), ["late:off", "chat:off", "teams", "round", "turn:off", "host", "reconnect"], "Chat zum Nachrüsten auch ohne Chat im Code");
+    await ed.click("#gs-sw-chat");
+    assert.ok(await ed.isVisible("#gs-kidSafe"), "nachgerüsteter Chat: Details sichtbar");
+    assert.equal(await ed.locator('[data-group="chat"] [data-val="lobby"]').count(), 0, "ohne eigene Lobby kein \"In the lobby\"");
     await ed.click('[data-group="teams"] summary'); await ed.selectOption("#gs-teamCount", "3"); await ed.click('[data-group="teams"] [data-val="host"]');
     await ed.click('[data-group="round"] summary'); await ed.selectOption("#gs-roundTime", "45");
     assert.ok(await ed.isVisible("#gs-teamCount"), "aufgeklappte Gruppe bleibt nach Änderung offen");
@@ -283,7 +286,7 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     await ed.click("#gsSave");
     await ed.waitForFunction(() => /New lobbies use these settings/.test(document.getElementById("toasts")?.textContent || ""));
     const tgv = (await (await fetch(`${B}/api/games/${tg.id}`, { headers: H })).json()).settings.values;
-    assert.deepEqual([tgv.teamCount, tgv.teamPick, tgv.roundTime, tgv.turnTime], [3, "host", 45, 30]);
+    assert.deepEqual([tgv.teamCount, tgv.teamPick, tgv.roundTime, tgv.turnTime, tgv.addChat], [3, "host", 45, 30, true]);
     // Im Spiel: makeTeams() nimmt 3 Teams, startTimer("round") 45 s, Zug-Timer läuft
     const tp = await browser.newPage(); tp.on("pageerror", (e) => errors.push(e.message));
     await tp.goto(tg.url);
@@ -293,7 +296,11 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
       await new Promise((res) => setTimeout(res, 600));
       return { teams: room.settings.teams.count, round: Math.round(room.timer("round").duration / 1000), turn: Math.round(room.timer("turn")?.duration / 1000) }; });
     assert.deepEqual(r, { teams: 3, round: 45, turn: 30 });
-    ok("Teams-Spiel: Zeilen Teams, Rundenzeit, Zugzeit (Schalter); im Spiel gelten Rundenzeit, Zugzeit und Anzahl Teams");
+    // Nachgerüsteter Chat: fertiges Fenster erscheint, der Server nimmt Nachrichten an
+    await tp.waitForFunction(() => !!document.getElementById("__mp_chat"));
+    const said = await tp.evaluate(() => new Promise((res) => { const off = window.r2.chat.onMessage((m) => { if (m.text === "hi team") res(true); }); window.r2.chat.send("hi team"); setTimeout(() => res(false), 3000); }));
+    assert.equal(said, true, "Chat-Nachricht kommt an");
+    ok("Teams-Spiel: Zeilen Teams, Rundenzeit, Zugzeit (Schalter), Chat nachgerüstet; im Spiel gelten Rundenzeit, Zugzeit und Anzahl Teams");
 
     // Singleplayer: nichts einzustellen, aber Ideen
     const solo = await (await fetch(B + "/api/games?title=Solo", { method: "POST", headers: { ...H, "content-type": "text/html" }, body: "<!doctype html><title>Solo</title><p>solo</p>" })).json();
