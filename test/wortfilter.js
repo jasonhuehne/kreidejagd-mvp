@@ -1,6 +1,8 @@
 // Wortfilter (Beleidigungen) überall, wo Nutzer etwas benennen, und Neustart des Servers mitten im Spiel.
 // Start: node test/wortfilter.js
 "use strict";
+// Spiel-Token für die Bestenliste holen (wie das SDK beim Laden des Spiels) und in den Eintrag legen
+const withRun = async (lbUrl, body) => ({ ...body, run: (await (await fetch(lbUrl.replace(/\/_lb\/[^/?]+(\?.*)?$/, "/_lbrun"), { method: "POST" })).json().catch(() => ({}))).run });
 const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
@@ -65,9 +67,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok("Spieltitel mit Beleidigungen werden abgelehnt (Parameter, <title>, Umbenennen)");
 
     // Bestenlisten-Namen
-    r = await fetch(`${B}/g/${game.id}/_lb/main`, { method: "POST", body: JSON.stringify({ name: "B1tch", score: 1 }) });
+    r = await fetch(`${B}/g/${game.id}/_lb/main`, { method: "POST", body: JSON.stringify(await withRun(`${B}/g/${game.id}/_lb/main`, { name: "B1tch", score: 1 })) });
     assert.equal(r.status, 400); assert.match((await r.json()).error, /isn't allowed/);
-    r = await fetch(`${B}/g/${game.id}/_lb/main`, { method: "POST", body: JSON.stringify({ name: "Mia", score: 1 }) });
+    r = await fetch(`${B}/g/${game.id}/_lb/main`, { method: "POST", body: JSON.stringify(await withRun(`${B}/g/${game.id}/_lb/main`, { name: "Mia", score: 1 })) });
     assert.equal(r.status, 200);
     ok("Bestenlisten-Namen: Beleidigungen abgelehnt, normale Namen gehen");
 

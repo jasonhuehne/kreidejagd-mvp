@@ -2,6 +2,8 @@
 // Dateien, Relay und Bestenliste. Neuer Link macht den alten sofort ungültig. Nicht auf Discover, Profil oder Spielseite.
 // Start: node test/privat.js
 "use strict";
+// Spiel-Token für die Bestenliste holen (wie das SDK beim Laden des Spiels) und in den Eintrag legen
+const withRun = async (lbUrl, body) => ({ ...body, run: (await (await fetch(lbUrl.replace(/\/_lb\/[^/?]+(\?.*)?$/, "/_lbrun"), { method: "POST" })).json().catch(() => ({}))).run });
 const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
@@ -119,7 +121,7 @@ function relay(port, query) {
     assert.notEqual(noKey, "open", "Relay ohne Schlüssel abgewiesen");
     assert.equal(await relay(port, `room=MAIN&game=${id}&key=${key}`), "open", "Relay mit Schlüssel");
     r = await fetch(`${B}/g/${id}/_lb/main`); assert.equal(r.status, 404, "Bestenliste ohne Schlüssel");
-    r = await fetch(`${B}/g/${id}/~${key}/_lb/main`, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify({ name: "A", score: 3 }) });
+    r = await fetch(`${B}/g/${id}/~${key}/_lb/main`, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify(await withRun(`${B}/g/${id}/~${key}/_lb/main`, { name: "A", score: 3 })) });
     assert.equal(r.status, 200, "Bestenliste mit Schlüssel");
     r = await fetch(`${B}/g/${id}/~${key}/_lb/main`); assert.equal((await r.json()).entries.length, 1);
     ok("Relay und Bestenliste nur mit Schlüssel");

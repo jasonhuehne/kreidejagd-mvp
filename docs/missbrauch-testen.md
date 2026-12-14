@@ -53,7 +53,8 @@ Neue Angriffsidee? Einen `check(...)` im passenden Bereich in `scripts/missbrauc
 | Fill room state (40 KB) | `state_too_large` ab 32 KB |
 | Set maxPlayers 100 | trotzdem kommt Spieler 9 nicht rein |
 | Open another lobby | ab der 4. gleichzeitigen Lobby "rooms full" |
-| Submit 999999999 | ohne "Allowed scores" angenommen (bekannt), mit gesetztem Bereich abgelehnt |
+| Submit ohne Spiel-Token (Skript/curl) oder mit doppelt benutztem Token | abgelehnt (403) |
+| Submit 999999999 mit Token | ohne "Allowed scores"/"Max points per second" angenommen (bekannt, wird als Ausreißer markiert), mit Bereich oder Rate abgelehnt |
 | Submit 15 scores | ab dem 11. in einer Minute abgelehnt |
 | Try to escape the sandbox | origin `null`, localStorage/Cookies/Konto/Login-Mail/http alles "blocked" bzw. 401/403 |
 

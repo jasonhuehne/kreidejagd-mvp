@@ -2,6 +2,8 @@
 // Besitzer-Ansicht/Zurücksetzen im Dashboard, SDK und fertige Anzeige im gehosteten Spiel.
 // Start: node test/leaderboard.js
 "use strict";
+// Spiel-Token für die Bestenliste holen (wie das SDK beim Laden des Spiels) und in den Eintrag legen
+const withRun = async (lbUrl, body) => ({ ...body, run: (await (await fetch(lbUrl.replace(/\/_lb\/[^/?]+(\?.*)?$/, "/_lbrun"), { method: "POST" })).json().catch(() => ({}))).run });
 const assert = require("assert");
 const fs = require("fs");
 const os = require("os");
@@ -21,7 +23,7 @@ const ok = (m) => console.log("✓", m);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lb-"));
     const store = createStore(dir);
     const lb = createLeaderboards({ store, limitsFor: () => ({ leaderboard: { maxBoards: 2, maxEntries: 3, maxNameChars: 5, submitsPerMin: 10 } }),
-      cleanName: (n, max) => String(n || "").trim().slice(0, max) });
+      cleanName: (n, max) => String(n || "").trim().slice(0, max), requireRun: false });
     assert.equal(lb.submit("g1", "main", { name: "Anna", score: 10 }).rank, 1);
     assert.equal(lb.submit("g1", "main", { name: "anna", score: 5 }).improved, false, "schlechterer Wert zählt nicht");
     assert.equal(lb.submit("g1", "main", { name: "Ben", score: 20 }).rank, 1);
@@ -44,7 +46,7 @@ const ok = (m) => console.log("✓", m);
     // Bestenliste pro Lobby: nur im Speicher, getrennt von der dauerhaften, nur solange die Lobby offen ist
     const open = new Set(["g1:ABCDE", "g1:MAIN"]);
     const lr = createLeaderboards({ store, limitsFor: () => ({ leaderboard: { maxBoards: 1, maxEntries: 3, maxNameChars: 5, submitsPerMin: 10 } }),
-      cleanName: (n, max) => String(n || "").trim().slice(0, max), roomOpen: (g, r) => open.has(`${g}:${r}`) });
+      cleanName: (n, max) => String(n || "").trim().slice(0, max), roomOpen: (g, r) => open.has(`${g}:${r}`), requireRun: false });
     assert.equal(lr.submit("g1", "main", { name: "Ola", score: 3, room: "abcde" }).room, "ABCDE", "Code egal ob klein oder groß");
     assert.equal(lr.submit("g1", "zwei", { name: "Ola", score: 3, room: "MAIN" }).improved, true, "Lobby-Listen zählen nicht zu maxBoards des Spiels");
     assert.deepEqual(lr.top("g1", "main", 10, "ABCDE").entries.map(e => e.name), ["Ola"]);
@@ -55,6 +57,45 @@ const ok = (m) => console.log("✓", m);
     lr.dropRoom("g1", "ABCDE");
     assert.equal(lr.top("g1", "main", 10, "ABCDE").entries.length, 0, "Lobby zu: Liste weg");
     ok("Bestenliste pro Lobby: getrennt von der dauerhaften, je Lobby eigene, verfällt mit der Lobby");
+
+    {
+    // Schutz gegen erfundene Punkte: Spiel-Token, einmal pro Liste, Punkte pro Sekunde, Ausreißer, einzelne Einträge löschen
+    const rulesG = {};
+    const lt = createLeaderboards({ store, rulesFor: (g) => rulesG[g] || {}, limitsFor: () => ({ leaderboard: { maxBoards: 3, maxEntries: 20, maxNameChars: 10, submitsPerMin: 10 } }),
+      cleanName: (n, max) => String(n || "").trim().slice(0, max), secret: "s1" });
+    assert.throws(() => lt.submit("t1", "main", { name: "A", score: 1 }), (e) => e.status === 403 && /running game/.test(e.message), "ohne Token");
+    assert.throws(() => lt.submit("t1", "main", { name: "A", score: 1, run: "abc.def" }), (e) => e.status === 403, "kaputtes Token");
+    const foreign = createLeaderboards({ store, secret: "anderes" }).run("t1");
+    assert.throws(() => lt.submit("t1", "main", { name: "A", score: 1, run: foreign }), (e) => e.status === 403, "Token mit fremdem Schlüssel");
+    assert.throws(() => lt.submit("t1", "main", { name: "A", score: 1, run: lt.run("t2") }), (e) => e.status === 403, "Token eines anderen Spiels");
+    const t = lt.run("t1");
+    const first = lt.submit("t1", "main", { name: "A", score: 1, run: t });
+    assert.ok(first.next && first.next !== t, "Antwort bringt das nächste Token");
+    assert.throws(() => lt.submit("t1", "main", { name: "A", score: 2, run: t }), (e) => e.status === 403 && /already sent/.test(e.message), "Token nur einmal pro Liste");
+    assert.equal(lt.submit("t1", "zwei", { name: "A", score: 2, run: t }).improved, true, "dasselbe Token für eine andere Liste geht");
+    assert.equal(lt.submit("t1", "main", { name: "A", score: 3, run: first.next }).best, 3, "nächstes Token geht");
+    // Punkte pro Sekunde: Token mit Startzeit vor 10 s, 5 Punkte/s => höchstens 50
+    rulesG.t1 = { rate: 5 };
+    const old = (secs) => { const realNow = Date.now; Date.now = () => realNow() - secs * 1000; try { return lt.run("t1"); } finally { Date.now = realNow; } };
+    assert.throws(() => lt.submit("t1", "main", { name: "B", score: 80, run: old(10) }), /too high for the time/, "zu schnell");
+    assert.equal(lt.submit("t1", "main", { name: "B", score: 45, run: old(10) }).improved, true, "im Rahmen");
+    const chained = lt.submit("t1", "main", { name: "C", score: 40, run: old(10) }).next;
+    assert.equal(lt.submit("t1", "main", { name: "C", score: 48, run: chained }).improved, true, "nächstes Token behält die Startzeit");
+    rulesG.t1 = { rate: 5, order: "asc" };
+    assert.equal(lt.submit("t1", "zeit", { name: "B", score: 999, run: lt.run("t1") }).improved, true, "Grenze gilt nur, wenn höher besser ist");
+    rulesG.t1 = {};
+    assert.throws(() => lt.submit("t1", "main", { name: "D", score: 1, run: old(13 * 3600) }), /too old/, "Token nach 12 h abgelaufen");
+    // Ausreißer: Wert weit über dem Rest wird markiert, öffentlich unsichtbar
+    for (const [nm, sc] of [["E", 40], ["F", 42], ["G", 50], ["H", 38]]) lt.submit("t1", "main", { name: nm, score: sc, run: lt.run("t1") });
+    lt.submit("t1", "main", { name: "Cheat", score: 99999, run: lt.run("t1") });
+    const own = lt.list("t1").find((b) => b.board === "main");
+    assert.equal(own.flagged, 1); assert.equal(own.entries[0].name, "Cheat"); assert.equal(own.entries[0].flag, true); assert.equal(own.entries[0].key, "cheat");
+    assert.ok(!("flag" in lt.top("t1", "main").entries[0]) && !("key" in lt.top("t1", "main").entries[0]), "öffentliche Liste ohne Markierung und Schlüssel");
+    lt.removeEntry("t1", "main", "cheat");
+    assert.ok(!lt.top("t1", "main").entries.some((e) => e.name === "Cheat"), "einzelner Eintrag gelöscht");
+    assert.throws(() => lt.removeEntry("t1", "main", "cheat"), (e) => e.status === 404);
+    ok("Schutz: Spiel-Token (signiert, pro Spiel, einmal pro Liste, 12 h), Punkte pro Sekunde, Ausreißer markiert, Einträge einzeln löschen");
+    }
 
     // ---------- Server ----------
     const port = require("./port")();
@@ -71,21 +112,23 @@ const ok = (m) => console.log("✓", m);
     const LB = `${B}/g/${game.id}/_lb/main`;
 
     // Vom Spiel aus: ohne Cookie, CORS offen, text/plain ohne Vorab-Anfrage
-    let res = await fetch(LB, { method: "POST", headers: { "content-type": "text/plain", origin: "null" }, body: JSON.stringify({ name: "Lea https://x.example", score: 42 }) });
+    let res = await fetch(LB, { method: "POST", headers: { "content-type": "text/plain", origin: "null" }, body: JSON.stringify(await withRun(LB, { name: "Lea https://x.example", score: 42 })) });
     assert.equal(res.status, 200); assert.equal(res.headers.get("access-control-allow-origin"), "*");
     assert.equal((await res.json()).name, "Lea", "Name gefiltert (Links raus)");
+    res = await fetch(LB, { method: "POST", body: JSON.stringify({ name: "Fake", score: 1e9 }) });
+    assert.equal(res.status, 403, "ohne Spiel-Token abgelehnt"); assert.match((await res.json()).error, /running game/);
     const top = await (await fetch(LB)).json();
     assert.deepEqual(top.entries.map(e => [e.name, e.score]), [["Lea", 42]]);
     for (let i = 2; i <= PLANS.free.leaderboard.maxBoards; i++)
-      assert.equal((await fetch(`${B}/g/${game.id}/_lb/b${i}`, { method: "POST", body: JSON.stringify({ name: "A", score: 1 }) })).status, 200, `Free: Bestenliste ${i} erlaubt`);
-    assert.equal((await fetch(`${B}/g/${game.id}/_lb/zuviel`, { method: "POST", body: JSON.stringify({ name: "A", score: 1 }) })).status, 409, `Free: ${PLANS.free.leaderboard.maxBoards} Bestenlisten`);
+      assert.equal((await fetch(`${B}/g/${game.id}/_lb/b${i}`, { method: "POST", body: JSON.stringify(await withRun(`${B}/g/${game.id}/_lb/b${i}`, { name: "A", score: 1 })) })).status, 200, `Free: Bestenliste ${i} erlaubt`);
+    assert.equal((await fetch(`${B}/g/${game.id}/_lb/zuviel`, { method: "POST", body: JSON.stringify(await withRun(`${B}/g/${game.id}/_lb/zuviel`, { name: "A", score: 1 })) })).status, 409, `Free: ${PLANS.free.leaderboard.maxBoards} Bestenlisten`);
     assert.equal((await fetch(`${B}/g/nichtda1/_lb/main`)).status, 404);
     const plain = await (await fetch(B + "/api/games?title=Plain", { method: "POST", headers: { cookie, "x-requested-with": "app", "content-type": "text/html" }, body: "<!doctype html><title>Plain</title><p>no scores here</p>" })).json();
-    assert.equal((await fetch(`${B}/g/${plain.id}/_lb/main`, { method: "POST", body: JSON.stringify({ name: "A", score: 1 }) })).status, 403, "Spiel ohne Bestenliste im Code");
+    assert.equal((await fetch(`${B}/g/${plain.id}/_lb/main`, { method: "POST", body: JSON.stringify(await withRun(`${B}/g/${plain.id}/_lb/main`, { name: "A", score: 1 })) })).status, 403, "Spiel ohne Bestenliste im Code");
     // Ratenlimit pro IP und Spiel
     let limited = 0;
     for (let i = 0; i < PLANS.free.leaderboard.submitsPerMin + 2; i++) {
-      const x = await fetch(LB, { method: "POST", body: JSON.stringify({ name: "Spam" + i, score: i }) });
+      const x = await fetch(LB, { method: "POST", body: JSON.stringify(await withRun(LB, { name: "Spam" + i, score: i })) });
       if (x.status === 429) limited++;
     }
     assert.ok(limited >= 2, "zu viele Einträge pro Minute werden abgewiesen");
@@ -122,6 +165,14 @@ const ok = (m) => console.log("✓", m);
       return v.headers.get("set-cookie").split(";")[0];
     })();
     assert.equal((await fetch(`${B}/api/games/${game.id}/leaderboards/main`, { method: "DELETE", headers: { cookie: other, "x-requested-with": "app" } })).status, 404, "fremde Spiele nicht");
+    // Ohne Spiel-Token (z. B. per Skript) wird nichts gespeichert; einzelne Einträge löschen
+    assert.equal((await fetch(`${B}/g/${game.id}/_lbrun`)).status, 405, "Token nur per POST");
+    assert.equal((await fetch(`${B}/g/${plain.id}/_lbrun`, { method: "POST" })).status, 403, "kein Token für Spiele ohne Bestenliste");
+    const leaKey = owned.leaderboards[0].entries.find((e) => e.name === "Lea").key;
+    assert.equal((await fetch(`${B}/api/games/${game.id}/leaderboards/main/entries/${encodeURIComponent(leaKey)}`, { method: "DELETE", headers: { cookie: other, "x-requested-with": "app" } })).status, 404, "fremde Einträge nicht");
+    assert.equal((await fetch(`${B}/api/games/${game.id}/leaderboards/main/entries/${encodeURIComponent(leaKey)}`, { method: "DELETE", headers: H })).status, 200);
+    assert.ok(!(await (await fetch(LB)).json()).entries.some((e) => e.name === "Lea"), "Eintrag gelöscht");
+    assert.equal((await fetch(`${B}/api/games/${game.id}/leaderboards/main/entries/${encodeURIComponent(leaKey)}`, { method: "DELETE", headers: H })).status, 404);
     assert.equal((await fetch(`${B}/api/games/${game.id}/leaderboards/main`, { method: "DELETE", headers: H })).status, 200);
     assert.equal((await (await fetch(LB)).json()).entries.length, 0);
     ok("Dashboard-API: Besitzer sieht und setzt zurück, Fremde nicht");
@@ -137,9 +188,11 @@ const ok = (m) => console.log("✓", m);
       const lb = Multiplayer.leaderboard();
       const a = await lb.submit(7, { name: "Mo" });
       await lb.submit(9, { name: "Ida" });
-      return { a, top: await lb.top(5) };
+      const again = await Multiplayer.leaderboard("main").submit(8, { name: "Mo" }); // neues Objekt pro Eintrag: dasselbe Spiel-Token läuft weiter
+      return { a, again, hasRun: typeof window.MULTIPLAYER_RUN === "string", top: await lb.top(5) };
     });
-    assert.equal(sub.a.rank, 1); assert.deepEqual(sub.top.entries.map(e => e.name), ["Ida", "Mo"]);
+    assert.equal(sub.a.rank, 1); assert.deepEqual(sub.top.entries.map(e => e.name), ["Ida", "Mo"]); assert.ok(sub.hasRun, "Token beim Laden eingesetzt");
+    assert.equal(sub.again.best, 8); assert.ok(!("next" in sub.a), "Token bleibt im SDK");
     await page.evaluate(() => Multiplayer.leaderboardBox("main"));
     await page.waitForFunction(() => /Ida/.test(document.getElementById("__mp_lb").shadowRoot.textContent));
     await page.screenshot({ path: path.join(os.tmpdir(), "leaderboard.png") });
@@ -172,7 +225,7 @@ const ok = (m) => console.log("✓", m);
     await pb.goto("about:blank"); // Tab verlassen = sofort raus
     await new Promise((r) => setTimeout(r, 500));
     assert.equal((await (await fetch(`${B}/g/${game3.id}/_lb/main?room=${codeB}`)).json()).entries.length, 0, "Lobby zu: Liste verfällt");
-    assert.equal((await fetch(`${B}/g/${game3.id}/_lb/main?room=${codeB}`, { method: "POST", body: JSON.stringify({ name: "Z", score: 1 }) })).status, 404);
+    assert.equal((await fetch(`${B}/g/${game3.id}/_lb/main?room=${codeB}`, { method: "POST", body: JSON.stringify(await withRun(`${B}/g/${game3.id}/_lb/main?room=${codeB}`, { name: "Z", score: 1 })) })).status, 404);
     assert.equal((await (await fetch(`${B}/g/${game3.id}/_lb/main`)).json()).entries.length, 2, "dauerhafte Liste bleibt");
     assert.deepEqual(errors, []);
     ok("Konfigurator: Bestenliste pro Lobby + dauerhaft (Reiter), immer sichtbar, verfällt mit der Lobby");

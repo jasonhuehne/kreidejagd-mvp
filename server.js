@@ -274,8 +274,17 @@ setInterval(() => {
 // Anlegen/Aktualisieren gemeinsam für REST-API und MCP-Connector, inklusive Prüfung (Moderation)
 // Grenzen eines Spiels = Plan seines Besitzers (lib/limits.js)
 const gameLimits = (gameId) => { const g = store.gameById(gameId), u = g && store.userById(g.ownerId); return limitsFor(u && u.plan); };
+// Schlüssel für die Spiel-Tokens der Bestenliste: LB_SECRET oder einmal erzeugt im Datenordner (bleibt über Neustarts gültig)
+function lbSecret() {
+  if (process.env.LB_SECRET) return process.env.LB_SECRET;
+  const f = path.join(CONFIG.dataDir, "lb-secret");
+  try { return fs.readFileSync(f, "utf8").trim(); } catch {}
+  const s = require("crypto").randomBytes(32).toString("hex");
+  try { fs.mkdirSync(CONFIG.dataDir, { recursive: true }); fs.writeFileSync(f, s, { mode: 0o600 }); } catch {}
+  return s;
+}
 const leaderboards = createLeaderboards({
-  store, limitsFor: gameLimits,
+  store, limitsFor: gameLimits, secret: lbSecret(),
   // Game settings: Wertung, automatischer Neustart, erlaubter Bereich (lib/game-settings.js)
   rulesFor: (gameId) => { const g = store.gameById(gameId); return g ? gameSettings.leaderboardRules(settingsOfGame(g)) : {}; },
   cleanName: (n, max) => {
@@ -559,10 +568,12 @@ function injectRuntime(html, gameId, req) {
   const eff = g && settingsOfGame(g), ui = g && viewUi(g, eff);
   const site = { name: CONFIG.siteName, app: appUrl(req), report: `${appUrl(req)}/report?game=${gameId}`, ...(g && g.visibility === "public" && showBanner(g) ? { page: pageUrl(g, req) } : {}), ...(g && showMakeOwn(g) ? { make: makeUrl(g, req) } : {}), ...(g && !showBanner(g) ? { banner: false } : {}), ...(ui ? { ui } : {}), ...(g && typeOf(g) === "multiplayer" ? { settings: gameSettings.forGame(eff) } : {}) };
   const key = g && g.visibility === "private" && g.accessKey ? `window.MULTIPLAYER_KEY=${JSON.stringify(g.accessKey)};` : "";
+  // Spiel-Token der Bestenliste: Startzeit = Laden der Seite (lib/leaderboard.js, Schutz gegen erfundene Punkte)
+  const run = g && blocksOf(g).includes("leaderboard") ? `window.MULTIPLAYER_RUN=${JSON.stringify(leaderboards.run(g.id))};` : "";
   // Ohne Viewport-Zeile zeigen Handys die Seite als winzige Desktop-Seite (980 px breit): dann setzen wir sie ein.
   // viewport-fit=cover: Spiel nutzt den ganzen Bildschirm, die fertigen Bausteine halten per env(safe-area-inset-*) Abstand zu Notch und Wischleiste.
   const viewport = /<meta[^>]+name\s*=\s*["']?viewport/i.test(html) ? "" : `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`;
-  const tags = viewport + `<script>window.MULTIPLAYER_GAME=${JSON.stringify(gameId)};${key}window.HOST_INFO=${JSON.stringify(site).replace(/</g, "\\u003c")};</script>` +
+  const tags = viewport + `<script>window.MULTIPLAYER_GAME=${JSON.stringify(gameId)};${key}${run}window.HOST_INFO=${JSON.stringify(site).replace(/</g, "\\u003c")};</script>` +
     `<script src="/qr.js"></script><script src="/multiplayer.js"></script><script src="/host.js"></script>`;
   // <head> oder <head …>, aber nicht <header>
   if (/<head(\s[^>]*)?>/i.test(html)) return html.replace(/<head(\s[^>]*)?>/i, (m) => m + tags);
@@ -1799,9 +1810,14 @@ async function handle(req, res) {
       return json(res, 201, gameView(game, req));
     }
     // Bestenlisten eines eigenen Spiels ansehen und zurücksetzen
-    const lbm = p.match(/^\/api\/games\/([a-z0-9]+)\/leaderboards(?:\/([A-Za-z0-9_-]{1,32}))?$/);
+    const lbm = p.match(/^\/api\/games\/([a-z0-9]+)\/leaderboards(?:\/([A-Za-z0-9_-]{1,32})(?:\/entries\/([^/]{1,200}))?)?$/);
     if (lbm) {
       const game = games.owned(user, lbm[1]);
+      if (lbm[3] && req.method === "DELETE") {
+        let key; try { key = decodeURIComponent(lbm[3]); } catch { return json(res, 400, { error: "Invalid entry." }); }
+        try { leaderboards.removeEntry(game.id, lbm[2], key); } catch (e) { if (e.status) return json(res, e.status, { error: e.message }); throw e; }
+        return json(res, 200, { ok: true });
+      }
       if (!lbm[2] && req.method === "GET") return json(res, 200, { leaderboards: leaderboards.list(game.id), limits: leaderboards.limits(game.id) });
       if (lbm[2] && req.method === "DELETE") { leaderboards.reset(game.id, lbm[2]); return json(res, 200, { ok: true }); }
     }
@@ -1932,6 +1948,18 @@ async function handle(req, res) {
     }
     res.writeHead(204, { "access-control-allow-origin": "*" }); return res.end();
   }
+  // ----- Spiel-Token für die Bestenliste (vom SDK beim Start geholt): /g/<id>/_lbrun -----
+  const lbr = p.match(/^\/g\/([a-z0-9-]+)(?:\/~([a-z0-9]{1,64}))?\/_lbrun$/);
+  if (lbr) {
+    const cors = { "access-control-allow-origin": "*", "access-control-allow-methods": "POST", "access-control-allow-headers": "content-type" };
+    if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
+    if (req.method !== "POST") return json(res, 405, { error: "Method not allowed." }, cors);
+    const found = findGame(lbr[1]), game = found && found.game;
+    if (!game || mod.settings().killSwitch || mod.offlineReason(game) || !accessOk(game, lbr[2])) return json(res, 404, { error: "This game doesn't exist (anymore)." }, cors);
+    if (!blocksOf(game).includes("leaderboard")) return json(res, 403, { error: "This game doesn't use a leaderboard. Upload a version that calls Multiplayer.leaderboard()." }, cors);
+    if (!allow(`lbrun:${ip}`, 60, 60 * 1000)) return json(res, 429, { error: "Too many requests." }, cors);
+    return json(res, 200, { run: leaderboards.run(game.id) }, cors);
+  }
   // ----- Bestenliste eines Spiels (vom Spiel aus, ohne Account): /g/<id>/_lb/<board> -----
   // Spiele laufen in der Sandbox (Origin "null"), deshalb CORS für alle; ohne Cookies, nur öffentliche Daten.
   const lb = p.match(/^\/g\/([a-z0-9-]+)(?:\/~([a-z0-9]{1,64}))?\/_lb\/([A-Za-z0-9_-]{1,32})$/);
@@ -1950,7 +1978,7 @@ async function handle(req, res) {
       if (req.method === "POST") {
         if (!allow(`lb:${ip}:${game.id}`, leaderboards.limits(game.id).submitsPerMin, 60 * 1000)) return json(res, 429, { error: "Too many scores. Try again in a minute." }, cors);
         const b = await readJson(req);
-        return json(res, 200, leaderboards.submit(game.id, lb[3], { name: b.name, score: b.score, order: b.order, room: url.searchParams.get("room") }), cors);
+        return json(res, 200, leaderboards.submit(game.id, lb[3], { name: b.name, score: b.score, order: b.order, room: url.searchParams.get("room"), run: b.run }), cors);
       }
     } catch (e) { if (e.status) return json(res, e.status, { error: e.message }, cors); throw e; }
     return json(res, 405, { error: "Method not allowed." }, cors);

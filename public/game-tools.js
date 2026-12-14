@@ -244,7 +244,17 @@
             catch (err) { return UI.fail(null, err.message); }
             draw(await ctx.api(`/api/games/${g.id}/leaderboards`));
           } })),
-        el("ol", {}, ...b.entries.slice(0, 10).map((e) => el("li", {}, el("span", { textContent: e.name }), el("span", { class: "mono", textContent: String(e.score) })))))));
+        b.flagged ? el("div", { class: "small lbflag-note", textContent: `${UI.plural(b.flagged, "score looks", "scores look")} unusually ${b.order === "asc" ? "low" : "high"}. Remove it if it's fake.` }) : null,
+        el("ol", {}, ...b.entries.slice(0, 10).map((e) => el("li", { class: e.flag ? "lbflag" : "" },
+          el("span", { textContent: e.name }),
+          e.flag ? el("span", { class: "pill warn", textContent: "Suspicious", title: "Much better than the other scores" }) : null,
+          el("button", { class: "btn small ghost danger lbdel", type: "button", textContent: "Remove", "aria-label": `Remove the score of ${e.name}`, onclick: async () => {
+            if (!await UI.confirm(`Remove the score of “${e.name}” (${e.score}) from “${b.board}”?`, { ok: "Remove score", danger: true })) return;
+            try { await ctx.api(`/api/games/${g.id}/leaderboards/${encodeURIComponent(b.board)}/entries/${encodeURIComponent(e.key)}`, { method: "DELETE" }); UI.toast(`Score of “${e.name}” removed`); }
+            catch (err) { return UI.fail(null, err.message); }
+            draw(await ctx.api(`/api/games/${g.id}/leaderboards`));
+          } }),
+          el("span", { class: "mono", textContent: String(e.score) })))))));
     };
     ctx.api(`/api/games/${g.id}/leaderboards`).then(draw).catch((err) => { panel.textContent = err.message; });
     return panel;

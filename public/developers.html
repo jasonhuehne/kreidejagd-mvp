@@ -363,13 +363,15 @@ Multiplayer.random("any text")();            // works without a room too</pre>
 <pre>const lb = Multiplayer.leaderboard("main");                          // higher is better
 const times = Multiplayer.leaderboard("fastest", { order: "asc" });  // lower is better
 
+lb.start();                               // optional: a new round starts now
 try {
   const { rank, best, improved } = await lb.submit(score, { name: room?.me?.name || "Lea" });
   const { entries } = await lb.top(10);   // [{ rank, name, score }]
 } catch (e) { /* not hosted, e.g. in a chat preview */ }
 
 Multiplayer.leaderboardBox("main");       // ready-made overlay with the top 10</pre>
-      <p>Scores are sent by the player's browser, so a player who knows how can send a fake one. Set <strong>Allowed scores</strong> in Game settings to drop impossible values, and don't promise real prizes for the top spot.</p>
+      <p>Scores are only saved from the running game: the page carries a one-time game token, and a score sent without it (for example with a script) is refused. Call <code>lb.start()</code> when a new round starts. In Game settings you can refuse scores outside <strong>Allowed scores</strong> and more than <strong>Max points per second</strong> of play. Unusually high scores are marked on the game's edit page, where you can remove single scores.</p>
+      <p>Scores still come from the player's browser, so these checks make faking much harder, not impossible. Don't promise real prizes for the top spot.</p>
       <p class="muted small">Submit once at the end of a round, not during play. <span data-l="leaderboards" data-plan="free">1</span> leaderboard with <span data-l="leaderboardEntries" data-plan="free">100</span> entries<!--pro--> on Free, <span data-l="leaderboards" data-plan="pro">10</span> with <span data-l="leaderboardEntries" data-plan="pro">1,000</span> on Pro<!--/pro-->, <span data-l="lbSubmitsPerMin">10</span> submissions per minute per network. Whether scores count for the whole game, one lobby or both is set on the game's edit page under Game settings, with the same code.</p>
     </section>
 
@@ -460,7 +462,7 @@ curl -X POST "<span class="origin"></span>/api/games" \
         <dt>Saving</dt><dd>Nothing is saved reliably between visits: the sandbox blocks or clears <code>localStorage</code> and cookies, and a room with its shared state closes when everyone has left or after <span data-l="idleCloseMin">30</span> idle minutes. Only leaderboards for the whole game stay.</dd>
         <dt>Fast action</dt><dd>Messages go through a relay with no prediction or lag compensation. Turn-based, round-based and casual games work; shooters, racing and fighting games don't feel right.</dd>
         <dt>Server code</dt><dd>You can't run your own code on {{SITE_NAME}}'s servers. The host's browser (or the big screen) decides the game; anything else needs your own server or an outside API.</dd>
-        <dt>Fair scores</dt><dd>Leaderboards trust the browser and can be faked. Fine for fun, not for prizes.</dd>
+        <dt>Fair scores</dt><dd>Scores come from the browser. Game tokens, allowed ranges and points-per-second checks stop the simple fakes, but not all. Fine for fun, not for prizes.</dd>
         <dt>App</dt><dd>Games can't be installed as an app or work offline (no service worker, no manifest). “Add to Home Screen” only saves a bookmark.</dd>
       </dl>
       <!--pro-->      <table class="ref beta-hide" id="limitTable" aria-label="Limits per plan">
