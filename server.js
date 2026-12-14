@@ -546,8 +546,8 @@ async function readGameInput(req, user) {
   if (type === "application/zip" || type === "application/x-zip-compressed" || (body.length > 4 && body.readUInt32LE(0) === 0x04034b50)) return { zip: body };
   if (type === "application/json") {
     let b; try { b = JSON.parse(body.toString("utf8")); } catch { throw new GameError(400, "Invalid JSON."); }
-    if (!b || (b.files === undefined && b.html === undefined)) throw new GameError(400, "Send { files: [{ path, content, encoding }] } or { html }.");
-    return { files: b.files, html: b.html, removeFiles: b.removeFiles, title: b.title, visibility: b.visibility, address: b.address };
+    if (!b || (b.files === undefined && b.html === undefined && !(Array.isArray(b.edits) && b.edits.length))) throw new GameError(400, "Send { files: [{ path, content, encoding }] }, { html } or (to change an existing game) { edits: [{ file, find, replace }] }.");
+    return { files: b.files, html: b.html, removeFiles: b.removeFiles, edits: b.edits, title: b.title, visibility: b.visibility, address: b.address };
   }
   return { html: body.toString("utf8") };
 }
@@ -1867,8 +1867,8 @@ async function handle(req, res) {
         // ZIP oder Dateiliste = das ganze Spiel. Nur eine HTML-Datei = neue index.html, andere Dateien bleiben.
         // ?merge=1 bei einer Dateiliste: nur die gesendeten Dateien ersetzen (removeFiles löscht).
         const input = await readGameInput(req, user);
-        const merge = input.html !== undefined && input.files === undefined && !input.zip || url.searchParams.get("merge") === "1";
-        const saved = games.update(user, game.id, { html: input.html, files: input.files, zip: input.zip, removeFiles: input.removeFiles, replaceAll: !merge });
+        const merge = input.html !== undefined && input.files === undefined && !input.zip || url.searchParams.get("merge") === "1" || (input.edits && input.files === undefined && !input.zip);
+        const saved = games.update(user, game.id, { html: input.html, files: input.files, zip: input.zip, removeFiles: input.removeFiles, edits: input.edits, replaceAll: !merge });
         return json(res, 200, gameView(saved, req));
       }
       if (req.method === "PATCH") {
@@ -2041,6 +2041,12 @@ const mcp = createMcpHandler({
   listGames: (user) => store.gamesByOwner(user.id),
   guide: (req) => guideText(appUrl(req)),
   // Mehrspieler-Test (lib/testrun.js): Testlink für den Nutzer, Fehlerprotokoll und Code-Prüfung für die KI
+  // Datei eines eigenen Spiels lesen (für Suchen-und-Ersetzen-Änderungen der KI)
+  readFile: (user, gameId, file) => {
+    const game = games.owned(user, gameId);
+    const data = store.readGameFile(game.id, file);
+    return { game, data, files: (game.files || []).map((f) => f.path) };
+  },
   testGame: (user, gameId, players, req) => {
     const game = games.owned(user, gameId);
     const link = `${appUrl(req)}/test/${game.address || game.id}?players=${players}&t=${encodeURIComponent(testRuns.linkToken(game.id))}`;
