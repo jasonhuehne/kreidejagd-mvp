@@ -120,6 +120,7 @@
     <a class="small muted" href="/dashboard" style="text-decoration:none">← Your games</a>
     <span class="linkrow"><a class="btn small ghost" id="viewPage">View game page</a><a class="btn small primary" id="play" target="_blank" rel="noopener">▶ Play</a></span>
   </div>
+  <h1 class="sr-only" id="pageTitle">Edit game</h1>
   <div id="top"></div>
   <section class="gp" id="gp" aria-busy="true">
     <div class="dropzone" id="coverZone">
@@ -167,6 +168,7 @@ async function load() {
   const pageAddr = G.page.split("/").pop();
   if (pageAddr !== addr) history.replaceState(null, "", `/games/${pageAddr}/edit` + location.hash);
   document.title = `Edit ${G.title} – ${document.title.split(" – ").pop()}`;
+  $("#pageTitle").textContent = `Edit ${G.title}`;
   render();
 }
 

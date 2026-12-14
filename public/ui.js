@@ -289,7 +289,7 @@
   const ask = (text, opts = {}) => dialog({ text, input: { placeholder: opts.placeholder, value: opts.value, multiline: !!opts.multiline, maxLength: opts.maxLength }, ok: opts.ok || "OK" });
 
   // ---------- Shared header: signed-in state, admin tab, current page ----------
-  const me = fetch("/api/me").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const me = fetch("/api/me?optional=1").then((r) => (r.status === 200 ? r.json() : null)).catch(() => null);
   function initHeader() {
     const here = location.pathname.replace(/\/$/, "") || "/";
     for (const a of document.querySelectorAll("[data-nav]")) {

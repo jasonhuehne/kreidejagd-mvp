@@ -1687,6 +1687,9 @@ async function handle(req, res) {
   // ----- API für angemeldete Nutzer (Cookie oder API-Schlüssel) -----
   if (p.startsWith("/api/")) {
     const who = auth.identify(req);
+    // Kopfzeile auf jeder Seite fragt "wer bin ich?" mit ?optional: abgemeldet 204 statt 401, sonst steht bei jedem
+    // Besucher ohne Konto ein roter Fehler in der Browser-Konsole.
+    if (!who && p === "/api/me" && req.method === "GET" && url.searchParams.has("optional")) { res.writeHead(204, { "cache-control": "no-store" }); return res.end(); }
     if (!who) return fail(res, 401, "Not signed in.");
     // Schutz gegen fremde Seiten, die mit dem Cookie des Nutzers Anfragen auslösen (CSRF)
     if (who.via === "cookie" && req.method !== "GET" && req.headers["x-requested-with"] !== "app") return fail(res, 403, "Request rejected.");
