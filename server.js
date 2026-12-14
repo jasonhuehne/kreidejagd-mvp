@@ -44,11 +44,16 @@ const { createCleanup } = require("./lib/cleanup");
 const { loggerFromEnv } = require("./lib/logger");
 const { checkEnv } = require("./lib/config");
 const { createLifecycle } = require("./lib/lifecycle");
+const { createErrorLog } = require("./lib/errorlog");
+const { createFeedback } = require("./lib/feedback");
 const { createBilling, BillingError } = require("./lib/billing");
 const { PLANS, priceText, COMMUNITY, BOOST, limitsFor, SERVER: SERVER_LIMITS, DEFAULT_PLAN, gameLimits: gameSizeLimits, largestGame } = require("./lib/limits");
 
 // Strukturierte Logs (lib/logger.js): online JSON-Zeilen, lokal lesbarer Text
 const log = loggerFromEnv(process.env);
+// Fehlerübersicht (lib/errorlog.js): log.error/log.fatal landen zusätzlich in Admin > Overview
+const errorLog = createErrorLog();
+errorLog.wrap(log);
 
 // Startprüfung aller Einstellungen (lib/config.js): Fehler halten den Start an, Warnungen stehen im Log
 {
@@ -98,6 +103,8 @@ const findGame = (a) => { const f = GAME_ADDR_RE.test(a) && store.gameByAddress(
 applyStagedRestore(CONFIG.dataDir, (s) => log.always(s));
 const removePidFile = writePidFile(CONFIG.dataDir);
 const store = createStore(CONFIG.dataDir, { onError: (err) => log.error("Datenbank: Schreiben fehlgeschlagen, versuche erneut", { err }) });
+errorLog.attach(store);
+const feedback = createFeedback({ store }); // Feedback/Support aus der Beta (Admin > Feedback)
 const mailer = createMailer({ devMailer: createDevMailer(), siteName: CONFIG.siteName, devMode: CONFIG.devMode, log: (s) => log.warn(s) });
 const oauth = createOAuth({ store, siteName: CONFIG.siteName });
 const metrics = createMetrics({ store }); // Kennzahlen für Beta/Investoren (Admin > Overview)
@@ -118,7 +125,7 @@ backups.start();
 // Admins (ADMIN_EMAILS) bekommen Meldungen, automatische Offline-Nahmen, angehaltene Uploads und Einsprüche als Mail,
 // höchstens 10 pro Stunde und Admin (der Rest steht in Admin > Overview > Notifications). Abschaltbar unter Rules.
 const mailBase = () => CONFIG.appOrigin || CONFIG.baseUrl || `http://localhost:${CONFIG.port}`;
-const ADMIN_MAIL_KINDS = { reports: "Game reported", net: "Game contacted a blocked server", "auto-hide": "Game taken offline", scan: "Upload waits for approval", appeal: "New appeal" };
+const ADMIN_MAIL_KINDS = { reports: "Game reported", net: "Game contacted a blocked server", "auto-hide": "Game taken offline", scan: "Upload waits for approval", appeal: "New appeal", feedback: "New feedback" };
 function onModNotify(kind, text, ref = {}) {
   const game = ref.gameId && store.gameById(ref.gameId);
   if (kind === "auto-hide" && game) tellOwner(game, "offline");
@@ -128,7 +135,7 @@ function onModNotify(kind, text, ref = {}) {
     const admin = store.userByEmail(email);
     if (!admin || !allow("adminmail:" + email, 10, 3600 * 1000)) continue;
     comms.sendSystem(admin, { subject: `${ADMIN_MAIL_KINDS[kind]}: ${game ? game.title : CONFIG.siteName}`,
-      body: `${text}\n\n[Open the admin area](${base}/admin#${kind === "appeal" ? "games" : kind === "reports" ? "reports" : "games"})\n\nYou get these emails because you are an admin. Turn them off under Admin > Overview > Rules.` }, base, "admin-alert").catch(() => {});
+      body: `${text}\n\n[Open the admin area](${base}/admin#${kind === "feedback" ? "feedback" : kind === "reports" ? "reports" : "games"})\n\nYou get these emails because you are an admin. Turn them off under Admin > Overview > Rules.` }, base, "admin-alert").catch(() => {});
   }
 }
 // Ersteller per Mail informieren: offline genommen (Meldungen), gesperrt, wieder online, Einspruch entschieden
@@ -753,6 +760,7 @@ async function handleAdmin(req, res, p, admin, url) {
         blockedUsers: store.allUsers().filter(u => u.blocked && !u.test).length,
         games: games.length, review: games.filter(g => g.status === "review").length, blocked: games.filter(g => g.status === "blocked").length,
         openReports: store.allReports().filter(r => r.status === "open").length, reportedComments: community.adminList().filter(c => c.reports).length, ...relay.stats(),
+        feedback: feedback.openCount(), errors24h: errorLog.summary().last24h,
       },
       unread: store.notifications().filter(n => !n.read).length,
       origins: { app: appUrl(req), games: gamesUrl(req), separate: !!GAMES_HOST },
@@ -947,6 +955,29 @@ async function handleAdmin(req, res, p, admin, url) {
     if (anm && req.method === "PUT") return json(res, 200, { announcement: announcements.update(admin, anm[1], await readJson(req)) });
     if (anm && req.method === "DELETE") { announcements.remove(admin, anm[1]); return json(res, 200, { ok: true }); }
   } catch (e) { if (e.status) return fail(res, e.status, e.message); throw e; }
+  // Feedback (lib/feedback.js): Liste, erledigt/neu, löschen, per Mail antworten (nur an Konten)
+  if (p === "/api/admin/feedback" && req.method === "GET") return json(res, 200, { feedback: feedback.list({ status: url.searchParams.get("status") || "new" }), kinds: feedback.KINDS });
+  const fbm = p.match(/^\/api\/admin\/feedback\/(f_[a-f0-9]+)$/);
+  if (fbm && req.method === "POST") {
+    const f = feedback.get(fbm[1]);
+    if (!f) return fail(res, 404, "Feedback not found.");
+    const b = await readJson(req);
+    if (b.action === "done" || b.action === "reopen") { feedback.setStatus(f.id, b.action === "done" ? "done" : "new"); return json(res, 200, { ok: true }); }
+    if (b.action === "delete") { feedback.remove(f.id); mod.audit(admin.email, "feedback-delete", f.id, f.email || ""); return json(res, 200, { ok: true }); }
+    if (b.action === "reply") {
+      const u = f.userId && store.userById(f.userId);
+      if (!u) return fail(res, 400, "This person has no account. Write to them from your own mailbox.");
+      try {
+        const mail = await comms.sendDirect(admin, u, { subject: b.subject, body: b.body }, appUrl(req));
+        feedback.addReply(f.id, { by: admin.email, subject: String(b.subject || "").slice(0, 200) });
+        return json(res, 200, { mail });
+      } catch (e) { return fail(res, e.status || 500, e.message); }
+    }
+    return fail(res, 400, "Unknown action.");
+  }
+  // Fehlerübersicht (lib/errorlog.js)
+  if (p === "/api/admin/errors" && req.method === "GET") return json(res, 200, errorLog.summary());
+  if (p === "/api/admin/errors/clear" && req.method === "POST") { errorLog.clear(); mod.audit(admin.email, "errors-clear", "", ""); return json(res, 200, { ok: true }); }
   if (p === "/api/admin/notifications" && req.method === "GET") return json(res, 200, { notifications: store.notifications(100) });
   if (p === "/api/admin/notifications/read" && req.method === "POST") { store.markNotificationsRead(); return json(res, 200, { ok: true }); }
 
@@ -1507,6 +1538,16 @@ async function handle(req, res) {
     return json(res, 200, { id: game.id, title: game.title, type: kindOf(game).type, uses: blocksOf(game).map(b => BLOCK_LABELS[b] || b),
       description: pub ? game.description || "" : "", tags: pub ? game.tags || [] : [], url: pub ? gameUrl(game, req) : null, page: pub ? pageUrl(game, req) : null });
   }
+  // Feedback und Support (lib/feedback.js): mit oder ohne Konto, landet in Admin > Feedback
+  if (p === "/api/feedback" && req.method === "POST") {
+    if (req.headers["x-requested-with"] !== "app") return fail(res, 403, "Request rejected.");
+    if (!allow("feedback:" + ip, 10, 3600 * 1000)) return fail(res, 429, "Thanks! You've sent a lot of feedback this hour. Please try again later.");
+    try {
+      const f = feedback.submit(viewer(req), await readJson(req));
+      mod.notify("feedback", `${feedback.KINDS[f.kind]} from ${f.email || "someone without an account"}: ${f.text.slice(0, 200)}`, { feedbackId: f.id });
+      return json(res, 201, { ok: true });
+    } catch (e) { return fail(res, e.status || 400, e.message); }
+  }
   const rm = p.match(/^\/api\/report\/([a-z0-9-]+)$/);
   if (rm) {
     const found = findGame(rm[1]), game = found && found.game;
@@ -1982,7 +2023,7 @@ const lifecycle = createLifecycle({
       while (backups.info().running) await wait(200);
     },
     stopBackups: () => backups.stop(),
-    closeStore: () => store.close(),
+    closeStore: () => { errorLog.flush(); store.close(); },
     removePidFile,
   },
 });
