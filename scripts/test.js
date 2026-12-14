@@ -10,13 +10,13 @@ const os = require("os");
 const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
-// Port-Bereich pro Suite (je 700 Ports, test/port.js wählt daraus 600). Alles bleibt unter 32768, dem Beginn der
+// Port-Bereich pro Suite: je 610 Ports (test/port.js wählt daraus 600). Alles bleibt unter 32768, dem Beginn der
 // Linux-Ports für ausgehende Verbindungen und listen(0): Sonst kann ein Test-Server auf einen schon belegten Port treffen.
-// Jede Suite bekommt 650 Ports (test/port.js nutzt 600 davon), alles unterhalb der Linux-Ephemeral-Ports ab 32768: reicht für 48 Suiten
-const portBase = (i) => { const p = 1100 + i * 650; if (p + 600 > 32768) throw new Error("Zu viele Suiten für die Test-Ports"); return p; };
+// Reicht für 51 Suiten; danach test/port.js auf weniger Ports pro Suite umstellen.
+const portBase = (i) => { const p = 1100 + i * 610; if (p + 600 > 32768) throw new Error("Zu viele Suiten für die Test-Ports"); return p; };
 const ALL = ["discover", "qr", "make-own", "metrics", "store", "backup", "betrieb", "konto", "limits", "hosting", "moderation", "chat-upload", "multi-file", "security", "oauth", "bausteine", "leaderboard",
-  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten", "bezahlung", "privat", "kontoseite", "aufraeumen", "einspruch", "entwickler", "spielbearbeiten", "party", "jams", "ankuendigungen", "google-login", "fremde-apis", "faq", "seo", "profilbild", "feedback", "beta", "handy", "testlauf"];
-const SLOW = ["beta", "ui", "spielseiten", "onboarding", "hosting", "demo-spiel"]; // langsamste zuletzt in der Liste = zuerst gestartet
+  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten", "bezahlung", "privat", "kontoseite", "aufraeumen", "einspruch", "entwickler", "spielbearbeiten", "party", "jams", "ankuendigungen", "google-login", "fremde-apis", "faq", "seo", "profilbild", "feedback", "beta", "handy", "testlauf", "missbrauch"];
+const SLOW = ["missbrauch", "beta", "ui", "spielseiten", "onboarding", "hosting", "demo-spiel"]; // langsamste zuletzt in der Liste = zuerst gestartet
 const SDK = ["testlauf", "handy", "fremde-apis", "party", "bausteine", "leaderboard", "configurator", "hosting", "demo-spiel", "vorlage", "wortfilter", "security", "multi-file", "privat", "qr", "make-own"];
 const DASHBOARD = ["testlauf", "beta", "ui", "hosting", "multi-file", "pro-vorteile", "address", "leaderboard", "onboarding", "privat", "kontoseite", "spielbearbeiten", "qr", "make-own"];
 
@@ -27,9 +27,11 @@ const RULES = [
   [/^test\/fixtures\//, "all"],
   [/^(server\.js|lib\/|package(-lock)?\.json$|Dockerfile$|fly\.toml$|scripts\/test\.js$|\.github\/)/, "all"],
   [/^scripts\/(backup|restore)\.js$/, ["backup"]],
+  [/^scripts\/missbrauch\.js$/, ["missbrauch"]],
   [/^(README\.md|screenshots\/|\.gitignore$|scripts\/pixel-art\.js$)/, []],
   [/^docs\/vorlage-spiel\.html$/, ["vorlage"]],
   [/^docs\/demo-spiel\.html$/, ["demo-spiel"]],
+  [/^docs\/missbrauch-spiel\.html$/, ["missbrauch"]],
   [/^docs\/ki-anleitung\.md$/, ["vorlage", "chat-upload", "handy", "testlauf"]],
   [/^docs\/.*\.md$/, []],
   // Reines Design: Stylesheet, Schriften, Bilder

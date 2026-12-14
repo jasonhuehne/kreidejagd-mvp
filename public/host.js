@@ -25,7 +25,10 @@
       if (MP.testRun) try { global.parent.postMessage({ hjtest: "error", message, source, line, col, stack: String(stack || "").slice(0, 1200) }, "*"); } catch { /* egal */ }
       if (sent.has(sig) || ++count > 10) return; // pro Seitenaufruf jeden Fehler einmal, höchstens 10
       sent.add(sig);
-      const body = JSON.stringify({ message, source, line, col, stack: String(stack || "").slice(0, 1200), test: !!MP.testRun });
+      // Im Testlauf Raum und Marke mitschicken: der Server prüft sie (nur echte Testläufe zählen als "test" und sind nicht gebremst)
+      let test = false;
+      if (MP.testRun) try { const u = new URL(location.href); test = { room: (u.searchParams.get("room") || "").toUpperCase(), token: u.searchParams.get("hjtest") || "" }; } catch { /* egal */ }
+      const body = JSON.stringify({ message, source, line, col, stack: String(stack || "").slice(0, 1200), test });
       try { fetch(url, { method: "POST", headers: { "content-type": "text/plain" }, body, keepalive: true }).catch(() => {}); } catch { /* egal */ }
     }
     global.addEventListener("error", (e) => {

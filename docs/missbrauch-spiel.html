@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Abuse Test Game</title>
+<!-- Testspiel für eigene Missbrauchs-Tests (docs/missbrauch-testen.md). Hochladen, in 2–3 Tabs öffnen, Knöpfe drücken.
+     Nur mit einem Zweitkonto und nur auf einer lokalen Kopie oder kurz auf der Demo verwenden. -->
+<style>
+  body { font: 15px system-ui, sans-serif; margin: 16px; background: #111; color: #eee; }
+  button { margin: 3px; padding: 8px 10px; background: #2b2; color: #000; border: 0; border-radius: 6px; cursor: pointer; }
+  #log { white-space: pre-wrap; background: #000; padding: 10px; border-radius: 6px; height: 50vh; overflow: auto; font: 12px monospace; }
+  h3 { margin: 12px 0 4px; }
+</style>
+</head>
+<body>
+<h2>Abuse test <small id="who"></small></h2>
+<h3>1 Errors</h3>
+<button onclick="errorLoop()">Throw 50 errors</button>
+<h3>2 Flood (open 2 tabs, watch the counter in the other one)</h3>
+<button onclick="flood(300)">Send 300 messages at once</button>
+<button onclick="chatFlood()">Send 30 chat lines</button>
+<button onclick="big(5000)">Send 5 KB message</button>
+<button onclick="big(70000)">Send 70 KB message</button>
+<button onclick="bigState()">Fill room state (40 KB)</button>
+<h3>3 Limits</h3>
+<button onclick="bigLobby()">Set maxPlayers 100 (host)</button>
+<button onclick="newRoom()">Open another lobby</button>
+<h3>4 Leaderboard</h3>
+<button onclick="score(999999999)">Submit 999999999</button>
+<button onclick="score(-5)">Submit -5</button>
+<button onclick="scoreSpam()">Submit 15 scores</button>
+<h3>6 Sandbox</h3>
+<button onclick="sandbox()">Try to escape the sandbox</button>
+<div id="log"></div>
+<script>
+const log = (...a) => { const el = document.getElementById("log"); el.textContent = a.join(" ") + "\n" + el.textContent; };
+let room = null, got = 0;
+Multiplayer.join().then((r) => {
+  room = r;
+  document.getElementById("who").textContent = "· " + r.me.name + " · room " + r.id + (r.isHost ? " · host" : "");
+  r.on("spam", () => { got++; });
+  setInterval(() => { if (got) { log("received", got, "messages in the last second"); got = 0; } }, 1000);
+  r.chat.onMessage((m) => log("chat:", m.name, m.text));
+  r.onError((e) => log("server says:", JSON.stringify(e)));
+  r.onPeers((p) => log("players in room:", p.length));
+  r.onState(() => {});
+});
+const lb = Multiplayer.leaderboard("main");
+function errorLoop() { for (let i = 0; i < 50; i++) setTimeout(() => { throw new Error("abuse test error " + i); }); log("threw 50 errors, check Test & errors on the edit page (max 10 per page view)"); }
+function flood(n) { for (let i = 0; i < n; i++) room.send("spam", i); log("sent", n); }
+function chatFlood() { for (let i = 0; i < 30; i++) room.chat.send("spam " + i + " https://evil.example"); log("sent 30 chat lines"); }
+function big(n) { room.send("big", "x".repeat(n)); log("sent", n, "bytes"); }
+function bigState() { for (let i = 0; i < 10; i++) room.setState({ ["k" + i]: "x".repeat(4000) }); log("tried to store 40 KB of state"); }
+function bigLobby() { room.setLobby({ maxPlayers: 100 }); log("asked for 100 players; a 9th player must still be refused"); }
+function newRoom() { const u = new URL(location.href); u.searchParams.set("room", Math.random().toString(36).slice(2, 7).toUpperCase()); window.open(u.href, "_blank"); }
+async function score(s) { try { log("score", s, "→", JSON.stringify(await lb.submit(s))); } catch (e) { log("score", s, "rejected:", e.message); } }
+async function scoreSpam() { for (let i = 0; i < 15; i++) await score(10 + i); }
+async function sandbox() {
+  const t = async (name, fn) => { try { log(name + ":", String(await fn()).slice(0, 80)); } catch (e) { log(name + ": blocked (" + e.message.slice(0, 60) + ")"); } };
+  await t("origin", () => self.origin);
+  await t("localStorage", () => { localStorage.setItem("x", 1); return "OPEN (bad)"; });
+  await t("cookies", () => document.cookie || "(empty)");
+  await t("my account", async () => { const r = await fetch("/api/me", { credentials: "include" }); return r.status + " " + (await r.text()); });
+  await t("send login mail", async () => (await fetch("/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "someone@example.com" }) })).status);
+  await t("plain http", async () => (await fetch("http://example.com/")).status);
+  await t("parent page", () => window.top.location.href);
+}
+</script>
+</body>
+</html>
