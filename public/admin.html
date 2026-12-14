@@ -59,6 +59,14 @@
   .row-btns { display: flex; gap: 8px; flex-wrap: wrap; }
   .mailprev { width: 100%; min-height: 520px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: #f6f5f0; }
   .postprev { font-size: 16px; line-height: 1.65; } .postprev img { max-width: 100%; }
+  .form label.btn { display: inline-flex; font-weight: 600; }
+  .post-cover { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+  .post-cover .label { font-weight: 600; } #postCoverImg { max-width: 100%; max-height: 180px; object-fit: contain; border-radius: var(--radius-sm); border: 1px solid var(--line); justify-self: start; }
+  .post-seo { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; display: grid; gap: 10px; } .post-seo summary { cursor: pointer; }
+  .serp { background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; font-family: Arial, sans-serif; }
+  .serp-url { font-size: 12px; color: #4d5156; } .serp-title { font-size: 19px; color: #1a0dab; line-height: 1.3; margin: 2px 0; } .serp-desc { font-size: 14px; color: #4d5156; line-height: 1.45; }
+  .seo-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 14px; } .seo-checks li::before { content: "✓ "; color: var(--ok); font-weight: 700; } .seo-checks li.warn::before { content: "! "; color: var(--warn); }
+  .postprev .cover { width: 100%; border-radius: var(--radius-sm); margin-bottom: 10px; }
   dialog.ui-dlg.wide { width: min(860px, calc(100vw - 32px)); max-height: calc(100vh - 60px); }
   dialog.ui-dlg .dlg-head { display: flex; align-items: center; gap: 10px; } dialog.ui-dlg .dlg-head h2 { margin: 0; }
   #histBody h3 { margin: 18px 0 6px; font-size: 16px; }
@@ -253,17 +261,31 @@
     </section>
 
     <section data-panel="blog" hidden>
-      <div class="filters"><button class="btn primary" id="postNew" type="button">New post</button><a class="btn small ghost" href="/blog" target="_blank">Open blog</a></div>
+      <div class="filters"><button class="btn primary" id="postNew" type="button">New post</button><label class="btn" for="postImport" title="A .md file, optionally with its pictures. Fields like title, tags and cover can sit in a front matter block at the top.">Import .md + pictures</label><input type="file" id="postImport" accept=".md,.markdown,text/markdown,text/plain,image/png,image/jpeg,image/webp" multiple hidden><a class="btn small ghost" href="/blog" target="_blank">Open blog</a></div>
       <div class="card"><table><thead><tr><th>Title</th><th>Status</th><th>Published</th><th>Updated</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="posts"></tbody></table></div>
       <div class="cols" id="postEditor" hidden style="margin-top:18px">
         <div class="card">
           <h2 id="postTitleH">New post</h2>
           <div class="form">
-            <label>Title <input type="text" id="postTitle" maxlength="160"></label>
+            <label>Title <span class="muted small" id="postTitleCount"></span><input type="text" id="postTitle" maxlength="160"></label>
             <label>Address <span class="muted small">/blog/<span id="postSlugHint">…</span></span><input type="text" id="postSlug" maxlength="80" placeholder="made from the title"></label>
-            <label>Short summary <span class="muted small">(optional, for the list, Google and link previews)</span><input type="text" id="postExcerpt" maxlength="300"></label>
-            <label>Cover image URL <span class="muted small">(optional)</span><input type="text" id="postCover" maxlength="500" placeholder="https://…"></label>
-            <label>Text <span class="muted small">(Markdown)</span><textarea id="postBody" rows="18"></textarea></label>
+            <label>Summary <span class="muted small">(list, Google and link previews; best 70 to 160 characters) <span id="postExcerptCount"></span></span><textarea id="postExcerpt" maxlength="300" rows="2"></textarea></label>
+            <label>Tags <span class="muted small">(comma separated, up to 6, e.g. game ideas, party games)</span><input type="text" id="postTags" maxlength="200" list="postTagList" autocomplete="off"><datalist id="postTagList"></datalist></label>
+            <div class="post-cover">
+              <span class="label">Cover picture <span class="muted small">(top of the post, blog list and link previews; best 1200 × 630, PNG/JPEG/WebP)</span></span>
+              <div class="row-btns"><label class="btn small" for="postCoverFile">Upload picture</label><input type="file" id="postCoverFile" accept="image/png,image/jpeg,image/webp" hidden><button class="btn small ghost" id="postCoverRemove" type="button" hidden>Remove</button></div>
+              <img id="postCoverImg" alt="" hidden>
+              <label>Picture address <input type="text" id="postCover" maxlength="500" placeholder="/blog-media/… or https://…"></label>
+              <label>Describe the picture <span class="muted small">(alt text for screen readers and Google)</span><input type="text" id="postCoverAlt" maxlength="200"></label>
+            </div>
+            <div class="post-text"><div class="row-btns" style="justify-content:space-between;align-items:center"><label for="postBody">Text <span class="muted small">(Markdown)</span></label><label class="btn small" for="postImageFile">Insert picture</label><input type="file" id="postImageFile" accept="image/png,image/jpeg,image/webp" multiple hidden></div>
+              <textarea id="postBody" rows="18" style="width:100%;margin-top:6px"></textarea></div>
+            <details class="post-seo" open>
+              <summary><strong>SEO</strong> <span class="muted small" id="postSeoScore"></span></summary>
+              <label>Title for Google <span class="muted small">(optional, if it should differ from the headline; best under 60 characters) <span id="postSeoTitleCount"></span></span><input type="text" id="postSeoTitle" maxlength="90"></label>
+              <div class="serp" aria-label="Google preview"><div class="serp-url" id="serpUrl"></div><div class="serp-title" id="serpTitle"></div><div class="serp-desc" id="serpDesc"></div></div>
+              <ul class="seo-checks" id="postSeoChecks"></ul>
+            </details>
             <div class="row-btns">
               <button class="btn" id="postSave" type="button">Save draft</button>
               <button class="btn primary" id="postPublish" type="button">Publish</button>
@@ -367,7 +389,7 @@ const ACTIONS = { report: "Report", "auto-hide": "Taken offline automatically", 
   "account-create": "Account created", login: "Signed in", "api-key": "API key created", "oauth-connect": "AI app connected",
   "game-upload": "Game uploaded", "game-update": "New version", "game-title": "Title changed", "game-visibility": "Visibility changed", "game-address": "Address changed", "game-delete-own": "Game deleted by owner",
   "mail-direct": "Email sent", "mail-draft": "Mail drafted", "newsletter-send": "Newsletter sent", "mail-notice": "Service notice sent", subscribe: "Newsletter on", unsubscribe: "Newsletter off",
-  "post-create": "Post created", "post-edit": "Post edited", "post-publish": "Post published", "post-unpublish": "Post unpublished", "post-delete": "Post deleted",
+  "post-create": "Post created", "post-edit": "Post edited", "post-publish": "Post published", "post-unpublish": "Post unpublished", "post-delete": "Post deleted", "post-media": "Blog picture uploaded",
   "feedback-delete": "Feedback deleted", "errors-clear": "Error list cleared",
   "jam-create": "Jam created", "jam-edit": "Jam edited", "jam-publish": "Jam published", "jam-unpublish": "Jam unpublished", "jam-delete": "Jam deleted", "announce-on": "Announcement on", "announce-off": "Announcement off", "announce-create": "Announcement created", "announce-edit": "Announcement edited", "announce-delete": "Announcement deleted" };
 let reasons = {}, overview = null, tab = "overview";

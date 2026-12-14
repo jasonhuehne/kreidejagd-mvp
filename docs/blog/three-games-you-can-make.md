@@ -1,12 +1,13 @@
-<!--
-Blog-Entwurf (Admin > Blog > New post). Felder:
-Title:   3 games you can make on Hostjam (and what they can't do yet)
-Slug:    three-games-you-can-make
-Excerpt: A party quiz on the TV, a team game with timers and votes, and a solo game with a high score list. Here's how each one works, which building blocks it uses, and where the limits are.
-Cover:   /img/blog/cover.png (wird oben im Artikel und als Link-Vorschaubild gezeigt; nicht zusätzlich in den Text)
-Body:    alles unter der Linie "BODY" (ohne diesen Kommentar)
--->
-<!-- BODY -->
+---
+title: "3 games you can make on Hostjam (and what they can't do yet)"
+slug: three-games-you-can-make
+seo_title: "3 multiplayer games you can make with AI on Hostjam"
+description: "A party quiz on the TV, a team game with timers and votes, and a solo game with a high score list. How each one works and where the limits are."
+tags: [game ideas, party games, building blocks, limits]
+cover: /img/blog/cover.png
+cover_alt: "Hostjam's pixel mascot waving next to three tiles: party, rounds and teams, high scores"
+---
+
 You've got an idea for a game. Cool! But what kind of game actually works on Hostjam? Here are three very different examples, from "everyone plays on their phone" to "just you against the high score list". For each one you'll see which building blocks it uses, what to tell your AI, and where the limits are.
 
 Good news first: you don't have to code any of this yourself. Your AI chat (Claude, ChatGPT, Gemini …) already knows the building blocks. You just say what you want.

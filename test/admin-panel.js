@@ -142,6 +142,48 @@ const wait = (ms) => new Promise(r => setTimeout(r, ms));
     assert.match(await (await fetch(APP + "/")).text(), /href="\/blog"/);
     ok("Blog: Entwurf unsichtbar, veröffentlicht mit Vorschau-Daten, sicher gerendert, Liste, RSS, eindeutige Adressen, als Newsletter übernehmen, im Header");
 
+    // Tags, Cover-Upload, .md-Import, SEO (Jason 2026-12-14)
+    const PNG = fs.readFileSync(path.join(ROOT, "public", "img", "blog", "cover.png"));
+    const up = (body, type) => fetch(APP + "/api/admin/blog/media", { method: "POST", headers: { ...as(boss), "content-type": type }, body }).then(async r => ({ status: r.status, ...(await r.json()) }));
+    const media = await up(PNG, "image/png");
+    assert.equal(media.status, 201); assert.match(media.url, /^\/blog-media\/[a-f0-9]{16}\.png$/);
+    assert.equal((await up(Buffer.from("<svg onload=alert(1)></svg>"), "image/svg+xml")).status, 400);
+    assert.equal((await fetch(APP + "/api/admin/blog/media", { method: "POST", headers: { ...as(dev), "content-type": "image/png" }, body: PNG })).status, 403);
+    const mr = await fetch(APP + media.url);
+    assert.equal(mr.status, 200); assert.equal(mr.headers.get("content-type"), "image/png"); assert.match(mr.headers.get("cache-control"), /immutable/);
+    assert.equal((await fetch(APP + "/blog-media/../lobbly.db")).status, 404);
+    const imp = (await adm(boss, "posts/import", { markdown: "---\ntitle: \"Party games: a guide\"\nslug: party-guide\ndescription: How to make a party game.\ntags: [Party Games, Quiz]\ncover: cover.png\ncover_alt: A TV and phones\nseo_title: Party game guide\n---\n\n## Intro\n\n![Phones](phones.png)\n\nText." })).fields;
+    assert.deepEqual(imp.tags, ["party-games", "quiz"]);
+    assert.equal(imp.title, "Party games: a guide"); assert.equal(imp.slug, "party-guide"); assert.equal(imp.excerpt, "How to make a party game.");
+    assert.equal(imp.cover, "cover.png"); assert.equal(imp.coverAlt, "A TV and phones"); assert.equal(imp.seoTitle, "Party game guide");
+    assert.ok(imp.body.startsWith("## Intro"));
+    const h1 = (await adm(boss, "posts/import", { markdown: "# Just a heading\n\nBody" })).fields;
+    assert.equal(h1.title, "Just a heading"); assert.equal(h1.body, "Body\n");
+    let tp = (await adm(boss, "posts", { ...imp, cover: media.url, tags: "Party Games, quiz, party games", status: "published", body: imp.body + "\n\n[Make a game](/make)" })).post;
+    assert.deepEqual(tp.tags, ["party-games", "quiz"]);
+    await adm(boss, `posts/${post.id}`, { tags: "quiz" }, "PUT");
+    const tpage = await (await fetch(APP + "/blog/party-guide")).text();
+    assert.match(tpage, /<title>Party game guide – /); assert.match(tpage, /property="og:title" content="Party games: a guide"/);
+    assert.match(tpage, /name="twitter:card" content="summary_large_image"/); assert.match(tpage, new RegExp(`property="og:image" content="http[^"]+${media.url}"`));
+    assert.match(tpage, /property="og:image:alt" content="A TV and phones"/); assert.match(tpage, /property="article:tag" content="party games"/);
+    assert.match(tpage, /"keywords":"party games, quiz"/); assert.match(tpage, /"@type":"BreadcrumbList"/); assert.match(tpage, /min read/);
+    assert.match(tpage, /class="cover" src="\/blog-media\/[a-f0-9]+\.png" alt="A TV and phones"/); assert.match(tpage, /href="\/blog\/tag\/quiz"/);
+    assert.match(tpage, /Keep reading[\s\S]*Hello, world!/);
+    const tagPage = await fetch(APP + "/blog/tag/quiz");
+    assert.equal(tagPage.status, 200);
+    const tagHtml = await tagPage.text();
+    assert.ok(tagHtml.includes("Party games: a guide") && tagHtml.includes("Hello, world!") && !tagHtml.includes('content="noindex"'));
+    assert.match(await (await fetch(APP + "/blog/tag/party-games")).text(), /name="robots" content="noindex"/);
+    assert.equal((await fetch(APP + "/blog/tag/nothing-here")).status, 404);
+    const sm = await (await fetch(APP + "/sitemap.xml")).text();
+    assert.ok(sm.includes("/blog/tag/quiz</loc>") && !sm.includes("/blog/tag/party-games</loc>"));
+    assert.match(await (await fetch(APP + "/blog/rss.xml")).text(), /<category>quiz<\/category>/);
+    assert.match(await (await fetch(APP + "/blog")).text(), /href="\/blog\/tag\/party-games"/);
+    // Langer Artikel (über 64 KB) wird gespeichert
+    const long = await adm(boss, "posts", { title: "Long one", body: "word ".repeat(16000) });
+    assert.equal(long.status, 201); assert.equal(long.post.body.length, 80000);
+    ok("Blog: Tags, Tag-Seiten (noindex bei einem Artikel), Bilder-Upload nur Raster, .md-Import, SEO-Titel, Cover mit Alt-Text, Open Graph/Twitter, JSON-LD, Sitemap, RSS, verwandte Artikel, lange Artikel");
+
     // ---------- 6. Oberfläche ----------
     const ctx = await browser.newContext({ viewport: { width: 1360, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1 });
     await ctx.addCookies([{ name: "sid", value: boss.split("=")[1], url: APP }]);
@@ -197,6 +239,23 @@ const wait = (ms) => new Promise(r => setTimeout(r, ms));
     await pg.waitForSelector('#posts tr[data-post="how-to-make-a-game-with-ai"]');
     assert.equal((await fetch(APP + "/blog/how-to-make-a-game-with-ai")).status, 200);
     ok("Blog-Tab: Artikel schreiben, Vorschau, veröffentlichen");
+
+    // .md mit Bildern importieren: Bilder werden hochgeladen, Verweise umgestellt, nicht verwendetes Bild wird Cover
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "blog-import-"));
+    fs.writeFileSync(path.join(tmp, "guide.md"), "---\ntitle: Imported guide\ntags: ai, tips\n---\n\n## One\n\n![A shot](img/shot.png)\n");
+    fs.copyFileSync(path.join(ROOT, "public", "img", "blog", "cover.png"), path.join(tmp, "shot.png"));
+    fs.copyFileSync(path.join(ROOT, "screenshots", fs.readdirSync(path.join(ROOT, "screenshots")).find(f => f.endsWith(".png"))), path.join(tmp, "my-cover.png"));
+    await pg.setInputFiles("#postImport", [path.join(tmp, "guide.md"), path.join(tmp, "shot.png"), path.join(tmp, "my-cover.png")]);
+    await pg.waitForFunction(() => document.getElementById("postTitle").value === "Imported guide");
+    assert.equal(await pg.inputValue("#postTags"), "ai, tips");
+    assert.match(await pg.inputValue("#postBody"), /!\[A shot\]\(\/blog-media\/[a-f0-9]{16}\.png\)/);
+    assert.match(await pg.inputValue("#postCover"), /^\/blog-media\/[a-f0-9]{16}\.png$/);
+    assert.equal(await pg.inputValue("#postCoverAlt"), "my cover");
+    await pg.waitForFunction(() => document.getElementById("postSeoChecks").children.length > 5);
+    await shot(pg, "admin-7-blog-import.png");
+    await pg.click("#postSave");
+    await pg.waitForSelector('#posts tr[data-post="imported-guide"]');
+    ok("Blog-Tab: .md mit Bildern importieren, Cover und Bilder hochgeladen, SEO-Hinweise, als Entwurf gespeichert");
 
     const pub = await ctx.newPage();
     pub.on("pageerror", (e) => errors.push(e.message));
