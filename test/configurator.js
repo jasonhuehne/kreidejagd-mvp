@@ -80,7 +80,7 @@ const closeCode = (ws, ms = 1500) => Promise.race([ws.closed, sleep(ms).then(() 
     e = S.effectiveSettings({ settings: { teamCount: 8, watchers: 50, screens: 4, lbReset: "weekly", lbMin: 0, lbMax: 999, lbOrder: "low" } }, ["teams", "leaderboard"], free);
     assert.deepEqual([e.values.teamCount, e.values.watchers, e.values.screens, e.values.lbReset], [4, 10, 2, "never"], "Free kappt");
     assert.deepEqual(e.caps.lbReset, ["never"]);
-    assert.deepEqual(S.leaderboardRules(e), { order: "asc", reset: "never", min: 0, max: 999, rate: null });
+    assert.deepEqual(S.leaderboardRules(e), { order: "asc", reset: "never", min: 0, max: 999, rate: null, points: null });
     e = S.effectiveSettings({ settings: { teamCount: 8, lbReset: "weekly", turnTime: 30 } }, ["teams", "turns"], pro);
     assert.deepEqual([e.values.teamCount, e.values.lbReset, e.values.watchers, S.forGame(e).teams.count, S.forGame(e).turnTime], [8, "weekly", 50, 8, 30]);
     assert.deepEqual(S.sanitizeSettings({ lbMin: 500, lbMax: 10, teamCount: 9, watchers: 7 }), { lbMin: 10, lbMax: 500 });

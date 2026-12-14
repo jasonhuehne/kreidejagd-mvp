@@ -371,6 +371,14 @@ try {
 
 Multiplayer.leaderboardBox("main");       // ready-made overlay with the top 10</pre>
       <p>Scores are only saved from the running game: the page carries a one-time game token, and a score sent without it (for example with a script) is refused. Call <code>lb.start()</code> when a new round starts. In Game settings you can refuse scores outside <strong>Allowed scores</strong> and more than <strong>Max points per second</strong> of play. Unusually high scores are marked on the game's edit page, where you can remove single scores.</p>
+      <h3>Points counted by the server</h3>
+      <p>Instead of sending a score, the game can report what happens and let {{SITE_NAME}} count. Set the points per event on the game's edit page (Game settings → Leaderboard → Points per event), with an optional limit per second and per round. Events beyond a limit and unknown events aren't counted, and a score sent from the browser is ignored for this leaderboard.</p>
+<pre>const lb = Multiplayer.leaderboard("main");
+lb.start();                       // new round: the server counts from 0
+lb.event("star");                 // player caught a star
+lb.event("coin", 3);              // three coins at once
+lb.onPoints((p) => show(p));      // the server's count so far (also lb.points)
+const { score, rank } = await lb.submit({ name: "Lea" });   // saves the server's count</pre>
       <p>Scores still come from the player's browser, so these checks make faking much harder, not impossible. Don't promise real prizes for the top spot.</p>
       <p class="muted small">Submit once at the end of a round, not during play. <span data-l="leaderboards" data-plan="free">1</span> leaderboard with <span data-l="leaderboardEntries" data-plan="free">100</span> entries<!--pro--> on Free, <span data-l="leaderboards" data-plan="pro">10</span> with <span data-l="leaderboardEntries" data-plan="pro">1,000</span> on Pro<!--/pro-->, <span data-l="lbSubmitsPerMin">10</span> submissions per minute per network. Whether scores count for the whole game, one lobby or both is set on the game's edit page under Game settings, with the same code.</p>
     </section>

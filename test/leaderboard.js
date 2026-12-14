@@ -199,6 +199,61 @@ const ok = (m) => console.log("✓", m);
     assert.deepEqual(errors, []);
     ok("SDK: eintragen und lesen aus der Sandbox, fertige Anzeige");
 
+    // Punkte-Regeln: Server zählt die Punkte aus Ereignissen; der Wert aus dem Browser zählt nicht
+    {
+      const { sanitizeRules, createScorer } = require("../lib/scoring");
+      assert.equal(sanitizeRules({ events: [] }), null);
+      assert.deepEqual(sanitizeRules({ events: [{ name: "star", points: 10, perSecond: 2, perRound: 5.7 }, { name: "star", points: 1 }, { name: "bad name", points: 1 }, { name: "x", points: "1" }] }),
+        { board: "main", events: [{ name: "star", points: 10, perSecond: 2, perRound: 5 }] }, "doppelt, ungültige Namen und Punkte raus");
+      const sc = createScorer({ board: "main", events: [{ name: "star", points: 10, perSecond: 2, perRound: 5 }, { name: "hit", points: -3 }] });
+      const st = sc.start(0);
+      assert.deepEqual(sc.event(st, "star", 10, 1000), { accepted: 4, ignored: 6 }, "nach 1 s: 2/s + 1 s Puffer = 4");
+      assert.deepEqual(sc.event(st, "star", 10, 60000), { accepted: 1, ignored: 9 }, "höchstens 5 pro Runde");
+      sc.event(st, "hit", 2, 60000);
+      assert.equal(sc.total(st), 44); assert.equal(sc.event(st, "nope", 1, 60000).unknown, true);
+
+      const H2 = { ...H, "content-type": "application/json" };
+      const g4 = await (await fetch(B + "/api/games?title=Counted", { method: "POST", headers: { cookie, "x-requested-with": "app", "content-type": "text/html" }, body: html })).json();
+      const EV = `${B}/g/${g4.id}/_lbev`, LB4 = `${B}/g/${g4.id}/_lb/main`;
+      const tok = async () => (await (await fetch(`${B}/g/${g4.id}/_lbrun`, { method: "POST" })).json()).run;
+      let t = await tok();
+      res = await fetch(EV, { method: "POST", body: JSON.stringify({ run: t, events: { star: 1 } }) });
+      assert.equal(res.status, 400, "ohne Regeln keine Ereignisse"); assert.match((await res.json()).error, /no point rules/);
+      res = await fetch(`${B}/api/games/${g4.id}`, { method: "PATCH", headers: H2, body: JSON.stringify({ settings: { lbPoints: { events: [{ name: "star", points: 10, perSecond: 3 }, { name: "coin", points: 1, perRound: 2 }] } } }) });
+      assert.equal(res.status, 200);
+      assert.equal((await fetch(EV, { method: "POST", body: JSON.stringify({ run: "forged.x", events: { star: 1 } }) })).status, 403, "Ereignisse nur mit Spiel-Token");
+      const e1 = await (await fetch(EV, { method: "POST", body: JSON.stringify({ run: t, events: { star: 2, coin: 5, ghost: 1 } }) })).json();
+      assert.deepEqual(e1, { score: 22, ignored: 4, unknown: ["ghost"] }, "coin höchstens 2, unbekanntes Ereignis nicht gezählt");
+      const e2 = await (await fetch(EV, { method: "POST", body: JSON.stringify({ run: t, events: { star: 500 } }) })).json();
+      assert.ok(e2.score < 22 + 500 * 10 && e2.ignored > 400, "star höchstens 3 pro Sekunde Spielzeit");
+      const counted = e2.score;
+      res = await fetch(LB4, { method: "POST", body: JSON.stringify({ name: "Cheaty", score: 1e9, run: t }) });
+      const c = await res.json();
+      assert.equal(res.status, 200); assert.equal(c.score, counted, "Server-Stand statt Wert aus dem Browser"); assert.equal(c.counted, true);
+      assert.equal((await (await fetch(LB4)).json()).entries[0].score, counted);
+      assert.equal((await fetch(LB4, { method: "POST", body: JSON.stringify({ name: "Cheaty2", score: 5 }) })).status, 403, "gezählte Liste nur mit Token");
+      const n0 = await (await fetch(LB4, { method: "POST", body: JSON.stringify({ name: "Lazy", score: 99, run: c.next }) })).json();
+      assert.equal(n0.score, 0, "neue Runde beginnt bei 0");
+
+      // SDK: lb.event + lb.submit({ name })
+      await page.goto(g4.url);
+      const sdk = await page.evaluate(async () => {
+        const lb = Multiplayer.leaderboard("main");
+        let seen = null; lb.onPoints((p) => { seen = p; });
+        lb.event("star"); lb.event("star"); lb.event("coin", 3);
+        const f = await lb.flush();
+        lb.event("star");
+        const r = await lb.submit({ name: "Pia" });
+        return { f, r, seen, after: lb.points };
+      });
+      assert.equal(sdk.f.score, 22); assert.equal(sdk.r.score, 32, "submit sendet offene Ereignisse vorher"); assert.equal(sdk.after, 0, "nächste Runde ab 0");
+      assert.equal(sdk.seen, 0);
+      res = await fetch(`${B}/api/games/${g4.id}`, { method: "PATCH", headers: H2, body: JSON.stringify({ settings: { lbPoints: null } }) });
+      assert.equal(res.status, 200);
+      assert.deepEqual(errors, []);
+      ok("Punkte-Regeln: Server zählt Ereignisse (pro Sekunde, pro Runde, unbekannte nicht), Eintrag mit Server-Stand, SDK lb.event/flush/submit");
+    }
+
     // Konfigurator: zählt für Spiel + Lobby, immer sichtbar
     // Bestenliste pro Lobby braucht Räume: Spiel ruft Multiplayer.join() im eigenen Code auf (sonst Singleplayer ohne Raum)
     const htmlMp = html.replace("</script>", "window.joinRoom = (o) => Multiplayer.join(o);</script>");

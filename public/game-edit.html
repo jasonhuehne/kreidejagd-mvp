@@ -78,6 +78,10 @@
   .gs-seg button { min-height: 34px; }
   .gs-hint { display: block; color: var(--muted); font-size: 13px; margin-top: 6px; }
   .gs-inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .gs-ptslist { display: grid; gap: 6px; justify-items: start; }
+  .gs-pts { gap: 6px; flex-wrap: nowrap; }
+  .gs-pts input { padding-left: 8px; padding-right: 8px; }
+  @media (max-width: 640px) { .gs-pts { flex-wrap: wrap; } }
   .gs-inline select { width: auto; }
   .gs-check { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 14px; cursor: pointer; }
   .gs-groups { margin-top: 6px; }

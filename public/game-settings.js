@@ -80,6 +80,37 @@
     const lock = (show, label, hint) => (show ? UI.proLock(label, hint) : null);
     const row = (q, control, note) => el("div", { class: "gs-row" }, el("div", { class: "gs-q", textContent: q }), el("div", {}, control, note ? el("small", { class: "gs-hint", textContent: note }) : null));
 
+    // Punkte-Regeln (lbPoints): Ereignis, Punkte, höchstens pro Sekunde, höchstens pro Runde
+    function pointsEditor() {
+      const cur = v.lbPoints && v.lbPoints.events ? v.lbPoints.events.map((e) => ({ ...e })) : [];
+      const save = (list) => {
+        const events = list.filter((e) => /^[A-Za-z0-9_-]{1,32}$/.test(e.name) && Number.isFinite(e.points));
+        set("lbPoints", events.length ? { board: (v.lbPoints && v.lbPoints.board) || "main", events } : null);
+      };
+      const field = (e, k, attrs) => {
+        const i = el("input", { ...attrs, value: e[k] == null ? "" : String(e[k]), "aria-label": attrs["aria-label"] });
+        i.addEventListener("change", () => {
+          const raw = i.value.trim();
+          e[k] = k === "name" ? raw : raw === "" ? (k === "points" ? NaN : null) : Number(raw);
+          save(cur);
+        });
+        return i;
+      };
+      const rows = cur.map((e, idx) => el("div", { class: "gs-inline gs-pts" },
+        field(e, "name", { type: "text", placeholder: "event, e.g. star", maxLength: 32, style: "width:110px", "aria-label": "Event name" }),
+        el("span", { textContent: "=" }),
+        field(e, "points", { type: "number", placeholder: "points", style: "width:64px", "aria-label": "Points" }),
+        el("span", { class: "muted small", textContent: "max" }),
+        field(e, "perSecond", { type: "number", min: "0", step: "any", placeholder: "any", style: "width:64px", "aria-label": "At most per second" }),
+        el("span", { class: "muted small", textContent: "/ s," }),
+        field(e, "perRound", { type: "number", min: "1", step: "1", placeholder: "any", style: "width:64px", "aria-label": "At most per round" }),
+        el("span", { class: "muted small", textContent: "/ round" }),
+        el("button", { type: "button", class: "btn small ghost", textContent: "Remove", "aria-label": `Remove event ${e.name}`, onclick: () => { cur.splice(idx, 1); save(cur); } })));
+      const add = el("button", { type: "button", class: "btn small", id: "gs-lbPoints-add", textContent: "Add event", disabled: cur.length >= 20,
+        onclick: () => { cur.push({ name: "event" + (cur.length + 1), points: 1, perSecond: null, perRound: null }); save(cur); } });
+      return el("div", { class: "gs-ptslist" }, ...rows, add);
+    }
+
     function players() {
       const sel = (key, from) => {
         const s = el("select", { id: "gs-players-" + key, "aria-label": key === "min" ? "At least" : "At most" });
@@ -168,7 +199,9 @@
               lock(S.caps.lbReset.length < 4, "Daily, weekly, monthly", "Start the leaderboard fresh every day, week or month.")), v.lbReset !== "never" ? "New day starts at midnight UTC, weeks on Monday." : null),
             row("Allowed scores", el("div", { class: "gs-inline" }, el("span", { textContent: "From" }), num("lbMin", "no limit"), el("span", { textContent: "to" }), num("lbMax", "no limit")),
               "Scores outside this range are refused, which stops impossible ones."),
-            v.lbOrder !== "low" ? row("Max points per second", el("div", { class: "gs-inline" }, num("lbRate", "no limit")),
+            row("Points per event", pointsEditor(),
+              "Counted by the server: the game only reports events with lb.event(\"star\") and lb.submit() saves the server's count. Leave empty if the game sends its own score."),
+            v.lbOrder !== "low" && !v.lbPoints ? row("Max points per second", el("div", { class: "gs-inline" }, num("lbRate", "no limit")),
               "Most points a player can earn per second of play. Faster scores are refused as impossible.") : null,
             el("p", { class: "muted small", textContent: "Scores are only saved from a running game, each one once. Scores come from players' browsers, so these checks make faking much harder but not impossible. Unusually high scores are marked under “Scores so far”, where you can remove single scores." }),
             row("On screen", choice("lbShow", [["manual", "When the game shows it"], ["always", "Always, in the corner"]])),

@@ -68,6 +68,8 @@
  *   const lb = Multiplayer.leaderboard("main", { order: "desc" })   // "asc" z. B. für Zeiten
  *   await lb.submit(1234, { name: "Lea" })        // -> { rank, best, improved }
  *   lb.start()                                    // neue Runde: Spielzeit für "Punkte pro Sekunde" zählt ab jetzt
+ *   lb.event("star")                               // Punkte-Regeln: Ereignis melden, der Server zählt die Punkte
+ *   await lb.submit({ name: "Lea" })              // ... und trägt am Rundenende seinen Stand ein (lb.points = Zwischenstand)
  *   await lb.top(10)                               // -> { entries: [{ rank, name, score }] }
  *   Multiplayer.leaderboardBox("main")             // fertige Anzeige (Overlay)
  *
@@ -1103,6 +1105,8 @@
   const lbListeners = new Set(); // Anzeigen, die nach einem eigenen Eintrag neu laden
   const pinned = new Map();      // board -> dauerhaft sichtbare Anzeige
   const lbRun = { p: null }; // Spiel-Token der Bestenliste (Startzeit der Runde)
+  // Punkte-Regeln: Ereignisse sammeln und gebündelt senden; der Server zählt die Punkte (lib/scoring.js)
+  const lbEv = { queue: {}, n: 0, timer: null, sending: Promise.resolve(), points: 0, listeners: new Set() };
   function leaderboard(board = "main", opts = {}) {
     const game = opts.game || global.MULTIPLAYER_GAME;
     const cfg = uiFor("leaderboard", null, opts);
@@ -1124,6 +1128,7 @@
       return "?room=" + encodeURIComponent(roomCode()) + (extra ? "&" + extra : "");
     };
     // Spiel-Token vom Server (Startzeit der Runde): ohne Token nimmt der Server keine Punkte an
+    const evUrl = `${location.protocol}//${location.host}/g/${encodeURIComponent(game || "")}${accessKey ? "/~" + encodeURIComponent(accessKey) : ""}/_lbev`;
     const runUrl = `${location.protocol}//${location.host}/g/${encodeURIComponent(game || "")}${accessKey ? "/~" + encodeURIComponent(accessKey) : ""}/_lbrun`;
     // Ein Token für die ganze Seite (alle Listen): leaderboard() darf bei jedem Eintrag neu aufgerufen werden, die Uhr läuft weiter
     const newRun = () => {
@@ -1134,8 +1139,37 @@
     const lb = {
       board, scope,
       // Neue Runde: die Spielzeit für die Prüfung "Punkte pro Sekunde" zählt ab jetzt
-      start() { newRun(); },
+      // Neue Runde: offene Ereignisse gehen noch an die alte Runde, danach zählt der Server ab 0
+      async start() { await lb.flush().catch(() => {}); newRun(); lbEv.points = 0; lbEv.listeners.forEach((fn) => fn(0)); },
+      // Ereignis melden (Punkte-Regeln in Game settings): der Server rechnet die Punkte, nicht das Spiel
+      event(name, count = 1) {
+        if (!game || TEST) return;
+        const n = Math.max(1, Math.floor(Number(count) || 1));
+        lbEv.queue[String(name)] = (lbEv.queue[String(name)] || 0) + n; lbEv.n += n;
+        if (lbEv.n >= 500) lb.flush().catch(() => {});
+        else if (!lbEv.timer) lbEv.timer = setTimeout(() => lb.flush().catch(() => {}), 1000);
+      },
+      // Gesammelte Ereignisse jetzt senden; liefert { score } (Stand, den der Server gezählt hat)
+      flush() {
+        clearTimeout(lbEv.timer); lbEv.timer = null;
+        const events = lbEv.queue; lbEv.queue = {}; lbEv.n = 0;
+        if (!Object.keys(events).length || !game || TEST) return lbEv.sending.then(() => ({ score: lbEv.points }));
+        lbEv.sending = lbEv.sending.catch(() => {}).then(async () => {
+          const r = await fetch(evUrl, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify({ run: await lbRun.p, events }) });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) throw Object.assign(new Error(d.error || "Leaderboard error"), { status: r.status, code: r.status === 429 ? "too_fast" : "rejected" });
+          lbEv.points = d.score; lbEv.listeners.forEach((fn) => fn(d.score));
+          return d;
+        });
+        return lbEv.sending;
+      },
+      // Letzter vom Server gezählter Stand der Runde
+      get points() { return lbEv.points; },
+      onPoints(fn) { lbEv.listeners.add(fn); return () => lbEv.listeners.delete(fn); },
       async submit(score, o = {}) {
+        if (score && typeof score === "object") { o = score; score = null; } // lb.submit({ name }) bei Punkte-Regeln
+        if (score === undefined) score = null;
+        await lb.flush().catch(() => {});
         const name = o.name || (lastRoom && lastRoom.me && lastRoom.me.name) || loadName() || "Player";
         if (scope === "lobby" && !roomCode()) throw Object.assign(new Error("Join a lobby first"), { code: "no_room" });
         const send = async (retry) => {
@@ -1153,6 +1187,7 @@
         };
         const res = await send(true);
         if (res && res.next) { lbRun.p = Promise.resolve(res.next); delete res.next; }
+        if (res && res.counted) { lbEv.points = 0; lbEv.listeners.forEach((fn) => fn(0)); } // nächste Runde zählt ab 0
         lbListeners.forEach((fn) => fn(board));
         return res;
       },

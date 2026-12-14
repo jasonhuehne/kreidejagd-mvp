@@ -194,6 +194,17 @@ export interface Leaderboard {
   scope: "game" | "lobby" | "both";
   /** In a test run (test view) nothing is saved: resolves to { test: true, saved: false }. */
   submit(score: number, opts?: { name?: string }): Promise<{ rank: number; best: number; improved: boolean } | { test: true; saved: false }>;
+  /** With point rules (Game settings → Points per event): no score, the server saves its own count of the reported events. */
+  submit(opts?: { name?: string }): Promise<{ rank: number; best: number; improved: boolean; score: number; counted: true } | { test: true; saved: false }>;
+  /** New round: "Max points per second" and the server's count start from now. */
+  start(): Promise<void>;
+  /** Point rules: report an event (e.g. "star"); the server counts the points. Sent in batches. */
+  event(name: string, count?: number): void;
+  /** Send reported events now; resolves to the server's count of this round. */
+  flush(): Promise<{ score: number; ignored?: number; unknown?: string[] }>;
+  /** The server's count of this round so far. */
+  readonly points: number;
+  onPoints(fn: (points: number) => void): Off;
   top(limit?: number, opts?: { scope?: "game" | "lobby" }): Promise<{ board: string; order: "asc" | "desc"; entries: { rank: number; name: string; score: number }[] }>;
 }
 
