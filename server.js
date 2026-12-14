@@ -357,6 +357,8 @@ function seoGameLd(g, req, url, description, image) {
   return seo.gameLd({ base: appUrl(req), site: CONFIG.siteName, url, title: g.title, description, image, author: pu && pu.handle, authorUrl: pu && `${appUrl(req)}/u/${pu.handle}`,
     multiplayer: typeOf(g) !== "singleplayer", created: g.createdAt, updated: g.updatedAt });
 }
+// Spiel kann gerade gespielt werden: existiert, kein Notschalter, nicht von der Moderation offline genommen
+const reachable = (g) => !!g && !mod.settings().killSwitch && !mod.offlineReason(g);
 const viewer = (req) => { const w = auth.identify(req); return w && w.via === "cookie" && !w.user.blocked ? w.user : null; };
 // Jeder Upload und jede Änderung landet im Audit-Log (REST, Dashboard und Connector laufen alle hier durch)
 {
@@ -1419,7 +1421,7 @@ async function handle(req, res) {
     const found = findGame(tm[1]), game = found && found.game, who = auth.identify(req);
     const mine = game && who && who.user && who.user.id === game.ownerId;
     if (!game || !(mine || testRuns.linkOk(game.id, url.searchParams.get("t")))) return fail(res, 403, "This test link is invalid or expired. Open the test from your game's edit page, or ask the AI for a new test link.");
-    if (mod.settings().killSwitch || mod.offlineReason(game)) return fail(res, 409, "This game is offline right now, so it can't be tested.");
+    if (!reachable(game)) return fail(res, 409, "This game is offline right now, so it can't be tested.");
     if (!allow(`test:${ip}`, 60, 60 * 1000)) return fail(res, 429, "Too many requests.");
     const players = Math.max(1, Math.min(testRunLib.MAX_TEST_PLAYERS, Number(url.searchParams.get("players")) || 3));
     const want = String(url.searchParams.get("room") || "").toUpperCase();
@@ -1439,7 +1441,7 @@ async function handle(req, res) {
     }
     if (!allow(`join:${client.ip(req)}`, 30, 60 * 1000)) return sendErrorPage(req, res, 429, { title: "Slow down", text: "Too many codes tried. Wait a minute and try again." });
     const hit = relay.findCode(code), game = hit && store.gameById(hit.gameId);
-    if (!game || !game.version || mod.settings().killSwitch || mod.offlineReason(game)) { res.writeHead(302, { location: `/join?code=${encodeURIComponent(code)}&missing=1` }); return res.end(); }
+    if (!reachable(game) || !game.version) { res.writeHead(302, { location: `/join?code=${encodeURIComponent(code)}&missing=1` }); return res.end(); }
     // Private Spiele: der Link enthält den Schlüssel. Wer den Code vom Bildschirm sieht, ist eingeladen (Code verfällt mit dem Raum).
     res.writeHead(302, { location: gameUrl(game, req, `${keyPath(game)}/?room=${encodeURIComponent(hit.roomId)}`), "referrer-policy": "no-referrer" });
     return res.end();
@@ -2011,7 +2013,7 @@ async function handle(req, res) {
     if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
     if (req.method !== "POST") return json(res, 405, { error: "Method not allowed." }, cors);
     const found = findGame(lbr[1]), game = found && found.game;
-    if (!game || mod.settings().killSwitch || mod.offlineReason(game) || !accessOk(game, lbr[2])) return json(res, 404, { error: "This game doesn't exist (anymore)." }, cors);
+    if (!reachable(game) || !accessOk(game, lbr[2])) return json(res, 404, { error: "This game doesn't exist (anymore)." }, cors);
     if (!blocksOf(game).includes("leaderboard")) return json(res, 403, { error: "This game doesn't use a leaderboard. Upload a version that calls Multiplayer.leaderboard()." }, cors);
     if (!allow(`lbrun:${ip}`, 60, 60 * 1000)) return json(res, 429, { error: "Too many requests." }, cors);
     return json(res, 200, { run: leaderboards.run(game.id) }, cors);
@@ -2023,7 +2025,7 @@ async function handle(req, res) {
     if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
     if (req.method !== "POST") return json(res, 405, { error: "Method not allowed." }, cors);
     const found = findGame(lbe[1]), game = found && found.game;
-    if (!game || mod.settings().killSwitch || mod.offlineReason(game) || !accessOk(game, lbe[2])) return json(res, 404, { error: "This game doesn't exist (anymore)." }, cors);
+    if (!reachable(game) || !accessOk(game, lbe[2])) return json(res, 404, { error: "This game doesn't exist (anymore)." }, cors);
     if (!blocksOf(game).includes("leaderboard")) return json(res, 403, { error: "This game doesn't use a leaderboard. Upload a version that calls Multiplayer.leaderboard()." }, cors);
     if (!allow(`lbev:${ip}`, 240, 60 * 1000)) return json(res, 429, { error: "Too many events. Send them together (the SDK does this)." }, cors);
     try {
@@ -2040,7 +2042,7 @@ async function handle(req, res) {
     const cors = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type" };
     if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
     const found = findGame(lb[1]), game = found && found.game;
-    if (!game || mod.settings().killSwitch || mod.offlineReason(game) || !accessOk(game, lb[2])) return json(res, 404, { error: "This game doesn't exist (anymore)." }, cors);
+    if (!reachable(game) || !accessOk(game, lb[2])) return json(res, 404, { error: "This game doesn't exist (anymore)." }, cors);
     // Bestenlisten nur für Spiele, die den Baustein nutzen (erkannt beim Upload)
     if (!blocksOf(game).includes("leaderboard")) return json(res, 403, { error: "This game doesn't use a leaderboard. Upload a version that calls Multiplayer.leaderboard()." }, cors);
     try {
