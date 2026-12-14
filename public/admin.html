@@ -416,6 +416,7 @@ function renderMetrics(m) {
     [dur(m.promptToLink.medianMs), "prompt to link (median)", `from reading the guide to the link, ${m.promptToLink.samples} games via connector`],
     [m.referral.accounts, "accounts that came from a game", `${pc(m.referral.pct)} of accounts · ${m.referral.makeViews} “Make your own” views`],
     [pc(m.retention.d7.pct), "came back after 7 days", `${m.retention.d7.back} of ${m.retention.d7.of} accounts · 30 days: ${pc(m.retention.d30.pct)}`],
+    ...(m.interest ? [[m.interest.accounts, "want more features", `clicked “Notify me” · ${pc(m.interest.pctOfCreators)} of creators`]] : []),
     [m.pro.accounts, "Pro accounts", `${pc(m.pro.pctOfCreators)} of creators`],
   ];
   $("#metrics").replaceChildren(...tiles.map(([n, l, x]) => h("div", { class: "metric" }, h("b", {}, String(n)), h("span", {}, l), h("small", { class: "faint" }, x))));
@@ -655,7 +656,7 @@ async function viewAs(u) {
 $("#newTestUser").addEventListener("click", (e) => { UI.busy(e.currentTarget, true); viewAs(null).finally(() => UI.busy(e.currentTarget, false)); });
 $("#restartOnboarding").addEventListener("click", async (e) => {
   try { await UI.run(e.currentTarget, () => post("/api/onboarding", { action: "reset" }), { done: "Done" }); } catch { return; }
-  location.href = "/welcome?step=start";
+  location.href = "/dashboard?welcome=start";
 });
 $("#userSearch").addEventListener("input", loadUsers);
 $("#userFilter").addEventListener("change", loadUsers);

@@ -108,7 +108,7 @@
     singleplayer: "This game was uploaded as singleplayer: no Multiplayer.join(), lobby, chat or shared state was found in its code, so it doesn't get a room. Singleplayer games may be bigger; multiplayer games get rooms. To add multiplayer, upload a version that calls Multiplayer.join() or Multiplayer.lobby() in its own files.",
     full: "The room has reached its player limit for this plan.",
     game_full: "All players allowed for this game at the same time are in (plan limit).",
-    rooms_full: "All lobbies this game may have at the same time are in use (plan limit). Pro allows more.",
+    rooms_full: "All lobbies this game may have at the same time are in use. Try again in a moment.",
     server_full: "The server is at capacity. Try again shortly.",
     too_many: "Too many connections from this network at once.",
     too_fast: (m) => `Messages are being dropped: more than ${m.max} per second ${m.scope === "room" ? "in this room (all players together)" : "from this player"}. Send moves and state changes, not every frame.`,

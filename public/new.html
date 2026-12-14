@@ -118,6 +118,7 @@
     if (r.status === 401) { $("#login").hidden = false; return; }
     const me = await r.json().catch(() => ({}));
     if (me.limits && me.limits.privateGames) { const o = $("#vis option[value=private]"); o.disabled = false; o.textContent = "Private (secret link)"; }
+    else if (UI.beta) $("#vis option[value=private]").remove(); // Beta: keine Pro-Schlösser
   });
 
   $("#copyAsk").addEventListener("click", (e) => UI.copy($("#ask").textContent, e.currentTarget, "Sentence"));

@@ -53,7 +53,7 @@
     // Auswahlliste mit Zahlen; Werte über der Grenze des Plans ausgegraut mit "(Pro)"
     function pick(key, values, label, max = Infinity) {
       const s = el("select", { id: "gs-" + key, "aria-label": key });
-      for (const n of values) s.append(el("option", { value: n, textContent: label(n) + (n > max ? " (Pro)" : ""), disabled: n > max }));
+      for (const n of values) if (!(UI.beta && n > max)) s.append(el("option", { value: n, textContent: label(n) + (n > max ? " (Pro)" : ""), disabled: n > max })); // Beta: nur Erlaubtes
       s.value = String(v[key]);
       s.addEventListener("change", () => set(key, +s.value));
       return s;
@@ -64,7 +64,7 @@
     function players() {
       const sel = (key, from) => {
         const s = el("select", { id: "gs-players-" + key, "aria-label": key === "min" ? "At least" : "At most" });
-        for (let n = from; n <= 32; n++) s.append(el("option", { value: n, textContent: n > cap ? `${n} (Pro)` : String(n), disabled: n > cap }));
+        for (let n = from; n <= (UI.beta ? cap : 32); n++) s.append(el("option", { value: n, textContent: n > cap ? `${n} (Pro)` : String(n), disabled: n > cap }));
         s.value = String(v.players[key]);
         s.addEventListener("change", () => { const p = { ...v.players, [key]: +s.value }; if (p.min > p.max) p[key === "min" ? "max" : "min"] = p[key]; set("players", p); });
         return s;

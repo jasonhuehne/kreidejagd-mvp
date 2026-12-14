@@ -137,7 +137,7 @@ function fakeGoogle() {
     st = await begin();
     g.codes.set("c3", { sub: "g-neu", email: "Neu@Gmail.com", email_verified: "true", nonce: st.nonce });
     r = await back(st, "c3");
-    assert.equal(r.headers.get("location"), "/welcome", "neuer Account → Onboarding");
+    assert.equal(r.headers.get("location"), "/dashboard?welcome", "neuer Account → Onboarding-Overlay im Dashboard");
     me = await (await fetch(B + "/api/me", { headers: { cookie: "sid=" + sid(r)[1] } })).json();
     assert.equal(me.email, "neu@gmail.com");
     ok("Neuer Account über Google landet im Onboarding");

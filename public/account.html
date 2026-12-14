@@ -88,13 +88,14 @@
   </div>
 
   <div class="acc">
-    <nav class="side-nav" aria-label="Account sections"><a href="#profile">Profile &amp; account</a><a href="#plan">Plan &amp; usage</a><a href="#email">Emails</a><a href="#devices">Devices</a><a href="#data">Your data</a></nav>
+    <nav class="side-nav" aria-label="Account sections"><a href="#profile">Profile &amp; account</a><!--pro--><a href="#plan">Plan &amp; usage</a><!--/pro--><a href="#email">Emails</a><a href="#devices">Devices</a><a href="#data">Your data</a></nav>
     <div>
       <section id="profile">
         <div class="sh"><h2>Profile &amp; account</h2><span class="spacer"></span><button class="btn small" type="button" id="editBtn" hidden>Edit</button></div>
         <div class="card" style="padding:18px 22px" id="profCard"><p class="muted">Loading…</p></div>
       </section>
 
+      <!--pro--><!-- Beta (lib/beta.js): Plan und Nutzung fallen weg -->
       <section id="plan">
         <div class="sh"><h2>Plan &amp; usage</h2></div>
         <div class="card" style="padding:18px 22px">
@@ -109,7 +110,7 @@
           <hr class="plan-sep">
           <div id="usage" style="scroll-margin-top:90px"><div class="usage" id="usageBox"><p class="muted">Loading…</p></div></div>
         </div>
-      </section>
+      </section><!--/pro-->
 
       <section id="email">
         <div class="sh"><h2>Emails</h2></div>
@@ -138,7 +139,7 @@
             <a class="btn small" id="exportBtn" href="/api/me/export" download>Download</a>
           </div>
           <div class="data-row">
-            <div><strong>Delete account</strong><br><span class="muted small">Deletes your account, all your games, comments and likes right away. Links to your games stop working. A Pro subscription is cancelled right away. This can't be undone.</span></div>
+            <div><strong>Delete account</strong><br><span class="muted small">Deletes your account, all your games, comments and likes right away. Links to your games stop working. <span class="beta-hide">A Pro subscription is cancelled right away. </span>This can't be undone.</span></div>
             <button class="btn small danger" type="button" id="deleteBtn">Delete account</button>
           </div>
         </div>
@@ -307,6 +308,7 @@ const meter = (label, v, max, txt, hint) => UI.el("div", { class: "m" },
   UI.el("div", { class: "top" }, UI.el("strong", { textContent: label }), UI.el("span", { textContent: txt })), max ? seg(v, max) : null,
   hint ? UI.el("div", { class: "hint", textContent: hint }) : null);
 function renderUsage(me) {
+  if (!$("#usageBox")) return; // Beta: kein Abschnitt "Plan & usage"
   const l = me.limits, g = me.games || [];
   const used = g.reduce((n, x) => n + (x.bytes || 0), 0), left = l.maxGames - g.length;
   const playing = g.reduce((n, x) => n + ((x.live && x.live.players) || 0), 0);
@@ -340,6 +342,7 @@ async function goTo(btn, path, body) {
 }
 // Abgespeckt (Jason 2026-12-12): nur der eigene Plan, nächste Zahlung bzw. Laufzeit, Upgrade und "Compare plans" (Dialog)
 function renderPlan(me) {
+  if (!$("#planName")) return; // Beta: kein Abschnitt "Plan & usage"
   const pro = me.limits.plan === "pro", b = me.billing || {}, sub = b.subscription;
   const PRICE = me.limits.prices;
   $("#planName").textContent = pro ? "Pro" : "Free";
@@ -377,7 +380,7 @@ async function afterCheckout(me) {
   if (gq === "connected" || gq === "taken") { history.replaceState(null, "", location.pathname + location.hash); UI.toast(gq === "connected" ? "Google connected. Next time, sign in with one click." : "That Google account already belongs to another account here."); }
   if (new URLSearchParams(location.search).get("email") === "changed") { history.replaceState(null, "", location.pathname + location.hash); UI.toast(`Your email is now ${me.email}`); }
   const q = new URLSearchParams(location.search).get("checkout");
-  if (!q) return;
+  if (!q || !$("#planStatus")) return;
   history.replaceState(null, "", location.pathname + location.hash);
   if (q === "cancelled") return UI.toast("Checkout cancelled. Nothing was charged.");
   if (me.limits.plan === "pro") return UI.toast("Welcome to Pro!");
