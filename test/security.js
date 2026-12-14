@@ -101,7 +101,9 @@ function wsOpen(url, headers = {}) {
     assert.equal(me2.isAdmin, true);
     ok("Online: erster Account kein Admin, Admin nur über ADMIN_EMAILS");
 
-    const loginFrom = (ip) => raw(prodPort, { method: "POST", path: "/auth/login", headers: { "content-type": "application/json", "x-forwarded-for": `1.2.3.4, ${ip}` }, body: JSON.stringify({ email: "x@example.com" }) });
+    // Jede Anfrage an eine eigene Adresse: dieselbe Adresse ist zusätzlich pro Stunde begrenzt (loginMailsPerHour, Mail-Bomben)
+    let mailNo = 0;
+    const loginFrom = (ip) => raw(prodPort, { method: "POST", path: "/auth/login", headers: { "content-type": "application/json", "x-forwarded-for": `1.2.3.4, ${ip}` }, body: JSON.stringify({ email: `x${++mailNo}@example.com` }) });
     for (let i = 0; i < 10; i++) assert.equal((await loginFrom("203.0.113.7")).status, 200);
     assert.equal((await loginFrom("203.0.113.7")).status, 429, "11. Versuch derselben IP");
     assert.equal((await loginFrom("203.0.113.8")).status, 200, "andere IP hinter demselben Proxy ist nicht mitgesperrt");
