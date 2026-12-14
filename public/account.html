@@ -234,7 +234,7 @@ function renderProfile(me) {
   // Eine Zeile = Bezeichnung | Wert oder Feld | Hinweis rechts daneben (gleich in Ansicht und Bearbeiten)
   const row = (label, value, hint, forId) => UI.el("div", {},
     UI.el("dt", {}, forId ? UI.el("label", { htmlFor: forId, textContent: label }) : label),
-    UI.el("dd", {}, value), UI.el("span", { class: "help", textContent: hint || "" }));
+    UI.el("dd", {}, value), UI.el("dd", { class: "help", textContent: hint || "" }));
   if (!editing) {
     card.replaceChildren(
       UI.el("dl", { class: "kv" },
