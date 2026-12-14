@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Test with several players – {{SITE_NAME}}</title>
+<link rel="icon" href="/img/mark.svg">
+<link rel="stylesheet" href="/style.css">
+<style>
+  /* Testansicht (lib/testrun.js): das Spiel mehrmals nebeneinander, jeder Rahmen ein echter Spieler im eigenen Test-Raum */
+  body { background: var(--bg, #f4f1ea); }
+  .tbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 18px; border-bottom: 1px solid rgba(28,36,32,.12); background: #fff; position: sticky; top: 0; z-index: 2; }
+  .tbar h1 { font-size: 18px; margin: 0; }
+  .tbar .grow { flex: 1; }
+  .tbar select { padding: 6px 8px; }
+  .hint { padding: 10px 18px 0; margin: 0; font-size: 14px; }
+  .grid { display: grid; gap: 14px; padding: 14px 18px 30px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+  .pl { display: flex; flex-direction: column; background: #fff; border: 1px solid rgba(28,36,32,.15); border-radius: 12px; overflow: hidden; }
+  .pl header { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; font-size: 14px; border-bottom: 1px solid rgba(28,36,32,.1); }
+  .pl header strong { flex: 1; }
+  .pl iframe { width: 100%; height: 520px; border: 0; background: #fff; display: block; }
+  .pl .errs { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #fff1f0; color: #8a1c12; padding: 8px 12px; max-height: 140px; overflow: auto; white-space: pre-wrap; border-top: 1px solid #f3c7c2; }
+  .pl .errs:empty { display: none; }
+  .ok { color: #2f7a33; }
+  #msg { padding: 0 18px; }
+</style>
+</head>
+<body>
+<div class="tbar">
+  <h1 id="title">Test with several players</h1>
+  <span class="muted small" id="status"></span>
+  <span class="grow"></span>
+  <label class="small">Players <select id="count"></select></label>
+  <button class="btn small" type="button" id="add">Add a player</button>
+  <button class="btn small" type="button" id="fresh">New test room</button>
+  <a class="btn small" id="edit" hidden>Errors &amp; settings</a>
+</div>
+<p class="hint muted">Each window is a real player in a private test room. Play a round with all of them. Close a window to test what happens when a player (or the host) leaves, reload one to test reconnecting. Test scores aren't saved to the leaderboard. Errors show up under each player and in the game's error log.</p>
+<div id="msg" role="status"></div>
+<div class="grid" id="grid"></div>
+<script src="/ui.js"></script>
+<script>
+  const id = location.pathname.split("/").pop();
+  const qs = new URLSearchParams(location.search);
+  const grid = document.getElementById("grid"), status = document.getElementById("status");
+  let room = qs.get("room") || "", next = 1, errors = 0, max = 8;
+  const players = new Map(); // contentWindow -> { box, errs }
+  const count = document.getElementById("count");
+  for (let i = 2; i <= 8; i++) count.append(UI.el("option", { value: i, textContent: i }));
+  count.value = Math.max(2, Math.min(8, Number(qs.get("players")) || 3));
+
+  async function frames(n, from, sameRoom) {
+    const q = new URLSearchParams({ players: n, from });
+    if (qs.get("t")) q.set("t", qs.get("t"));
+    if (sameRoom && room) q.set("room", room);
+    const r = await fetch(`/api/test/${encodeURIComponent(id)}?${q}`);
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "This test can't be opened.");
+    return d;
+  }
+  function addFrame(f) {
+    const iframe = UI.el("iframe", { src: f.url, title: f.name, allow: "fullscreen; autoplay; clipboard-write" });
+    const errs = UI.el("div", { class: "errs", role: "log" });
+    const box = UI.el("div", { class: "pl" },
+      UI.el("header", {}, UI.el("strong", { textContent: f.name }),
+        UI.el("button", { class: "btn small", type: "button", textContent: "Reload", title: "Reload this player (tests reconnecting)", onclick: () => { iframe.src = f.url; } }),
+        UI.el("button", { class: "btn small", type: "button", textContent: "Close", title: "This player leaves the room", onclick: () => { players.delete(iframe.contentWindow); box.remove(); show(); } })),
+      iframe, errs);
+    grid.append(box);
+    players.set(iframe.contentWindow, { box, errs });
+  }
+  function show() {
+    status.textContent = `${players.size} player${players.size === 1 ? "" : "s"} · room ${room}`;
+    status.replaceChildren(document.createTextNode(status.textContent + " · "), errors ? UI.el("span", { style: "color:#8a1c12", textContent: `${errors} error${errors === 1 ? "" : "s"}` }) : UI.el("span", { class: "ok", textContent: "no errors so far" }));
+  }
+  async function start(sameRoom) {
+    try {
+      const d = await frames(Number(count.value), 1, sameRoom);
+      room = d.room; next = d.frames.length + 1; max = d.maxPlayers; errors = 0;
+      document.getElementById("title").textContent = `Test “${d.title}”`;
+      document.title = `Test ${d.title}`;
+      if (d.edit) { const a = document.getElementById("edit"); a.href = d.edit; a.hidden = false; }
+      if (d.type === "singleplayer") document.getElementById("msg").replaceChildren(UI.el("div", { class: "notice", textContent: "This game is singleplayer (it never joins a room), so the windows don't play together." }));
+      grid.replaceChildren(); players.clear();
+      d.frames.forEach(addFrame); show();
+      const u = new URL(location.href); u.searchParams.set("room", room); u.searchParams.set("players", count.value); history.replaceState(null, "", u);
+    } catch (e) { document.getElementById("msg").replaceChildren(UI.el("div", { class: "notice err", textContent: e.message })); }
+  }
+  document.getElementById("add").addEventListener("click", async () => {
+    if (players.size >= max) return UI.fail(null, `A test room has at most ${max} players.`);
+    try { const d = await frames(1, next++, true); d.frames.forEach(addFrame); show(); } catch (e) { UI.fail(null, e.message); }
+  });
+  document.getElementById("fresh").addEventListener("click", () => start(false));
+  count.addEventListener("change", () => start(false));
+  // Fehler aus den Spielen (host.js schickt sie im Testlauf ans Elternfenster)
+  window.addEventListener("message", (e) => {
+    const p = players.get(e.source), d = e.data;
+    if (!p || !d || d.hjtest !== "error") return;
+    errors++;
+    p.errs.append(document.createTextNode(`${String(d.message).slice(0, 300)}${d.source ? ` (${String(d.source).split("/").pop()}:${d.line})` : ""}\n`));
+    show();
+  });
+  start(!!room);
+</script>
+</body>
+</html>

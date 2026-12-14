@@ -59,7 +59,7 @@ const textOf = (r) => r.content.map(c => c.text).join("\n");
     const client = await mcpClient(jason.apiKey);
     assert.match(client.getInstructions() || "", /get_game_guide/);
     const tools = (await client.listTools()).tools.map(t => t.name).sort();
-    assert.deepEqual(tools, ["get_game_guide", "list_my_games", "publish_game", "update_game"]);
+    assert.deepEqual(tools, ["get_game_guide", "list_my_games", "publish_game", "test_game", "update_game"]);
     ok("MCP verbunden, Werkzeuge: " + tools.join(", "));
 
     const guide = textOf(await client.callTool({ name: "get_game_guide", arguments: {} }));

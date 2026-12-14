@@ -118,6 +118,12 @@ const GOOGLE_BUTTON = google.enabled ? `<a class="btn big google-btn" id="google
 const client = createClientInfo(CONFIG.trustProxy);
 const mod = createModeration({ store, log, killSwitchEnv: CONFIG.killSwitch || CONFIG.maintenance, onNotify: (...a) => onModNotify(...a) }); // onModNotify weiter unten (braucht comms)
 // Fremde Server, die Spiele im Browser ansprechen (Meldungen der Browser, lib/netguard.js)
+// Fehlerprotokoll pro Spiel (Edit-Seite, test_game) und Mehrspieler-Testansicht /test/<spiel>
+const { createGameErrors } = require("./lib/game-errors");
+const { checkApi } = require("./lib/api-check");
+const gameErrors = createGameErrors({ store });
+const testRunLib = require("./lib/testrun");
+const testRuns = testRunLib.createTestRuns({ store });
 const netLog = netguard.createNetLog({ store, ownHosts: () => OWN_HOSTS, blockedExtra: () => mod.settings().blockedHosts || [], notify: (...a) => mod.notify(...a) });
 // Mails vom Admin (einzeln, Newsletter, Service-Hinweise) und Blog (lib/comms.js)
 // Tägliche Sicherung von Datenbank und Spieldateien (lib/backup.js, BACKUP_* in der Umgebung)
@@ -1339,6 +1345,25 @@ async function handle(req, res) {
   // /join: Code eintippen. /join/<CODE>: weiter ins Spiel, in genau diesen Raum. /join/<CODE>.svg: QR-Code dazu.
   // Codes gibt es nur, solange der Raum offen ist (lib/relay.js). Raten wird pro IP gebremst.
   if (req.method === "GET" && p === "/join") return serveStatic(req, res, "/join.html");
+  // ----- Mehrspieler-Test: das Spiel mehrmals nebeneinander, jeder Rahmen ein echter Spieler (lib/testrun.js) -----
+  // Zugang: Ersteller (angemeldet) oder signierter Link aus dem MCP-Werkzeug test_game (24 h gültig)
+  if (req.method === "GET" && /^\/test\/[a-z0-9-]+$/.test(p)) return serveStatic(req, res, "/test.html");
+  const tm = req.method === "GET" && p.match(/^\/api\/test\/([a-z0-9-]+)$/);
+  if (tm) {
+    const found = findGame(tm[1]), game = found && found.game, who = auth.identify(req);
+    const mine = game && who && who.user && who.user.id === game.ownerId;
+    if (!game || !(mine || testRuns.linkOk(game.id, url.searchParams.get("t")))) return fail(res, 403, "This test link is invalid or expired. Open the test from your game's edit page, or ask the AI for a new test link.");
+    if (mod.settings().killSwitch || mod.offlineReason(game)) return fail(res, 409, "This game is offline right now, so it can't be tested.");
+    if (!allow(`test:${ip}`, 60, 60 * 1000)) return fail(res, 429, "Too many requests.");
+    const players = Math.max(1, Math.min(testRunLib.MAX_TEST_PLAYERS, Number(url.searchParams.get("players")) || 3));
+    const want = String(url.searchParams.get("room") || "").toUpperCase();
+    const room = testRuns.validRoom(want) ? want : testRuns.newRoom();
+    const tok = testRuns.roomToken(game.id, room);
+    const frame = (i) => ({ name: `Tester ${i}`, url: gameUrl(game, req, `${keyPath(game)}/?room=${room}&hjtest=${encodeURIComponent(tok)}&hjname=${encodeURIComponent("Tester " + i)}`) });
+    const from = Math.max(1, Number(url.searchParams.get("from")) || 1);
+    return json(res, 200, { id: game.id, title: game.title, type: kindOf(game).type, room, maxPlayers: testRunLib.MAX_TEST_PLAYERS,
+      edit: mine ? pageUrl(game, req) + "/edit#errors" : null, frames: Array.from({ length: players }, (_, i) => frame(from + i)) });
+  }
   const jm = req.method === "GET" && p.match(/^\/join\/([A-Za-z0-9]{1,12})(\.svg)?$/);
   if (jm) {
     const code = jm[1].toUpperCase();
@@ -1778,6 +1803,13 @@ async function handle(req, res) {
       if (!lbm[2] && req.method === "GET") return json(res, 200, { leaderboards: leaderboards.list(game.id), limits: leaderboards.limits(game.id) });
       if (lbm[2] && req.method === "DELETE") { leaderboards.reset(game.id, lbm[2]); return json(res, 200, { ok: true }); }
     }
+    // Fehlerprotokoll eines eigenen Spiels: ansehen und leeren
+    const erm = p.match(/^\/api\/games\/([a-z0-9]+)\/errors$/);
+    if (erm) {
+      const game = games.owned(user, erm[1]);
+      if (req.method === "GET") return json(res, 200, { errors: gameErrors.list(game.id) });
+      if (req.method === "DELETE") { gameErrors.clear(game.id); return json(res, 200, { ok: true }); }
+    }
     // Pro: Boost auf Discover (POST startet, GET zeigt den Stand) und Statistik der letzten 30 Tage
     const bm = p.match(/^\/api\/games\/([a-z0-9]+)\/(boost|stats)$/);
     if (bm) {
@@ -1879,6 +1911,18 @@ async function handle(req, res) {
     const game = body && store.gameById(net[1]);
     if (game) netLog.record(game, body);
     res.writeHead(204); return res.end();
+  }
+  // ----- JavaScript-Fehler eines Spiels (host.js meldet sie, lib/game-errors.js): POST /g/<id>[/~schlüssel]/_err -----
+  // Nur für den Ersteller sichtbar (Edit-Seite, test_game). Text/plain ohne CORS-Vorab-Anfrage, Antwort immer 204.
+  const er = p.match(/^\/g\/([a-z0-9-]+)(?:\/~([a-z0-9]{1,64}))?\/_err$/);
+  if (er) {
+    if (req.method !== "POST") { res.writeHead(405, { allow: "POST" }); return res.end(); }
+    const found = findGame(er[1]), game = found && found.game;
+    if (game && accessOk(game, er[2]) && allow(`err:${ip}`, 20, 60 * 1000) && allow(`errg:${game.id}`, 300, 60 * 60 * 1000)) {
+      let body = null; try { body = JSON.parse((await readBody(req, 4 * 1024)).toString("utf8")); } catch { body = null; }
+      if (body) gameErrors.record(game.id, body, req.headers["user-agent"]);
+    }
+    res.writeHead(204, { "access-control-allow-origin": "*" }); return res.end();
   }
   // ----- Bestenliste eines Spiels (vom Spiel aus, ohne Account): /g/<id>/_lb/<board> -----
   // Spiele laufen in der Sandbox (Origin "null"), deshalb CORS für alle; ohne Cookies, nur öffentliche Daten.
@@ -1996,6 +2040,12 @@ const mcp = createMcpHandler({
   view: (g, req) => gameView(g, req),
   listGames: (user) => store.gamesByOwner(user.id),
   guide: (req) => guideText(appUrl(req)),
+  // Mehrspieler-Test (lib/testrun.js): Testlink für den Nutzer, Fehlerprotokoll und Code-Prüfung für die KI
+  testGame: (user, gameId, players, req) => {
+    const game = games.owned(user, gameId);
+    const link = `${appUrl(req)}/test/${game.address || game.id}?players=${players}&t=${encodeURIComponent(testRuns.linkToken(game.id))}`;
+    return { game: gameView(game, req), link, errors: gameErrors.summaryText(game.id), checks: checkApi(store.readGameFiles(game.id)) };
+  },
   baseUrl: appUrl,
   metrics,
   // Game settings per Satz im Chat ("max. 6 Spieler"): nur die genannten Werte ändern sich
@@ -2035,6 +2085,7 @@ const relay = attachRelay(server, {
   limits: { ...FREE.relay, maxConnections: SERVER_LIMITS.maxConnections },
   // ganzes Objekt (relay, state, chat, names …), der Relay liest daraus pro Raum
   // Lokaler Test-Raum ohne Spiel (nur im Dev-Modus): beliebig viele Räume, sonst Free-Werte
+  testRoomOk: (gameId, room, token) => testRuns.roomOk(gameId, room, token), maxTestRooms: testRunLib.MAX_TEST_ROOMS, maxTestPlayers: testRunLib.MAX_TEST_PLAYERS,
   limitsFor: (gameId) => { if (gameId === "_lokal") return { relay: { maxRoomsPerGame: 1e6, maxPlayersPerGame: 1e6 } }; return gameLimits(gameId); },
   log,
 });

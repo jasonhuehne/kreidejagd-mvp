@@ -15,10 +15,10 @@ const ROOT = path.join(__dirname, "..");
 // Jede Suite bekommt 650 Ports (test/port.js nutzt 600 davon), alles unterhalb der Linux-Ephemeral-Ports ab 32768: reicht für 48 Suiten
 const portBase = (i) => { const p = 1100 + i * 650; if (p + 600 > 32768) throw new Error("Zu viele Suiten für die Test-Ports"); return p; };
 const ALL = ["discover", "qr", "make-own", "metrics", "store", "backup", "betrieb", "konto", "limits", "hosting", "moderation", "chat-upload", "multi-file", "security", "oauth", "bausteine", "leaderboard",
-  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten", "bezahlung", "privat", "kontoseite", "aufraeumen", "einspruch", "entwickler", "spielbearbeiten", "party", "jams", "ankuendigungen", "google-login", "fremde-apis", "faq", "seo", "profilbild", "feedback", "beta", "handy"];
+  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten", "bezahlung", "privat", "kontoseite", "aufraeumen", "einspruch", "entwickler", "spielbearbeiten", "party", "jams", "ankuendigungen", "google-login", "fremde-apis", "faq", "seo", "profilbild", "feedback", "beta", "handy", "testlauf"];
 const SLOW = ["beta", "ui", "spielseiten", "onboarding", "hosting", "demo-spiel"]; // langsamste zuletzt in der Liste = zuerst gestartet
-const SDK = ["handy", "fremde-apis", "party", "bausteine", "leaderboard", "configurator", "hosting", "demo-spiel", "vorlage", "wortfilter", "security", "multi-file", "privat", "qr", "make-own"];
-const DASHBOARD = ["beta", "ui", "hosting", "multi-file", "pro-vorteile", "address", "leaderboard", "onboarding", "privat", "kontoseite", "spielbearbeiten", "qr", "make-own"];
+const SDK = ["testlauf", "handy", "fremde-apis", "party", "bausteine", "leaderboard", "configurator", "hosting", "demo-spiel", "vorlage", "wortfilter", "security", "multi-file", "privat", "qr", "make-own"];
+const DASHBOARD = ["testlauf", "beta", "ui", "hosting", "multi-file", "pro-vorteile", "address", "leaderboard", "onboarding", "privat", "kontoseite", "spielbearbeiten", "qr", "make-own"];
 
 // Erste passende Regel gilt. "all" = alle Suiten, [] = keine Tests nötig.
 const RULES = [
@@ -43,7 +43,8 @@ const RULES = [
   [/^public\/(admin\.html|admin-more\.js)$/, ["profilbild", "admin-panel", "moderation", "ui", "backup", "konto", "aufraeumen", "einspruch", "metrics", "jams", "ankuendigungen", "feedback"]],
   [/^public\/connect\.html$/, ["oauth", "onboarding"]],
   [/^public\/cropper\.js$/, ["spielbearbeiten", "profilbild"]],
-  [/^public\/(customize|game-tools)\.js$|^public\/game-edit\.html$/, ["configurator", "spielbearbeiten", "spielseiten", "ui", "jams"]],
+  [/^public\/(customize|game-tools)\.js$|^public\/game-edit\.html$/, ["configurator", "spielbearbeiten", "spielseiten", "ui", "jams", "testlauf"]],
+  [/^public\/test\.html$/, ["testlauf"]],
   [/^public\/(discover|game-page|profile)\.html$/, ["profilbild", "google-login", "discover", "spielseiten", "pro-vorteile", "fehlerseiten", "kontoseite", "spielbearbeiten", "qr", "make-own"]],
   [/^public\/example-game\.html$/, ["hosting"]],
   [/^public\/(index|developers)\.html$/, ["ui", "onboarding", "fehlerseiten", "entwickler", "faq", "seo", "handy"]],
