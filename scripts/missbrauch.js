@@ -423,7 +423,10 @@ async function areaGrenzen(ctx) {
 // ---------- 4 Bestenliste ----------
 async function areaBestenliste(ctx) {
   const { gameId, owner } = ctx;
-  const post = (body, { ip = newIp(), board = "main", g = gameId, room } = {}) => req("POST", `/g/${g}/_lb/${board}${room ? "?room=" + room : ""}`, { ip, body });
+  // Wie das SDK: erst ein Spiel-Token holen (beim Laden des Spiels), dann eintragen. run: null = ohne Token
+  const token = async (g = gameId, ip = newIp()) => (await req("POST", `/g/${g}/_lbrun`, { ip })).data.run;
+  const post = async (body, { ip = newIp(), board = "main", g = gameId, room, run } = {}) =>
+    req("POST", `/g/${g}/_lb/${board}${room ? "?room=" + room : ""}`, { ip, body: { ...body, run: run === undefined ? await token(g, ip) : run || undefined } });
   await check("Unsinnige Punkte (Text, NaN, Unendlich, 1e13) werden abgewiesen", async () => {
     const bad = ["999", null, "NaN", 1e13, -1e13, { $gt: 1 }];
     const st = [];
@@ -431,9 +434,24 @@ async function areaBestenliste(ctx) {
     st.push((await req("POST", `/g/${gameId}/_lb/main`, { raw: '{"name":"Evil","score":Infinity}', headers: { "content-type": "application/json" } })).status);
     return { ok: st.every((s) => s === 400), detail: st.join(",") };
   });
-  await check("Ohne erlaubten Bereich: unmögliche Punkte (z. B. 999999999) kommen durch", async () => {
+  await check("Ohne Spiel-Token (Skript/curl) wird nichts gespeichert", async () => {
+    const r1 = await post({ name: "Script", score: 5 }, { run: null }), r2 = await post({ name: "Script", score: 5 }, { run: "forged.token" });
+    return { ok: r1.status === 403 && r2.status === 403, detail: `ohne ${r1.status}, gefälscht ${r2.status}` };
+  });
+  await check("Spiel-Token zählt pro Liste nur einmal", async () => {
+    const ip = newIp(), run = await token(gameId, ip);
+    const r1 = await post({ name: "Twice", score: 3 }, { ip, run }), r2 = await post({ name: "Twice", score: 4 }, { ip, run });
+    return { ok: r1.status === 200 && r2.status === 403, detail: `erst ${r1.status}, nochmal ${r2.status}` };
+  });
+  await check("Mit Token, ohne Bereich und ohne Punkte pro Sekunde: unmögliche Punkte (z. B. 999999999) kommen durch", async () => {
     const r = await post({ name: "Cheater", score: 999999999 });
-    return { known: true, detail: `Status ${r.status}. Punkte kommen aus dem Browser; Ersteller sollten in Game settings "Allowed scores" setzen` };
+    return { known: true, detail: `Status ${r.status}. Ein Token lässt sich wie das SDK holen; Ersteller sollten in Game settings "Allowed scores" und "Max points per second" setzen. Auffällige Werte werden markiert und lassen sich einzeln entfernen` };
+  });
+  await check("Max points per second (Game settings) weist zu schnelle Punkte ab", async () => {
+    const s1 = await req("PATCH", `/api/games/${gameId}`, { body: { settings: { lbRate: 1 } }, headers: owner.auth });
+    const r = await post({ name: "Speedy", score: 1e8 });
+    const s2 = await req("PATCH", `/api/games/${gameId}`, { body: { settings: { lbRate: null } }, headers: owner.auth });
+    return { ok: s1.status === 200 && r.status === 400 && s2.status === 200, detail: `Einstellung ${s1.status}, zu schnell ${r.status}` };
   });
   await check("Mit erlaubtem Bereich (Game settings) werden unmögliche Punkte abgewiesen", async () => {
     const s = await req("PATCH", `/api/games/${gameId}`, { body: { settings: { lbMin: 0, lbMax: 100 } }, headers: owner.auth });
@@ -465,7 +483,7 @@ async function areaBestenliste(ctx) {
     const r = await post({ name: "X", score: 1 }, { room: "NOROOM" });
     return { ok: r.status === 404, detail: `Status ${r.status}` };
   });
-  await check("Viele IPs füllen die Liste mit Fantasienamen", async () => ({ known: true, detail: "nur pro IP gebremst; Ersteller kann die Liste im Dashboard zurücksetzen" }));
+  await check("Viele IPs füllen die Liste mit Fantasienamen", async () => ({ known: true, detail: "nur pro IP gebremst; Ersteller kann einzelne Einträge entfernen oder die Liste zurücksetzen" }));
 }
 
 // ---------- 5 Konten, Uploads, Meldungen ----------
