@@ -34,10 +34,13 @@
 
   // ---------- Mail an eine Person ----------
   const md = $("#mailDlg"); dlgClose(md);
-  let mailUser = null;
-  window.openMail = (u) => {
-    mailUser = u; $("#mailTo").textContent = u.email; $("#dmSubject").value = ""; $("#dmBody").value = ""; $("#dmPrev").hidden = true;
-    md.showModal(); $("#dmSubject").focus();
+  let mailUser = null, mailFeedback = null;
+  // opts.feedback: Antwort auf ein Feedback (Admin > Feedback); geht über /api/admin/feedback/<id> und markiert es als erledigt
+  window.openMail = (u, opts = {}) => {
+    mailUser = u; mailFeedback = opts.feedback || null;
+    $("#mailTo").textContent = u.email; $("#dmSubject").value = opts.subject || ""; $("#dmBody").value = opts.body || ""; $("#dmPrev").hidden = true;
+    md.showModal(); (opts.body ? $("#dmBody") : $("#dmSubject")).focus();
+    if (opts.body) $("#dmBody").setSelectionRange(0, 0);
   };
   $("#dmPreview").addEventListener("click", async () => {
     const d = await post("/api/admin/mail/preview", { kind: "direct", subject: $("#dmSubject").value, body: $("#dmBody").value });
@@ -47,8 +50,10 @@
     const b = e.currentTarget;
     try {
       UI.busy(b, true);
-      const d = await post(`/api/admin/users/${mailUser.id}/mail`, { subject: $("#dmSubject").value, body: $("#dmBody").value });
+      const msg = { subject: $("#dmSubject").value, body: $("#dmBody").value };
+      const d = mailFeedback ? await post(`/api/admin/feedback/${mailFeedback}`, { action: "reply", ...msg }) : await post(`/api/admin/users/${mailUser.id}/mail`, msg);
       UI.busy(b, false); md.close();
+      if (mailFeedback && window.reloadFeedback) window.reloadFeedback();
       UI.toast(d.mail.status === "logged" ? `Email to ${mailUser.email} logged (no mail service set up locally)` : `Email sent to ${mailUser.email}`);
     } catch (err) { UI.busy(b, false); UI.fail(b, err.message); }
   });

@@ -224,6 +224,45 @@
     document.body.append(d); d.showModal(); cp.focus();
     return d;
   }
+  // Feedback and support: every [data-feedback] opens this. Lands in Admin > Feedback (lib/feedback.js).
+  const FB_KINDS = [["idea", "Idea"], ["bug", "Something broke"], ["question", "Question"], ["other", "Other"]];
+  async function feedback(kind = "idea") {
+    const u = await me;
+    const d = el("dialog", { class: "ui-dlg fb-dlg", "aria-labelledby": "fbTitle" });
+    const chips = el("div", { class: "fb-kinds", role: "radiogroup", "aria-label": "What is it about?" },
+      ...FB_KINDS.map(([k, l]) => el("label", { class: "fb-kind" }, el("input", { type: "radio", name: "fbKind", value: k, checked: k === kind }), el("span", { textContent: l }))));
+    const text = el("textarea", { id: "fbText", rows: 5, maxLength: 2000, required: true, placeholder: "What should we know? If something broke, what did you do right before?" });
+    const email = u ? null : el("input", { type: "email", id: "fbEmail", autocomplete: "email", placeholder: "you@example.com (optional)" });
+    const send = el("button", { type: "submit", class: "btn primary", id: "fbSend", textContent: "Send" });
+    const form = el("form", {},
+      el("h3", { id: "fbTitle", textContent: "Send feedback" }),
+      el("p", { class: "muted small", textContent: u ? "We read every message. If you have a question, we answer by email." : "We read every message. Leave your email if you'd like an answer." }),
+      chips, el("label", { class: "sr-only", for: "fbText", textContent: "Your message" }), text,
+      email ? el("label", { class: "small", for: "fbEmail", textContent: "Your email" }) : null, email,
+      el("div", { class: "row" }, el("button", { type: "button", class: "btn", textContent: "Cancel", onclick: () => d.close() }), send));
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (text.value.trim().length < 3) { fail(send, "Write a few words first."); text.focus(); return; }
+      busy(send, true);
+      try {
+        const r = await fetch("/api/feedback", { method: "POST", headers: { "x-requested-with": "app", "content-type": "application/json" },
+          body: JSON.stringify({ kind: (form.querySelector("input[name=fbKind]:checked") || {}).value, text: text.value, email: email ? email.value : undefined, page: location.pathname }) });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.error || "That didn't work. Please try again.");
+        d.close(); toast("Thanks! Your message is on its way to the team.");
+      } catch (err) { busy(send, false); fail(send, err.message); }
+    });
+    d.append(form);
+    d.addEventListener("close", () => d.remove());
+    document.body.append(d); d.showModal(); text.focus();
+  }
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest && e.target.closest("[data-feedback]");
+    if (!t) return;
+    e.preventDefault(); feedback(t.dataset.feedback || "idea");
+  });
+  // Links like /dashboard#feedback (e.g. from emails) open it right away
+  if (location.hash === "#feedback") addEventListener("DOMContentLoaded", () => { history.replaceState(null, "", location.pathname + location.search); feedback(); });
   const confirmBox = (text, opts = {}) => dialog({ text, ...opts });
   const ask = (text, opts = {}) => dialog({ text, input: { placeholder: opts.placeholder, value: opts.value, multiline: !!opts.multiline, maxLength: opts.maxLength }, ok: opts.ok || "OK" });
 
@@ -377,5 +416,5 @@
     return { refresh: mark, select: (hash) => { const a = links().find(l => l.hash === hash); if (a) { held = a; releaseAt = Date.now() + 900; set(a); } } };
   }
 
-  global.UI = { beta, teaser, sectionNav, lamp, typeTag, loading, loadError, load, errorText, thumb, el, ago, plural, gameCard, avatar, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, qrDialog, me, toastAfterReload };
+  global.UI = { beta, teaser, sectionNav, lamp, typeTag, loading, loadError, load, errorText, thumb, el, ago, plural, gameCard, avatar, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, qrDialog, me, toastAfterReload, feedback };
 })(window);
