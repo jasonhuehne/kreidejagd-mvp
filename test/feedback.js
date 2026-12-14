@@ -72,7 +72,7 @@ function fakeStore(users = {}) {
 
   // ---------- Server ----------
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "feedback-test-"));
-  const env = { ...process.env, PORT, DATA_DIR: dataDir, QUIET: "1" };
+  const env = { ...process.env, BETA_MODE: "1", PORT, DATA_DIR: dataDir, QUIET: "1" };
   delete env.RESEND_API_KEY;
   const srv = spawn(process.execPath, ["server.js"], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
   srv.stderr.on("data", () => {}); // Fehler-Logs dieses Tests nicht ausgeben
@@ -159,8 +159,21 @@ function fakeStore(users = {}) {
     if (SHOTS) await ap.screenshot({ path: path.join(SHOTS, "feedback-admin.png"), fullPage: true });
     await ap.click(row + " .act-done");
     await ap.waitForSelector('#feedback td:has-text("No new feedback")');
+    // Beta-Modus (Standard): Pro nicht in Übersicht und Kontoliste, Pro schenken nur im Verlauf
+    await ap.click('#tabs button[data-tab="overview"]');
+    await ap.waitForSelector("#metrics .metric");
+    assert.ok(!/Pro accounts/.test(await ap.textContent("#metrics")), "keine Kennzahl Pro accounts");
+    await ap.click('#tabs button[data-tab="users"]');
+    await ap.waitForSelector('#users tr[data-user="jason@example.com"]');
+    assert.ok(!/Make Pro|Free/.test(await ap.textContent("#users")), "keine Pro-Knöpfe in der Kontoliste");
+    assert.deepEqual(await ap.$$eval("#userFilter option", os => os.map(o => o.value)).then(v => v.filter(x => x === "pro" || x === "free")), []);
+    await ap.click('#users tr[data-user="jason@example.com"] .act-history');
+    await ap.waitForSelector("#histMeta .act-plan");
+    assert.equal(await ap.textContent("#histMeta .act-plan"), "Make Pro");
+    await ap.click("#histMeta .act-plan");
+    await ap.waitForSelector('#histMeta .act-plan:has-text("Make Free")');
     assert.equal(errors.length, 0, errors.join("\n"));
-    ok("Admin: Zähler am Reiter, Liste mit Absender/Art/Seite, erledigt; Fehlerkarte in der Übersicht");
+    ok("Admin: Zähler am Reiter, Liste mit Absender/Art/Seite, erledigt; Fehlerkarte; Beta ohne Pro in Übersicht/Kontoliste, Pro schenken im Verlauf");
   } finally {
     await browser.close();
     srv.kill();

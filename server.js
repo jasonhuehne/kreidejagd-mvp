@@ -804,7 +804,7 @@ async function handleAdmin(req, res, p, admin, url) {
       id: u.id, email: u.email, handle: u.handle || null, role: isAdmin(u) ? "admin" : "user", plan: u.plan, createdAt: u.createdAt,
       lastLoginAt: u.lastLoginAt || null, lastActive: comms.lastActive(u), newsletter: !!u.newsletter,
       blocked: !!u.blocked, blockedNote: u.blockedNote || "", games: store.gamesByOwner(u.id).length,
-      reports: store.allReports().filter(r => r.ownerId === u.id).length, test: !!u.test, avatar: u.avatar && u.avatar.file ? `/api/admin/users/${u.id}/avatar` : null,
+      reports: store.allReports().filter(r => r.ownerId === u.id).length, test: !!u.test, wantsMore: u.proInterestAt || null, avatar: u.avatar && u.avatar.file ? `/api/admin/users/${u.id}/avatar` : null,
     })) });
   }
   // ----- Test-Accounts: neuen Nutzer ohne Mail anlegen und sich darin umsehen (Onboarding, Dashboard) -----

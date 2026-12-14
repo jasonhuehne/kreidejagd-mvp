@@ -15,7 +15,12 @@
         const u = d.user;
         $("#histTitle").textContent = u.email;
         $("#histMeta").replaceChildren(`${u.plan === "pro" ? "Pro" : "Free"}${u.paid ? ` (paid ${u.paid.interval}, ${u.paid.status}${u.paid.ends ? ", ends " + day(u.paid.ends) : ""})` : ""} · since ${day(u.createdAt)} · last sign-in ${when(u.lastLoginAt)} · newsletter ${u.newsletter ? "on" : "off"}${u.blocked ? " · BLOCKED" : ""} `,
-          h("button", { class: "btn small", type: "button", onclick: () => { hd.close(); window.openMail(u); } }, "Email"));
+          h("button", { class: "btn small", type: "button", onclick: () => { hd.close(); window.openMail(u); } }, "Email"), " ",
+          // Pro schenken: in der Beta nur hier (nicht in der Kontoliste), Abrechnung gibt es noch nicht
+          h("button", { class: "btn small ghost act-plan", type: "button", title: "Set the plan by hand (no billing yet)", onclick: async () => {
+            try { await post(`/api/admin/users/${u.id}`, { action: "plan", plan: u.plan === "pro" ? "free" : "pro" }); UI.toast(`${u.email} is now on ${u.plan === "pro" ? (BETA ? "Beta tester" : "Free") : "Pro"}`); window.openHistory("user", u.id); }
+            catch (e) { UI.fail(null, e.message); }
+          } }, u.plan === "pro" ? "Make Free" : "Make Pro"));
         body.push(h("h3", {}, `Games (${d.games.length})`), d.games.length ? h("table", {}, h("tbody", {}, ...d.games.map(g => h("tr", {},
           h("td", {}, h("button", { class: "linkish", onclick: () => window.openHistory("game", g.id) }, g.title)), h("td", {}, pill(g.status)), h("td", { class: "small" }, "created " + day(g.createdAt)), h("td", { class: "small" }, "updated " + day(g.updatedAt)))))) : h("p", { class: "muted" }, "None."));
         body.push(h("h3", {}, `Emails (${d.mails.length})`), d.mails.length ? h("table", {}, h("tbody", {}, ...d.mails.map(m => h("tr", {},
