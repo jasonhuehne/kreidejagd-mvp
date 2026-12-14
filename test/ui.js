@@ -14,7 +14,7 @@ const BASE = `http://localhost:${PORT}`;
 const ROOT = path.join(__dirname, "..");
 const FIXTURE = path.join(__dirname, "fixtures", "example-game-artifact.html");
 const ok = (m) => console.log("✓", m);
-const PAGES = ["/", "/welcome", "/discover", "/developers", "/login", "/report", "/new", "/dashboard", "/publish", "/account", "/customize", "/connect", "/admin"];
+const PAGES = ["/", "/discover", "/developers", "/login", "/report", "/new", "/dashboard", "/publish", "/account", "/customize", "/connect", "/admin"];
 
 (async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "ui-test-"));
@@ -46,7 +46,7 @@ const PAGES = ["/", "/welcome", "/discover", "/developers", "/login", "/report",
     // 2. Startseite: Claim, drei Wege, Vergleich mit Werten aus lib/limits.js, Developers-Link
     await anon.goto(BASE + "/");
     assert.match(await anon.textContent("h1"), /with one prompt/);
-    assert.equal(await anon.locator("#ways .way").count(), 3);
+    assert.equal(await anon.locator("#ways .stop:not(.end)").count(), 3);
     await anon.waitForSelector("#cmp tr");
     const { PLANS } = require("../lib/limits");
     assert.match(await anon.textContent("#cmp"), new RegExp(`Players per lobby${PLANS.free.relay.maxPlayersPerRoom}${PLANS.pro.relay.maxPlayersPerRoom}`));
@@ -62,10 +62,10 @@ const PAGES = ["/", "/welcome", "/discover", "/developers", "/login", "/report",
     await page.waitForFunction(() => /Sign-in link sent/.test(document.getElementById("toasts").textContent));
     await page.click("#devLink");
     await page.click("#signin");
-    await page.waitForURL(/\/welcome/); // neuer Account: Onboarding zuerst
+    await page.waitForSelector("#onboarding[open]"); // neuer Account: Onboarding-Overlay zuerst
     await page.waitForFunction(() => /signed in/.test(document.getElementById("toasts").textContent));
-    await page.click("#skip");
-    await page.waitForURL(/\/dashboard/);
+    await page.click("#obSkip");
+    await page.waitForSelector("#onboarding", { state: "hidden" });
     ok("Rückmeldung beim Anmelden (Link verschickt, angemeldet)");
     for (const p of PAGES) {
       await page.goto(BASE + p);

@@ -59,7 +59,7 @@
   const GOOGLE_ERR = { cancelled: "Google sign-in was cancelled. Try again or use your email.", state: "That Google sign-in took too long or came from another tab. Please try again.",
     unverified: "Your Google account's email address isn't verified. Verify it with Google or sign in with an email link.", failed: "Google sign-in didn't work right now. Please try again or use your email." };
   if (GOOGLE_ERR[qs.get("google")]) show(GOOGLE_ERR[qs.get("google")], "err");
-  if (qs.has("blocked")) { show("This account is blocked. Contact support if you think this is a mistake.", "err"); document.getElementById("face").src = "/img/mascot-sad.svg"; }
+  if (qs.has("blocked")) { show("This account is blocked. If you think this is a mistake, write to us with “Send feedback” at the bottom of this page.", "err"); document.getElementById("face").src = "/img/mascot-sad.svg"; }
   document.getElementById("f").addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = document.getElementById("send");

@@ -158,8 +158,8 @@ async function startServer(dataDir) {
     const onProfile = await navLook();
     await page.goto(B + "/discover"); await page.waitForSelector("nav.top .links a.link");
     assert.deepEqual(onProfile, await navLook(), "Navigation auf /u/ wie auf /discover");
-    await page.goto(B + "/welcome"); await page.waitForSelector("nav.top .links a.link");
-    assert.deepEqual(onProfile, await navLook(), "Navigation im Onboarding wie auf /discover");
+    await page.goto(B + "/dashboard"); await page.waitForSelector("nav.top .links a.link");
+    assert.deepEqual(onProfile, await navLook(), "Navigation im Dashboard wie auf /discover");
     // Ohne Benutzername auf einer Spielseite: kein eigenes Formular, Link ins Konto und danach zurück
     const ch = await login("cara@example.com");
     const ctx2 = await browser.newContext();

@@ -39,16 +39,23 @@ const { createPerks } = require("./lib/perks");
 const { createCovers } = require("./lib/cover");
 const { createAvatars } = require("./lib/avatar");
 const onboarding = require("./lib/onboarding");
+const beta = require("./lib/beta"); // Beta-Modus: Pro und sichtbare Grenzen ausgeklammert (BETA_MODE=0 schaltet ab)
+const BETA = beta.on();
 const { createBackups, backupConfig, applyStagedRestore, writePidFile } = require("./lib/backup");
 const { createCleanup } = require("./lib/cleanup");
 const { loggerFromEnv } = require("./lib/logger");
 const { checkEnv } = require("./lib/config");
 const { createLifecycle } = require("./lib/lifecycle");
+const { createErrorLog } = require("./lib/errorlog");
+const { createFeedback } = require("./lib/feedback");
 const { createBilling, BillingError } = require("./lib/billing");
 const { PLANS, priceText, COMMUNITY, BOOST, limitsFor, SERVER: SERVER_LIMITS, DEFAULT_PLAN, gameLimits: gameSizeLimits, largestGame } = require("./lib/limits");
 
 // Strukturierte Logs (lib/logger.js): online JSON-Zeilen, lokal lesbarer Text
 const log = loggerFromEnv(process.env);
+// Fehlerübersicht (lib/errorlog.js): log.error/log.fatal landen zusätzlich in Admin > Overview
+const errorLog = createErrorLog();
+errorLog.wrap(log);
 
 // Startprüfung aller Einstellungen (lib/config.js): Fehler halten den Start an, Warnungen stehen im Log
 {
@@ -98,6 +105,8 @@ const findGame = (a) => { const f = GAME_ADDR_RE.test(a) && store.gameByAddress(
 applyStagedRestore(CONFIG.dataDir, (s) => log.always(s));
 const removePidFile = writePidFile(CONFIG.dataDir);
 const store = createStore(CONFIG.dataDir, { onError: (err) => log.error("Datenbank: Schreiben fehlgeschlagen, versuche erneut", { err }) });
+errorLog.attach(store);
+const feedback = createFeedback({ store }); // Feedback/Support aus der Beta (Admin > Feedback)
 const mailer = createMailer({ devMailer: createDevMailer(), siteName: CONFIG.siteName, devMode: CONFIG.devMode, log: (s) => log.warn(s) });
 const oauth = createOAuth({ store, siteName: CONFIG.siteName });
 const metrics = createMetrics({ store }); // Kennzahlen für Beta/Investoren (Admin > Overview)
@@ -118,7 +127,7 @@ backups.start();
 // Admins (ADMIN_EMAILS) bekommen Meldungen, automatische Offline-Nahmen, angehaltene Uploads und Einsprüche als Mail,
 // höchstens 10 pro Stunde und Admin (der Rest steht in Admin > Overview > Notifications). Abschaltbar unter Rules.
 const mailBase = () => CONFIG.appOrigin || CONFIG.baseUrl || `http://localhost:${CONFIG.port}`;
-const ADMIN_MAIL_KINDS = { reports: "Game reported", net: "Game contacted a blocked server", "auto-hide": "Game taken offline", scan: "Upload waits for approval", appeal: "New appeal" };
+const ADMIN_MAIL_KINDS = { reports: "Game reported", net: "Game contacted a blocked server", "auto-hide": "Game taken offline", scan: "Upload waits for approval", appeal: "New appeal", feedback: "New feedback" };
 function onModNotify(kind, text, ref = {}) {
   const game = ref.gameId && store.gameById(ref.gameId);
   if (kind === "auto-hide" && game) tellOwner(game, "offline");
@@ -128,7 +137,7 @@ function onModNotify(kind, text, ref = {}) {
     const admin = store.userByEmail(email);
     if (!admin || !allow("adminmail:" + email, 10, 3600 * 1000)) continue;
     comms.sendSystem(admin, { subject: `${ADMIN_MAIL_KINDS[kind]}: ${game ? game.title : CONFIG.siteName}`,
-      body: `${text}\n\n[Open the admin area](${base}/admin#${kind === "appeal" ? "games" : kind === "reports" ? "reports" : "games"})\n\nYou get these emails because you are an admin. Turn them off under Admin > Overview > Rules.` }, base, "admin-alert").catch(() => {});
+      body: `${text}\n\n[Open the admin area](${base}/admin#${kind === "feedback" ? "feedback" : kind === "reports" ? "reports" : "games"})\n\nYou get these emails because you are an admin. Turn them off under Admin > Overview > Rules.` }, base, "admin-alert").catch(() => {});
   }
 }
 // Ersteller per Mail informieren: offline genommen (Meldungen), gesperrt, wieder online, Einspruch entschieden
@@ -240,7 +249,7 @@ function subdomainOf(req) {
 const isAdmin = (user) => !!user && (CONFIG.adminEmails.includes(user.email) || (CONFIG.devMode && user.role === "admin"));
 
 // Nach dem Login zurück zur Seite, von der man kam (nur eigene Seiten, z. B. /neu)
-const safeNext = (n) => (typeof n === "string" && (/^\/[a-z0-9-]*$/.test(n) || /^\/connect\?req=[A-Za-z0-9_-]{10,64}$/.test(n) || /^\/(games\/[a-z0-9-]{1,30}|u\/[A-Za-z0-9_]{1,20})(#comments)?$/.test(n)) ? n : null);
+const safeNext = (n) => (typeof n === "string" && (/^\/[a-z0-9-]*$/.test(n) || /^\/dashboard\?welcome(=[a-z]+)?$/.test(n) || /^\/connect\?req=[A-Za-z0-9_-]{10,64}$/.test(n) || /^\/(games\/[a-z0-9-]{1,30}|u\/[A-Za-z0-9_]{1,20})(#comments)?$/.test(n)) ? n : null);
 
 // Einfaches Zählfenster gegen Missbrauch (pro Schlüssel, z. B. IP oder Nutzer)
 const windows = new Map();
@@ -396,12 +405,12 @@ const activeBlocks = (g, eff = settingsOfGame(g)) => {
 function saveSettings(user, game, wanted, { merge = false, source = "dashboard" } = {}) {
   const l = limitsFor(user.plan), cap = l.relay.maxPlayersPerRoom;
   if (wanted !== null && (typeof wanted !== "object" || Array.isArray(wanted))) throw new GameError(400, "Settings must be an object.");
-  if (wanted && wanted.players && Number(wanted.players.max) > cap) throw new GameError(403, `More than ${cap} players per lobby is part of Pro.`);
-  if (wanted && wanted.reconnect === 300 && l.plan !== "pro") throw new GameError(403, "Keeping a spot for 5 minutes is part of Pro.");
-  if (wanted && ["daily", "weekly", "monthly"].includes(wanted.lbReset) && !l.leaderboard.autoReset) throw new GameError(403, "Starting the leaderboard fresh every day, week or month is part of Pro.");
-  if (wanted && Number(wanted.teamCount) > l.party.maxTeams) throw new GameError(403, `More than ${l.party.maxTeams} teams is part of Pro.`);
-  if (wanted && Number(wanted.watchers) > l.party.maxSpectatorsPerRoom) throw new GameError(403, `More than ${l.party.maxSpectatorsPerRoom} watchers per lobby is part of Pro.`);
-  if (wanted && Number(wanted.screens) > l.party.maxScreensPerRoom) throw new GameError(403, `More than ${l.party.maxScreensPerRoom} screens per lobby is part of Pro.`);
+  if (wanted && wanted.players && Number(wanted.players.max) > cap) throw new GameError(403, beta.proOnly(`More than ${cap} players per lobby`, { beta: BETA }));
+  if (wanted && wanted.reconnect === 300 && l.plan !== "pro") throw new GameError(403, beta.proOnly("Keeping a spot for 5 minutes", { beta: BETA }));
+  if (wanted && ["daily", "weekly", "monthly"].includes(wanted.lbReset) && !l.leaderboard.autoReset) throw new GameError(403, beta.proOnly("Starting the leaderboard fresh every day, week or month", { beta: BETA }));
+  if (wanted && Number(wanted.teamCount) > l.party.maxTeams) throw new GameError(403, beta.proOnly(`More than ${l.party.maxTeams} teams`, { beta: BETA }));
+  if (wanted && Number(wanted.watchers) > l.party.maxSpectatorsPerRoom) throw new GameError(403, beta.proOnly(`More than ${l.party.maxSpectatorsPerRoom} watchers per lobby`, { beta: BETA }));
+  if (wanted && Number(wanted.screens) > l.party.maxScreensPerRoom) throw new GameError(403, beta.proOnly(`More than ${l.party.maxScreensPerRoom} screens per lobby`, { beta: BETA }));
   // Nur Einstellungen für das, was das Spiel nutzt: Singleplayer nur Bestenliste, ohne Bestenliste keine lb*-Werte
   const blocks = blocksOf(game), multi = typeOf(game) === "multiplayer", lb = blocks.includes("leaderboard");
   if (wanted !== null && !multi && !lb) throw new GameError(409, "This singleplayer game has no settings yet. Add multiplayer or a leaderboard first.");
@@ -437,7 +446,7 @@ function gameView(g, req) {
       appeal: g.appeal && g.appeal.statusAt === g.statusAt ? { status: g.appeal.status, at: g.appeal.at, text: g.appeal.text, answer: g.appeal.answer || "" } : null,
       canAppeal: !(g.appeal && g.appeal.statusAt === g.statusAt) } } : {}),
     jams: jams.ofGame(g).map(j => ({ slug: j.slug, title: j.title, tag: j.tag })),
-    boosted: !!(g.boostedUntil && g.boostedUntil > Date.now()), boostedUntil: g.boostedUntil > Date.now() ? g.boostedUntil : null, pro: perks.isPro(store.userById(g.ownerId)),
+    boosted: !!(g.boostedUntil && g.boostedUntil > Date.now()), boostedUntil: g.boostedUntil > Date.now() ? g.boostedUntil : null, pro: !BETA && perks.isPro(store.userById(g.ownerId)),
     ...(g.warnings && g.warnings.length ? { warnings: g.warnings } : {}),
   };
 }
@@ -484,18 +493,19 @@ function viewAsOf(req, user) {
 }
 
 // Stand des Onboardings. Der Namens-Schritt erscheint erst, wenn es Profile gibt (lib/community.js, PUT /api/profile).
+const WELCOME = "/dashboard?welcome"; // neuer Account: Dashboard mit Onboarding-Overlay
 const PROFILES = fs.existsSync(path.join(__dirname, "lib", "community.js"));
 function onboardingOf(user) {
-  return onboarding.status(user, { profiles: PROFILES, hasName: !!user.handle,
+  return onboarding.status(user, { profiles: PROFILES, beta: BETA, hasName: !!user.handle,
     aiConnected: oauth.grantsFor(user.id).length > 0 || !!user.apiKeyHint, gameCount: store.gamesByOwner(user.id).length });
 }
 
 // Preise nur aus lib/limits.js: im HTML als {{PRO_PRICE}} ($9/month or $79/year), {{PRO_PRICE_MONTHLY}}, {{PRO_PRICE_YEARLY}}
 const PRICE_TEXT = priceText();
-const PRICE_VARS = { BOTH: PRICE_TEXT.both, MONTHLY: PRICE_TEXT.monthly, YEARLY: PRICE_TEXT.yearly };
+const PRICE_VARS = BETA ? { BOTH: "", MONTHLY: "", YEARLY: "" } : { BOTH: PRICE_TEXT.both, MONTHLY: PRICE_TEXT.monthly, YEARLY: PRICE_TEXT.yearly }; // Beta: kein Preis im HTML
 // FAQ der Startseite (lib/faq.js): Akkordeon + FAQPage-JSON-LD, einmal beim Start gerendert
 const seo = require("./lib/seo");
-const FAQ = require("./lib/faq").render({ site: CONFIG.siteName, price: PRICE_TEXT.both });
+const FAQ = require("./lib/faq").render({ site: CONFIG.siteName, price: PRICE_TEXT.both, beta: BETA });
 // Free und Pro nebeneinander (Planvergleich im Dashboard); Werte nur aus lib/limits.js
 function planOverview() {
   const out = {};
@@ -576,9 +586,9 @@ a{display:inline-block;color:#1c2420;font-weight:600;text-decoration:none;border
 // Nur für Browser, die eine Seite wollen (GET + Accept: text/html). API, Skripte und Bilder bekommen weiter kurze Antworten.
 const wantsHtml = (req) => (req.method === "GET" || req.method === "HEAD") && /text\/html/i.test(String(req.headers.accept || ""));
 const ERROR_PAGES = {
-  404: { title: "Page not found", text: "This page doesn't exist. Maybe the link has a typo, or the page moved.", actions: [["/", "Go to the start page", true], ["/discover", "Discover games"]] },
-  500: { title: "Something went wrong", text: "That's on us, not you. Please try again in a moment. If it keeps happening, let us know.", actions: [["", "Try again", true], ["/", "Go to the start page"]] },
-  503: { title: "Back in a moment", text: "We're doing some maintenance right now. Please try again in a few minutes. Your games and account are safe.", actions: [["", "Try again", true]] },
+  404: { title: "Page not found", face: "think", text: "Hmm, nothing lives here. Maybe the link has a typo, or the page moved on.", actions: [["/", "Go to the start page", true], ["/discover", "Discover games"]] },
+  500: { title: "Something went wrong", face: "sad", text: "That's on us, not you. Please try again in a moment. If it keeps happening, let us know.", actions: [["", "Try again", true], ["/", "Go to the start page"]] },
+  503: { title: "Back in a moment", face: "sleep", text: "We're tidying up behind the scenes. Try again in a few minutes. Your games and account are safe.", actions: [["", "Try again", true]] },
 };
 function sendErrorPage(req, res, status, { text, title } = {}) {
   const e = ERROR_PAGES[status] || ERROR_PAGES[500];
@@ -586,9 +596,12 @@ function sendErrorPage(req, res, status, { text, title } = {}) {
   const btns = e.actions.map(([href, label, primary]) => `<a class="btn${primary ? " primary" : ""}" href="${href ? esc(href) : here}">${esc(label)}</a>`).join("");
   sendPage(req, res, { status, title: title || e.title, noindex: true, extraHead: status === 503 ? '<meta http-equiv="refresh" content="120">' : "",
     headers: { "cache-control": "no-store", ...(status === 503 ? { "retry-after": "120" } : {}) },
-    body: `<div class="wrap narrow error-page"><img class="error-mascot" src="/img/mascot-sad.svg" alt="" width="112" height="112"><h1>${esc(title || e.title)}</h1><p class="muted">${esc(text || e.text)}</p><div class="row error-actions">${btns}</div></div>` });
+    body: `<div class="wrap narrow error-page"><img class="error-mascot" src="/img/mascot-${e.face}.svg" alt="" width="112" height="112"><h1>${esc(title || e.title)}</h1><p class="muted">${esc(text || e.text)}</p><div class="row error-actions">${btns}</div></div>` });
 }
 
+// Beta-Modus: <html data-beta="1">, damit Stylesheet und ui.js Pro-Stellen und Grenzen ausblenden (lib/beta.js)
+// <!--pro-->…<!--/pro--> (Preise, Planvergleich, Pro-Hinweise) fällt in der Beta ganz aus dem HTML, nicht nur aus der Ansicht
+const betaAttr = (html) => BETA ? html.replace('<html lang="en">', '<html lang="en" data-beta="1">').replace(/<!--pro-->[\s\S]*?<!--\/pro-->/g, "") : html;
 // Gemeinsamer Kopf und Fuß aller Plattform-Seiten (eine Quelle, damit Navigation und Links überall gleich sind)
 const PARTIALS = { header: fs.readFileSync(path.join(__dirname, "views", "header.html"), "utf8"), footer: fs.readFileSync(path.join(__dirname, "views", "footer.html"), "utf8") };
 
@@ -614,7 +627,7 @@ function serveStatic(req, res, rel, meta = null) {
       if (seoRel === "/index.html") add += seo.siteLd({ base, site: CONFIG.siteName, description: (html.match(/<meta name="description" content="([^"]*)"/) || [])[1] || "" });
       data = html.replace("</head>", () => add + "</head>");
     }
-    if (ext === ".html") data = data.toString("utf8").replace("{{HEADER}}", () => PARTIALS.header).replace("{{FOOTER}}", () => PARTIALS.footer)
+    if (ext === ".html") data = betaAttr(data.toString("utf8").replace("{{HEADER}}", () => PARTIALS.header).replace("{{FOOTER}}", () => PARTIALS.footer))
       .replaceAll("{{SITE_NAME_LC}}", CONFIG.siteName.toLowerCase()).replaceAll("{{SITE_NAME}}", CONFIG.siteName).replace(/\{\{PRO_PRICE(?:_([A-Z]+))?\}\}/g, (m, k) => PRICE_VARS[k || "BOTH"] || m)
       .replace("{{GOOGLE_LOGIN}}", () => GOOGLE_BUTTON).replace("{{FAQ}}", () => FAQ.html).replace("{{FAQ_JSONLD}}", () => FAQ.jsonld);
     // Schriften und Bilder ändern sich selten: einen Tag cachen; Text komprimieren, wenn der Browser es kann
@@ -634,11 +647,11 @@ function sendPage(req, res, { title, description = "", body, noindex = false, ca
   const desc = description ? `<meta name="description" content="${esc(description)}">` : "";
   const ogTags = Object.entries({ "og:site_name": CONFIG.siteName, "og:title": title, ...(description ? { "og:description": description } : {}), ...og })
     .map(([k, v]) => `<meta property="${esc(k)}" content="${esc(v)}">`).join("");
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  const html = `<!doctype html><html lang="en"${BETA ? ' data-beta="1"' : ""}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)} – ${esc(CONFIG.siteName)}</title>${desc}${noindex ? '<meta name="robots" content="noindex">' : ""}${canonical ? `<link rel="canonical" href="${esc(canonical)}">` : ""}${ogTags}
 <link rel="icon" href="/img/mark.svg"><link rel="stylesheet" href="/style.css">
 <link rel="alternate" type="application/rss+xml" title="${esc(CONFIG.siteName)} blog" href="/blog/rss.xml">${extraHead}</head>
-<body>${PARTIALS.header}<main class="page" id="main">${body}</main>${PARTIALS.footer}<script src="/ui.js"></script></body></html>`
+<body>${betaAttr(PARTIALS.header)}<main class="page" id="main">${body}</main>${betaAttr(PARTIALS.footer)}<script src="/ui.js"></script></body></html>`
     .replaceAll("{{SITE_NAME_LC}}", CONFIG.siteName.toLowerCase()).replaceAll("{{SITE_NAME}}", CONFIG.siteName).replace(/\{\{PRO_PRICE(?:_([A-Z]+))?\}\}/g, (m, k) => PRICE_VARS[k || "BOTH"] || m);
   res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", ...APP_SECURITY_HEADERS, ...headers });
   res.end(req.method === "HEAD" ? undefined : html);
@@ -757,6 +770,7 @@ async function handleAdmin(req, res, p, admin, url) {
         blockedUsers: store.allUsers().filter(u => u.blocked && !u.test).length,
         games: games.length, review: games.filter(g => g.status === "review").length, blocked: games.filter(g => g.status === "blocked").length,
         openReports: store.allReports().filter(r => r.status === "open").length, reportedComments: community.adminList().filter(c => c.reports).length, ...relay.stats(),
+        feedback: feedback.openCount(), errors24h: errorLog.summary().last24h,
       },
       unread: store.notifications().filter(n => !n.read).length,
       origins: { app: appUrl(req), games: gamesUrl(req), separate: !!GAMES_HOST },
@@ -802,7 +816,7 @@ async function handleAdmin(req, res, p, admin, url) {
   const viewAs = (u, note) => {
     const parked = auth.currentSid(req);
     mod.audit(actor, note, u.email, "", { userId: u.id });
-    return json(res, 200, { ok: true, next: "/welcome", email: u.email },
+    return json(res, 200, { ok: true, next: WELCOME, email: u.email },
       { "set-cookie": [auth.sessionCookie(auth.sessionFor(u.id)), auth.adminCookie(parked)] });
   };
   if (p === "/api/admin/test-users" && req.method === "POST") {
@@ -951,6 +965,29 @@ async function handleAdmin(req, res, p, admin, url) {
     if (anm && req.method === "PUT") return json(res, 200, { announcement: announcements.update(admin, anm[1], await readJson(req)) });
     if (anm && req.method === "DELETE") { announcements.remove(admin, anm[1]); return json(res, 200, { ok: true }); }
   } catch (e) { if (e.status) return fail(res, e.status, e.message); throw e; }
+  // Feedback (lib/feedback.js): Liste, erledigt/neu, löschen, per Mail antworten (nur an Konten)
+  if (p === "/api/admin/feedback" && req.method === "GET") return json(res, 200, { feedback: feedback.list({ status: url.searchParams.get("status") || "new" }), kinds: feedback.KINDS });
+  const fbm = p.match(/^\/api\/admin\/feedback\/(f_[a-f0-9]+)$/);
+  if (fbm && req.method === "POST") {
+    const f = feedback.get(fbm[1]);
+    if (!f) return fail(res, 404, "Feedback not found.");
+    const b = await readJson(req);
+    if (b.action === "done" || b.action === "reopen") { feedback.setStatus(f.id, b.action === "done" ? "done" : "new"); return json(res, 200, { ok: true }); }
+    if (b.action === "delete") { feedback.remove(f.id); mod.audit(admin.email, "feedback-delete", f.id, f.email || ""); return json(res, 200, { ok: true }); }
+    if (b.action === "reply") {
+      const u = f.userId && store.userById(f.userId);
+      if (!u) return fail(res, 400, "This person has no account. Write to them from your own mailbox.");
+      try {
+        const mail = await comms.sendDirect(admin, u, { subject: b.subject, body: b.body }, appUrl(req));
+        feedback.addReply(f.id, { by: admin.email, subject: String(b.subject || "").slice(0, 200) });
+        return json(res, 200, { mail });
+      } catch (e) { return fail(res, e.status || 500, e.message); }
+    }
+    return fail(res, 400, "Unknown action.");
+  }
+  // Fehlerübersicht (lib/errorlog.js)
+  if (p === "/api/admin/errors" && req.method === "GET") return json(res, 200, errorLog.summary());
+  if (p === "/api/admin/errors/clear" && req.method === "POST") { errorLog.clear(); mod.audit(admin.email, "errors-clear", "", ""); return json(res, 200, { ok: true }); }
   if (p === "/api/admin/notifications" && req.method === "GET") return json(res, 200, { notifications: store.notifications(100) });
   if (p === "/api/admin/notifications/read" && req.method === "POST") { store.markNotificationsRead(); return json(res, 200, { ok: true }); }
 
@@ -1171,8 +1208,14 @@ async function handle(req, res) {
   }
 
   // Hübsche Pfade für die Plattform-Seiten
-  const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html", "/connect": "/connect.html", "/welcome": "/welcome.html", "/publish": "/publish.html", "/account": "/account.html", "/make": "/make.html" };
+  const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html", "/connect": "/connect.html", "/publish": "/publish.html", "/account": "/account.html", "/make": "/make.html" };
   if (req.method === "GET" && pages[p]) return serveStatic(req, res, pages[p]);
+  // Onboarding ist ein Overlay über dem Dashboard (Jason 2026-12-13). Alte Links /welcome?step=… öffnen es dort.
+  if (req.method === "GET" && (p === "/welcome" || p === "/welcome.html")) {
+    const step = new URL(req.url, "http://x").searchParams.get("step");
+    const to = WELCOME + (step && /^[a-z]+$/.test(step) ? "=" + step : "");
+    res.writeHead(302, { location: viewer(req) ? to : "/login?next=" + encodeURIComponent(to), "cache-control": "no-store" }); return res.end();
+  }
   // Spielseite und Profil: gibt es sie nicht (oder sind sie nicht öffentlich), gleich die 404-Seite mit echtem Status
   // Edit-Seite eines eigenen Spiels: alle Optionen an einem Ort (Jason 2026-12-12). Nur für den Ersteller.
   const gem = req.method === "GET" && p.match(/^\/games\/([a-z0-9-]+)\/edit\/?$/);
@@ -1319,7 +1362,7 @@ async function handle(req, res) {
     store.updateUser(r.user.id, { lastLoginAt: Date.now() });
     // Neuer Account ohne besonderes Ziel (z. B. nicht mitten im Connector-Verbinden): erst das Onboarding
     const next = safeNext(b.next);
-    return json(res, 200, { ok: true, next: next && !(r.isNew && next === "/dashboard") ? next : r.isNew ? "/welcome" : "/dashboard" }, { "set-cookie": auth.sessionCookie(r.sid) });
+    return json(res, 200, { ok: true, next: next && !(r.isNew && next === "/dashboard") ? next : r.isNew ? WELCOME : "/dashboard" }, { "set-cookie": auth.sessionCookie(r.sid) });
   }
   if (p === "/auth/logout" && req.method === "POST") {
     if (req.headers["x-requested-with"] !== "app") return fail(res, 403, "Request rejected.");
@@ -1370,7 +1413,7 @@ async function handle(req, res) {
     mod.audit(r.user.email, "login", r.user.email, "Google", { userId: r.user.id });
     store.updateUser(r.user.id, { lastLoginAt: Date.now() });
     const next = safeNext(g.next);
-    res.writeHead(302, { location: next && !(r.isNew && next === "/dashboard") ? next : r.isNew ? "/welcome" : "/dashboard",
+    res.writeHead(302, { location: next && !(r.isNew && next === "/dashboard") ? next : r.isNew ? WELCOME : "/dashboard",
       "set-cookie": [auth.sessionCookie(r.sid), google.clearCookie()], "cache-control": "no-store", "referrer-policy": "no-referrer" });
     return res.end();
   }
@@ -1384,7 +1427,7 @@ async function handle(req, res) {
   }
 
   // ----- Öffentliche API -----
-  if (p === "/api/plans" && req.method === "GET") return json(res, 200, { plans: planOverview(), prices: PRICE_TEXT }); // Planvergleich auf der Startseite
+  if (p === "/api/plans" && req.method === "GET") return json(res, 200, BETA ? { plans: { free: planOverview().free }, beta: true } : { plans: planOverview(), prices: PRICE_TEXT, beta: false }); // Planvergleich auf der Startseite
   if (p === "/api/discover" && req.method === "GET") {
     // Sortieren und Filtern (Discover-Seite): sort=popular|playing|new (ohne: zuletzt aktualisiert), tag, type, q, offset
     const sort = url.searchParams.get("sort") || "";
@@ -1479,7 +1522,7 @@ async function handle(req, res) {
     const hidden = new Set(u.hiddenGames || []);
     const list = store.gamesByOwner(u.id).filter(g => g.visibility === "public" && pageVisible(g, null) && !hidden.has(g.id))
       .sort((a, b) => (b.id === u.pinnedGame) - (a.id === u.pinnedGame));
-    return json(res, 200, { ...pub, pro: perks.isPro(u), me: !!me && me.id === u.id, games: list.map(g => { const v = gameView(g, req);
+    return json(res, 200, { ...pub, pro: !BETA && perks.isPro(u), me: !!me && me.id === u.id, games: list.map(g => { const v = gameView(g, req);
       return { ...(g.id === u.pinnedGame ? { pinned: true } : {}), id: v.id, title: v.title, description: v.description, page: v.page, url: v.url, cover: v.cover, likes: v.likes, comments: v.comments, type: v.type, views: v.views, live: v.live }; }) });
   }
 
@@ -1510,6 +1553,16 @@ async function handle(req, res) {
     metrics.madeOwnView();
     return json(res, 200, { id: game.id, title: game.title, type: kindOf(game).type, uses: blocksOf(game).map(b => BLOCK_LABELS[b] || b),
       description: pub ? game.description || "" : "", tags: pub ? game.tags || [] : [], url: pub ? gameUrl(game, req) : null, page: pub ? pageUrl(game, req) : null });
+  }
+  // Feedback und Support (lib/feedback.js): mit oder ohne Konto, landet in Admin > Feedback
+  if (p === "/api/feedback" && req.method === "POST") {
+    if (req.headers["x-requested-with"] !== "app") return fail(res, 403, "Request rejected.");
+    if (!allow("feedback:" + ip, 10, 3600 * 1000)) return fail(res, 429, "Thanks! You've sent a lot of feedback this hour. Please try again later.");
+    try {
+      const f = feedback.submit(viewer(req), await readJson(req));
+      mod.notify("feedback", `${feedback.KINDS[f.kind]} from ${f.email || "someone without an account"}: ${f.text.slice(0, 200)}`, { feedbackId: f.id });
+      return json(res, 201, { ok: true });
+    } catch (e) { return fail(res, e.status || 400, e.message); }
   }
   const rm = p.match(/^\/api\/report\/([a-z0-9-]+)$/);
   if (rm) {
@@ -1550,7 +1603,7 @@ async function handle(req, res) {
       return json(res, 200, { id: user.id, email: user.email, role: user.role, isAdmin: isAdmin(user), plan: user.plan, apiKeyHint: user.apiKeyHint || null,
         handle: user.handle || null, avatar: avatars.url(user), bio: user.bio || "", links: user.links || {}, google: { enabled: google.enabled, connected: !!user.googleSub }, hiddenGames: user.hiddenGames || [], pinnedGame: user.pinnedGame || null,
         createdAt: user.createdAt || null, adminEmail: CONFIG.adminEmails.includes(user.email),
-        newsletter: !!user.newsletter, limits: userLimits(user), billing: billing.infoFor(user), onboarding: onboardingOf(user), test: !!user.test, viewAs: viewAsOf(req, user) });
+        newsletter: !!user.newsletter, limits: userLimits(user), billing: billing.infoFor(user), onboarding: onboardingOf(user), test: !!user.test, viewAs: viewAsOf(req, user), beta: BETA, proInterest: !!user.proInterestAt });
     }
     // E-Mail-Adresse ändern: Link an die neue Adresse, geändert wird erst beim Klick (lib/auth.js requestEmailChange)
     if (p === "/api/me/email-change" && req.method === "POST") {
@@ -1623,6 +1676,11 @@ async function handle(req, res) {
         if (p === "/api/billing/checkout") return json(res, 200, await billing.checkout(user, String((await readJson(req)).interval || ""), appUrl(req)));
         return json(res, 200, await billing.portal(user, appUrl(req)));
       } catch (e) { if (e instanceof BillingError) return fail(res, e.status, e.message); throw e; }
+    }
+    // Beta: "Notify me" beim Hinweis auf kommende Funktionen. Einmal pro Account gezählt (Beta-Metriken), ohne Mail-Pflicht.
+    if (p === "/api/pro-interest" && req.method === "POST") {
+      if (!user.proInterestAt) store.updateUser(user.id, { proInterestAt: Date.now() });
+      return json(res, 200, { ok: true, proInterest: true });
     }
     // Onboarding: Schritt gesehen, überspringen, fertig, Karte ausblenden, neu starten
     if (p === "/api/onboarding" && req.method === "POST") {
@@ -1716,7 +1774,7 @@ async function handle(req, res) {
     if (bm) {
       const game = games.owned(user, bm[1]);
       if (bm[2] === "stats" && req.method === "GET") {
-        if (!perks.perksOf(user).stats) return fail(res, 403, "Stats are part of Pro.");
+        if (!perks.perksOf(user).stats) return fail(res, 403, beta.proOnly("Stats", { beta: BETA }));
         return json(res, 200, perks.statsFor(game.id));
       }
       if (bm[2] === "boost" && req.method === "GET") return json(res, 200, { boost: perks.boostInfo(user, game) });
@@ -1782,7 +1840,7 @@ async function handle(req, res) {
         if (b.commentsOff !== undefined) store.updateGame(game.id, { commentsOff: !!b.commentsOff });
         const hide = b.hideBanner !== undefined ? b.hideBanner : b.hideMakeYourOwn; // hideMakeYourOwn: alter Name, gleiche Bedeutung
         if (hide !== undefined) {
-          if (hide && !perks.perksOf(user).hideBanner) return fail(res, 403, "Removing the Hostjam banner is part of Pro.");
+          if (hide && !perks.perksOf(user).hideBanner) return fail(res, 403, beta.proOnly(`Removing the ${CONFIG.siteName} banner`, { beta: BETA }));
           store.updateGame(game.id, { hideBanner: !!hide, hideMakeYourOwn: undefined });
         }
         if (b.title === undefined && b.visibility === undefined && b.description === undefined && b.tags === undefined) return json(res, 200, gameView(store.gameById(game.id), req));
@@ -1910,7 +1968,9 @@ const FREE = limitsFor(DEFAULT_PLAN);
 // Welcher Stand läuft? Das Deployment setzt GIT_SHA; sichtbar unter /health und in der KI-Anleitung.
 const VERSION = (process.env.GIT_SHA || "local").slice(0, 7);
 const TEMPLATE_FILE = path.join(__dirname, "docs", "vorlage-spiel.html"); // Spielvorlage mit Lobby, Raumzustand und Bestenliste (test/vorlage.js)
-const guideText = (base) => fs.readFileSync(GUIDE_FILE, "utf8").replace("{{VERSION}}", VERSION).replace("{{TEMPLATE}}", () => fs.readFileSync(TEMPLATE_FILE, "utf8").trim()).replaceAll("{{SITE_NAME}}", CONFIG.siteName).replaceAll("{{BASE_URL}}", base)
+// {{PRO:…}} nur ohne Beta, {{BETA:…}} nur in der Beta (lib/beta.js): Pro wird in der Beta nirgends erwähnt
+const betaBlocks = (t) => t.replace(/\{\{(PRO|BETA):([\s\S]*?)\}\}/g, (m, k, body) => ((k === "BETA") === BETA ? body : ""));
+const guideText = (base) => betaBlocks(fs.readFileSync(GUIDE_FILE, "utf8")).replace("{{VERSION}}", VERSION).replace("{{TEMPLATE}}", () => fs.readFileSync(TEMPLATE_FILE, "utf8").trim()).replaceAll("{{SITE_NAME}}", CONFIG.siteName).replaceAll("{{BASE_URL}}", base)
   .replaceAll("{{MAX_GAME_MB}}", FREE.hosting.maxGameBytes / 1048576).replaceAll("{{MAX_FILE_MB}}", FREE.hosting.maxFileBytes / 1048576).replaceAll("{{MAX_FILES}}", FREE.hosting.maxFiles)
   .replaceAll("{{SP_GAME_MB}}", FREE.hosting.singleplayer.maxGameBytes / 1048576).replaceAll("{{SP_FILE_MB}}", FREE.hosting.singleplayer.maxFileBytes / 1048576).replaceAll("{{SP_FILES}}", FREE.hosting.singleplayer.maxFiles)
   .replaceAll("{{MAX_PLAYERS}}", FREE.relay.maxPlayersPerRoom).replaceAll("{{MAX_MESSAGE_KB}}", FREE.relay.maxMessageBytes / 1024).replaceAll("{{MSGS_PER_SECOND}}", FREE.relay.msgsPerSecond)
@@ -1986,7 +2046,7 @@ const lifecycle = createLifecycle({
       while (backups.info().running) await wait(200);
     },
     stopBackups: () => backups.stop(),
-    closeStore: () => store.close(),
+    closeStore: () => { errorLog.flush(); store.close(); },
     removePidFile,
   },
 });

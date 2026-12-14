@@ -41,7 +41,7 @@ const ld = (html) => [...html.matchAll(/<script type="application\/ld\+json">([\
     ok("Startseite, Discover, Developers, Make: Canonical, Beschreibung, eine H1, WebSite/Organization-Schema");
 
     // Private Bereiche: noindex (Meta + Header)
-    for (const p of ["/dashboard", "/account", "/login", "/welcome", "/publish", "/new", "/connect", "/report", "/join"]) {
+    for (const p of ["/dashboard", "/account", "/login", "/publish", "/new", "/connect", "/report", "/join"]) {
       r = await get(p); t = await r.text();
       assert.equal(r.headers.get("x-robots-tag"), "noindex", "Header " + p);
       assert.ok(t.includes('<meta name="robots" content="noindex">'), "Meta " + p);

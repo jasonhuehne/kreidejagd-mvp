@@ -1,4 +1,4 @@
-// Onboarding für neue Accounts (/welcome): neuer Account landet dort, Schritte haken sich selbst ab,
+// Onboarding für neue Accounts als Overlay über dem Dashboard (/dashboard?welcome): neuer Account landet dort, Schritte haken sich selbst ab,
 // überspringen/später wieder aufrufen, Dashboard-Karte "Finish setting up", alter Account geht direkt ins Dashboard.
 // Start: node test/onboarding.js   (SHOTS=<ordner> speichert Screenshots)
 "use strict";
@@ -62,12 +62,12 @@ const toastHas = (page, re) => page.waitForFunction((src) => new RegExp(src).tes
 
     // 2. Neuer Account landet im Onboarding (auch wenn er vom Dashboard zum Login geschickt wurde)
     await signIn(page, "newbie@example.com", "/dashboard");
-    await page.waitForURL(/\/welcome/);
-    await page.waitForSelector("#step h1");
+    await page.waitForURL(/\/dashboard/);
+    await page.waitForSelector("#onboarding[open] #obStep h1");
     const total = PROFILES ? 4 : 3;
-    assert.equal(await page.locator("#dots button").count(), total);
-    assert.match(await page.textContent("#count"), new RegExp(`Step 1 of ${total}`));
-    ok(`Neuer Account: /welcome mit ${total} Schritten${PROFILES ? "" : " (ohne Profile noch kein Namens-Schritt)"}`);
+    assert.equal(await page.locator("#obDots button").count(), total);
+    assert.match(await page.textContent("#obCount"), new RegExp(`Step 1 of ${total}`));
+    ok(`Neuer Account: Dashboard mit Onboarding-Overlay, ${total} Schritte${PROFILES ? "" : " (ohne Profile noch kein Namens-Schritt)"}`);
 
     // 3. Name (nur mit Profilen): Vorschlag aus der Mail, Fehler sichtbar, speichern hakt ab
     if (PROFILES) {
@@ -80,7 +80,7 @@ const toastHas = (page, re) => page.waitForFunction((src) => new RegExp(src).tes
       assert.equal(await page.inputValue("#handle"), "pixelfan", "nur erlaubte Zeichen, klein");
       await page.click("#next");
       await toastHas(page, /Nice to meet you, pixelfan/);
-      await page.waitForFunction(() => /Connect your AI/.test(document.querySelector("#step h1").textContent));
+      await page.waitForFunction(() => /Connect your AI/.test(document.querySelector("#obStep h1").textContent));
       ok("Name: Vorschlag, Fehlermeldung, gespeichert, weiter zum nächsten Schritt");
     }
 
@@ -108,46 +108,49 @@ const toastHas = (page, re) => page.waitForFunction((src) => new RegExp(src).tes
     await page.waitForFunction(() => /“Chat Game” is online/.test(document.getElementById("won").textContent), null, { timeout: 12000 });
     await toastHas(page, /is online/);
     await shot(page, "3-spiel-online.png");
-    await page.setInputFiles("#file", FIXTURE);
+    await page.setInputFiles("#obFile", FIXTURE);
     await page.waitForFunction(() => /is online/.test(document.getElementById("won").textContent) && !/Chat Game/.test(document.getElementById("won").textContent));
     ok("Erstes Spiel: aus dem Chat veröffentlicht erscheint von selbst, Upload im Schritt klappt");
 
-    // 6. Was gratis ist: Werte aus lib/limits.js, Schritt gilt als gesehen
+    assert.equal(await page.isChecked("#newsletter"), false, "Newsletter standardmäßig aus");
+    await page.check("#newsletter");
+    await toastHas(page, /updates by email/);
+    assert.equal((await (await page.request.get(BASE + "/api/me")).json()).newsletter, true);
+    // Das Dashboard dahinter hat die neuen Spiele schon
+    await page.waitForFunction(() => document.querySelectorAll("#games .game").length === 2);
+
+    // 6. Was gratis ist (nur ohne Beta): Werte aus lib/limits.js, Schritt gilt als gesehen
     await page.click("#next");
     await page.waitForSelector("#tiles");
     const { PLANS } = require("../lib/limits");
     const tiles = await page.textContent("#tiles");
     assert.ok(tiles.includes(PLANS.free.relay.maxPlayersPerRoom + "players per lobby"), tiles);
     assert.ok(tiles.includes(PLANS.free.hosting.maxGamesPerUser + "games"), tiles);
-    await page.waitForFunction(() => document.querySelectorAll("#dots button.done").length >= 3);
-    assert.equal(await page.isChecked("#newsletter"), false, "Newsletter standardmäßig aus");
-    await page.check("#newsletter");
-    await toastHas(page, /updates by email/);
-    assert.equal((await (await page.request.get(BASE + "/api/me")).json()).newsletter, true);
+    await page.waitForFunction(() => document.querySelectorAll("#obDots button.done").length >= 3);
     await shot(page, "4-free.png");
     const me1 = await (await page.request.get(BASE + "/api/me")).json();
     assert.equal(me1.onboarding.steps.ai, true, "API-Schlüssel zählt als verbunden");
     assert.equal(me1.onboarding.steps.game, true);
     assert.equal(me1.onboarding.steps.plan, true);
-    ok("Free-Schritt: Werte aus den Limits, Newsletter-Häkchen (aus, Opt-in), Fortschritt gespeichert");
+    ok("Free-Schritt: Werte aus den Limits, Newsletter-Häkchen im Spiel-Schritt (aus, Opt-in), Fortschritt gespeichert");
 
     // 7. Fertig: Dashboard ohne Karte (alles erledigt) bzw. mit Karte, wenn etwas fehlt
     await page.click("#next");
-    await page.waitForURL(/\/dashboard/);
-    await toastHas(page, PROFILES ? /all set/ : /all set/);
+    await page.waitForSelector("#onboarding", { state: "hidden" });
+    await toastHas(page, /all set/);
+    assert.equal(new URL(page.url()).search, "", "?welcome ist aus der Adresse");
     await page.waitForSelector("#planName");
-    assert.ok(await page.isHidden("#setup"), "alles erledigt: keine Setup-Karte");
-    ok("Abschluss: Dashboard mit Toast, keine Setup-Karte mehr");
+    await page.waitForFunction(() => document.getElementById("setup").hidden);
+    ok("Abschluss: Overlay zu, Toast, keine Setup-Karte mehr");
 
     // 8. Zweiter neuer Account: überspringen -> Karte im Dashboard, wegklicken, über Footer wieder aufrufen
     const ctx2 = await browser.newContext({ viewport: { width: 1200, height: 860 }, deviceScaleFactor: SHOTS ? 2 : 1 });
     const p2 = await ctx2.newPage();
     p2.on("pageerror", (e) => errors.push(p2.url() + " " + e.message));
     await signIn(p2, "skipper@example.com");
-    await p2.waitForURL(/\/welcome/);
-    await p2.waitForSelector("#step h1");
-    await p2.click("#skip");
-    await p2.waitForURL(/\/dashboard/);
+    await p2.waitForSelector("#onboarding[open] #obStep h1");
+    await p2.click("#obSkip");
+    await p2.waitForSelector("#onboarding", { state: "hidden" });
     await toastHas(p2, /finish setup from your dashboard/);
     await p2.waitForSelector("#setup:not([hidden])");
     assert.match(await p2.textContent("#setupCount"), new RegExp(`0 of ${total} done`));
@@ -157,18 +160,28 @@ const toastHas = (page, re) => page.waitForFunction((src) => new RegExp(src).tes
     await p2.reload();
     await p2.waitForSelector("#planName");
     assert.ok(await p2.isHidden("#setup"), "weggeklickt bleibt weg");
-    await p2.click('footer.site a[href="/welcome"]');
-    await p2.waitForURL(/\/welcome/);
-    await p2.waitForSelector("#step h1");
-    await p2.goto(BASE + "/dashboard");
+    await p2.click('footer.site a[href="/dashboard?welcome=start"]');
+    await p2.waitForSelector("#onboarding[open] #obStep h1");
+    assert.match(await p2.textContent("#obCount"), /Step 1 of/);
+    // Esc schließt wie "Skip for now"; die Karte ist wieder da, "Continue setup" öffnet erneut
+    await p2.keyboard.press("Escape");
+    await p2.waitForSelector("#onboarding", { state: "hidden" });
     await p2.waitForSelector("#setup:not([hidden])");
-    ok("Überspringen: Karte im Dashboard, wegklicken bleibt, Tour über Footer wieder aufrufbar");
+    await p2.click("#setupGo");
+    await p2.waitForSelector("#onboarding[open] #obStep h1");
+    await p2.click("#obClose");
+    await p2.waitForSelector("#onboarding", { state: "hidden" });
+    // Alte Links /welcome?step=… öffnen das Overlay im Dashboard
+    await p2.goto(BASE + "/welcome?step=ai");
+    await p2.waitForSelector("#onboarding[open] #mcpUrl");
+    assert.ok(p2.url().endsWith("/dashboard"), p2.url());
+    ok("Überspringen: Karte im Dashboard, wegklicken bleibt, Tour über Footer, Esc, × und alte /welcome-Links");
 
     // 9. Handy-Ansicht
     if (SHOTS) {
       const m = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, storageState: await ctx2.storageState() });
       const mp = await m.newPage();
-      await mp.goto(BASE + "/welcome?step=ai");
+      await mp.goto(BASE + "/dashboard?welcome=ai");
       await mp.waitForSelector("#mcpUrl");
       await shot(mp, "6-mobil.png", true);
       await m.close();
@@ -184,7 +197,7 @@ const toastHas = (page, re) => page.waitForFunction((src) => new RegExp(src).tes
     // 11. Ohne Anmeldung: /welcome schickt zum Login und danach zurück
     const anon = await (await browser.newContext()).newPage();
     await anon.goto(BASE + "/welcome");
-    await anon.waitForURL(/\/login\?next=\/welcome/);
+    await anon.waitForURL(/\/login\?next=%2Fdashboard%3Fwelcome/);
     ok("Ohne Anmeldung: /welcome führt zum Login");
 
     // 12. Admin: Test-Nutzer anlegen, als dieser Nutzer umsehen, zurück, löschen (newbie ist lokal der erste Account = Admin)
@@ -192,14 +205,14 @@ const toastHas = (page, re) => page.waitForFunction((src) => new RegExp(src).tes
     await page.goto(BASE + "/admin#users");
     await page.waitForSelector("#newTestUser");
     await page.click("#newTestUser");
-    await page.waitForURL(/\/welcome/);
+    await page.waitForSelector("#onboarding[open] #obStep h1");
     await page.waitForSelector("#viewAs");
     const tme = await (await page.request.get(BASE + "/api/me")).json();
     assert.ok(tme.test && /^test-.*@test\.invalid$/.test(tme.email), tme.email);
     assert.equal(tme.viewAs.admin, "newbie@example.com");
     assert.equal(tme.isAdmin, false, "Test-Account hat keine Admin-Rechte");
-    assert.equal(await page.locator("#dots button").count(), total, "Test-Account sieht das ganze Onboarding");
-    assert.equal(await page.locator("#dots button.done").count(), 0);
+    assert.equal(await page.locator("#obDots button").count(), total, "Test-Account sieht das ganze Onboarding");
+    assert.equal(await page.locator("#obDots button.done").count(), 0);
     await shot(page, "7-test-nutzer.png");
     assert.equal((await page.request.get(BASE + "/api/admin/overview")).status(), 403, "als Test-Nutzer kein Admin-Zugriff");
     await page.goto(BASE + "/dashboard");
@@ -218,7 +231,8 @@ const toastHas = (page, re) => page.waitForFunction((src) => new RegExp(src).tes
     await shot(page, "8-admin-test-nutzer.png");
     // Wieder hinein (View as), dann löschen
     await page.click("tr .act-view");
-    await page.waitForURL(/\/welcome/);
+    await page.waitForSelector("#onboarding[open]");
+    await page.click("#obClose"); // das Overlay liegt über allem, auch über dem Test-Banner
     await page.click("#backToAdmin");
     await page.waitForURL(/\/admin/);
     await page.selectOption("#userFilter", "test");
@@ -242,8 +256,8 @@ const toastHas = (page, re) => page.waitForFunction((src) => new RegExp(src).tes
 
     // 14. Eigenes Onboarding neu starten (Admin)
     await page.click("#restartOnboarding");
-    await page.waitForURL(/\/welcome\?step=/);
-    assert.match(await page.textContent("#count"), /Step 1 of/);
+    await page.waitForSelector("#onboarding[open] #obStep h1");
+    assert.match(await page.textContent("#obCount"), /Step 1 of/);
     ok("Restart my onboarding: Tour startet wieder bei Schritt 1");
 
     // 15. API: unbekannte Aktion abgelehnt, nur mit eigenem Header

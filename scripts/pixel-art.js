@@ -60,6 +60,13 @@ const sad = put(BODY, [...CLOSED_EYES,
   [10, 5, "g"], [10, 10, "g"], [10, 7, "k"], [10, 8, "k"], [11, 6, "k"], [11, 7, "g"], [11, 8, "g"], [11, 9, "k"],
 ]);
 const blink = put(BODY, CLOSED_EYES);
+// Schläft (Wartung): Augen zu, kleiner Mund, "z" oben rechts
+const sleep = put(BODY, [...CLOSED_EYES, [10, 5, "g"], [10, 10, "g"], [11, 7, "k"], [11, 8, "k"],
+  [0, 11, "m"], [0, 12, "m"], [0, 13, "m"], [0, 14, "m"], [1, 13, "m"], [2, 12, "m"], [3, 11, "m"], [3, 12, "m"], [3, 13, "m"], [3, 14, "m"]]);
+// Wundert sich (404): ein Auge zu, schiefer Mund, Fragezeichen oben rechts
+const think = put(BODY, [[7, 9, "g"], [7, 10, "g"], [8, 9, "k"], [8, 10, "k"],
+  [10, 5, "g"], [10, 10, "g"], [11, 6, "g"], [11, 7, "g"], [11, 8, "k"], [11, 9, "k"], [11, 10, "k"],
+  [0, 13, "y"], [0, 14, "y"], [1, 15, "y"], [2, 14, "y"], [3, 14, "y"], [5, 14, "y"]]);
 
 // Icons 12x12 für die drei Schritte
 const ICON_CHAT = [
@@ -139,6 +146,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const files = {
   "mascot.svg": [BODY, "Mascot"], "mascot-wave.svg": [wave, "Mascot waving"], "mascot-cheer.svg": [cheer, "Mascot cheering"],
   "mascot-sad.svg": [sad, "Sad mascot"], "mascot-blink.svg": [blink, "Mascot"],
+  "mascot-sleep.svg": [sleep, "Mascot sleeping"], "mascot-think.svg": [think, "Mascot wondering"],
   "icon-chat.svg": [ICON_CHAT, "Chat"], "icon-paste.svg": [ICON_PASTE, "Paste"], "icon-share.svg": [ICON_SHARE, "Share"],
   "mark.svg": [MARK, "Logo"],
 };

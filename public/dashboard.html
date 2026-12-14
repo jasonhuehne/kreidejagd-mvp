@@ -179,15 +179,16 @@
     <img src="/img/mascot.svg" alt="">
     <div class="txt"><strong>Finish setting up</strong> <span class="muted" id="setupCount"></span>
       <ol id="setupSteps"></ol></div>
-    <a class="btn primary" href="/welcome" id="setupGo">Continue setup</a>
+    <a class="btn primary" href="/dashboard?welcome" id="setupGo">Continue setup</a>
     <button class="btn ghost small" type="button" id="setupHide" title="Hide this. You find the welcome tour in the footer.">Hide</button>
   </div>
 
-  <section id="plan" class="card strip">
+  <div id="teaserSlot"></div>
+  <!--pro-->  <section id="plan" class="card strip">
     <div class="pl"><span class="eyebrow">Your plan</span><strong><span id="planName">Free</span> <span class="info" id="usageInfo" tabindex="0" role="button" aria-label="Usage" aria-describedby="usageTip">i<span class="tip" role="tooltip" id="usageTip"></span></span></strong><span class="muted small" id="planTerm"></span></div>
     <div class="m" id="usageNote"></div>
     <span id="planActions" class="planact"><button class="btn small" type="button" id="comparePlans">See Pro</button></span>
-  </section>
+  </section><!--/pro-->
 
   <section id="yours">
     <div class="sh"><h2>Your games</h2><span class="spacer"></span><div class="filters" id="filters"></div></div>
@@ -235,6 +236,7 @@
 <script src="/upload.js"></script>
 <script src="/plans.js"></script>
 <script src="/game-tools.js"></script>
+<script src="/onboarding.js"></script>
 <script>
 const H = { "x-requested-with": "app" };
 const $ = (s, el = document) => el.querySelector(s);
@@ -263,12 +265,22 @@ function notice(el, text, err) {
 
 // ---------- Konto, Plan und Planvergleich ----------
 let billing = null;
+let ME = null;
 async function loadMe() {
-  const me = await api("/api/me");
+  const me = ME = await api("/api/me");
   limits = me.limits; billing = me.billing;
   renderPlan();
   renderSetup(me.onboarding);
+  // Beta (lib/beta.js): statt Planstreifen nur ein dezenter Hinweis "More is coming" mit "Notify me"
+  if (UI.beta && !$("#teaser")) $("#teaserSlot").replaceChildren(UI.teaser(me.proInterest));
 }
+
+// Onboarding als Overlay über dem Dashboard (public/onboarding.js): neuer Account (?welcome), "Continue setup", Fuß "Welcome tour"
+function openTour(step) {
+  Onboarding.open({ me: ME, step, onChange: () => { shape = ""; loadGames().catch(() => {}); },
+    onClose: (ob) => { renderSetup(ob); shape = ""; loadMe().then(loadGames).catch(() => {}); } });
+}
+$("#setupGo").addEventListener("click", (e) => { e.preventDefault(); openTour(); });
 
 // Karte "Finish setting up", solange das Onboarding nicht fertig ist (lib/onboarding.js)
 const SETUP_LABELS = { name: "Pick your name", ai: "Connect your AI", game: "Put a game online", plan: "See what's free" };
@@ -277,7 +289,7 @@ function renderSetup(ob) {
   if (!ob || !ob.showCard) { card.hidden = true; return; }
   card.hidden = false;
   $("#setupCount").textContent = `· ${ob.doneCount} of ${ob.total} done`;
-  $("#setupGo").href = "/welcome?step=" + (ob.order.find(s => !ob.steps[s]) || ob.order[0]);
+  $("#setupGo").href = "/dashboard?welcome=" + (ob.order.find(s => !ob.steps[s]) || ob.order[0]);
   $("#setupSteps").replaceChildren(...ob.order.map(s => UI.el("li", { class: ob.steps[s] ? "done" : "", textContent: SETUP_LABELS[s] })));
 }
 $("#setupHide").addEventListener("click", async (e) => {
@@ -290,6 +302,7 @@ $("#setupHide").addEventListener("click", async (e) => {
 // Plan: nur Name und ein Weg zum Vergleich; Einstellungen dazu liegen unter /account
 // Free: "See Pro". Pro (Jason 2026-12-12): kein Planvergleich, sondern Laufzeit und "Manage subscription"
 function renderPlan() {
+  if (!$("#plan")) return; // Beta (lib/beta.js): kein Planstreifen
   const pro = limits.plan === "pro";
   $("#planName").textContent = pro ? "Pro" : "Free";
   const b = billing || {}, sub = b.subscription, day = (t) => new Date(t).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
@@ -320,12 +333,12 @@ function renderUsage() {
   const tight = [g.length / l.maxGames >= 0.8 ? (left > 0 ? `${left} game ${left === 1 ? "slot" : "slots"} left` : "All game slots used") : null,
     used / l.maxAccountBytes >= 0.8 ? `Storage ${Math.round(used / l.maxAccountBytes * 100)}% full (${big(l.maxAccountBytes)})` : null].filter(Boolean);
   const line = (k, v) => UI.el("div", {}, UI.el("span", { textContent: k }), UI.el("b", { textContent: v }));
-  $("#usageTip").replaceChildren(line("Games", `${g.length} of ${num(l.maxGames)}`), line("Storage", `${size(used || 0)} of ${big(l.maxAccountBytes)}`),
+  if ($("#usageTip")) $("#usageTip").replaceChildren(line("Games", `${g.length} of ${num(l.maxGames)}`), line("Storage", `${size(used || 0)} of ${big(l.maxAccountBytes)}`),
     (l.perks || {}).boost ? line("Boost", l.boostActive ? `on “${l.boostActive.title}”` : "1 available")
       : UI.el("div", {}, UI.el("span", { textContent: "Boost" }), UI.el("a", { href: "#", textContent: "Get Boost with Pro", onclick: (e) => { e.preventDefault(); Plans.open(limits); } })),
     line("Playing now", num(playing)),
     UI.el("a", { href: "/account#plan", class: "small", style: "display:block;margin-top:6px", textContent: "Details in your account" }));
-  $("#usageNote").replaceChildren(...(tight.length ? [UI.el("span", { class: "pill warn", textContent: tight.join(" · ") })] : []));
+  if ($("#usageNote")) $("#usageNote").replaceChildren(...(tight.length ? [UI.el("span", { class: "pill warn", textContent: tight.join(" · ") })] : []));
   $("#liveLine").textContent = !g.length ? "Let's put your first game online." :
     playing ? `${UI.plural(playing, "person is", "people are")} playing your games right now.` : "Nobody is playing right now. Share a link to get a round going.";
   $("#buddy").src = playing ? "/img/mascot-cheer.svg" : "/img/mascot-wave.svg";
@@ -455,7 +468,9 @@ function renderGame(g) {
   const gameMax = (g.limits && g.limits.maxGameBytes) || (g.type === "singleplayer" ? (limits.spMaxBytes || limits.maxBytes) : limits.maxBytes);
   const share = g.bytes / gameMax;
   $(".files b", el).textContent = size(g.bytes);
-  $(".files .of", el).textContent = `of ${size(gameMax)} · ${UI.plural(g.fileCount || 1, "file", "files")}`;
+  // Beta: keine Grenze sichtbar, nur Größe und Dateien
+  $(".files .of", el).textContent = UI.beta ? UI.plural(g.fileCount || 1, "file", "files") : `of ${size(gameMax)} · ${UI.plural(g.fileCount || 1, "file", "files")}`;
+  $(".files .mini", el).hidden = UI.beta;
   $(".files .mini i", el).style.width = Math.max(1, Math.min(100, share * 100)) + "%";
   $(".files .mini", el).classList.toggle("warn", share >= 0.8);
   // Neue Version per Ziehen auf die Karte (auch ganze Ordner)
@@ -481,7 +496,7 @@ function renderGame(g) {
 }
 
 // ---------- Hochladen: HTML-Datei, ZIP oder Ordner ----------
-// Helfer liegen in /upload.js (auch vom Onboarding /welcome genutzt)
+// Helfer liegen in /upload.js (auch vom Onboarding-Overlay genutzt)
 const droppedFiles = Upload.droppedFiles, pickedFrom = Upload.pickedFrom;
 const send = (path, method, picked) => Upload.send(path, method, picked, limits, api);
 
@@ -508,7 +523,12 @@ function oldHash() {
 oldHash(); addEventListener("hashchange", oldHash);
 // Erstes Laden mit Ladezustand; schlägt es fehl, Fehlerkarte mit "Try again". Danach alle 5 s still aktualisieren.
 let ready = false;
-UI.load($("#games"), async () => { await loadMe(); await loadGames(); ready = true; }, { title: "Couldn't load your games", loadingText: "Loading your games…" });
+UI.load($("#games"), async () => {
+  await loadMe(); await loadGames(); ready = true;
+  // ?welcome (neuer Account), ?welcome=<schritt> oder ?welcome=start: Onboarding öffnen, Adresse danach aufräumen
+  const q = new URLSearchParams(location.search);
+  if (q.has("welcome")) { history.replaceState(null, "", "/dashboard" + location.hash); openTour(q.get("welcome") || ""); }
+}, { title: "Couldn't load your games", loadingText: "Loading your games…" });
 setInterval(() => { if (ready && !document.hidden) loadGames().catch(() => {}); }, 5000); // Live-Spielerzahlen
 </script>
 </body>

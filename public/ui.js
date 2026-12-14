@@ -70,10 +70,29 @@
     if (pic) img.addEventListener("error", () => { img.classList.remove("pic"); img.src = pixel; }, { once: true });
     return img;
   }
+  // ---------- Beta (lib/beta.js): Pro and visible limits are left out ----------
+  // The server marks every page with <html data-beta="1">. Locks and PRO badges disappear (proLock gives null),
+  // the stylesheet hides .beta-hide and .pro-badge. Instead there is one small teaser with "Notify me".
+  const beta = document.documentElement.dataset.beta === "1";
+  function teaser(already) {
+    const btn = el("button", { type: "button", class: "btn small", id: "notifyMe", textContent: already ? "We'll let you know ✓" : "Notify me", disabled: !!already });
+    btn.addEventListener("click", async () => {
+      try {
+        const r = await fetch("/api/pro-interest", { method: "POST", headers: { "x-requested-with": "app" } });
+        if (!r.ok) throw new Error();
+        btn.textContent = "We'll let you know ✓"; btn.disabled = true;
+        toast("Thanks! We'll tell you when new creator features arrive.");
+      } catch { fail(null, "That didn't work. Please try again."); }
+    });
+    return el("div", { class: "teaser", id: "teaser" }, el("span", { class: "spark", "aria-hidden": "true" }),
+      el("span", { class: "txt" }, el("strong", { textContent: "More is coming." }), " We're building extra features for creators. Want to hear first?"), btn);
+  }
+
   // ---------- Pro-only features: one look everywhere ----------
   // A greyed-out control with a lock and a PRO badge. Shown only to Free accounts, instead of the real control.
   // Click: pages that have the plan comparison listen for "ui:pro" (and cancel it); elsewhere it goes to pricing.
   function proLock(label, hint) {
+    if (beta) return null; // Beta: no locks, the option just isn't there
     const b = el("button", { type: "button", class: "pro-lock", title: hint ? hint + " Available with Pro." : "Available with Pro." },
       el("span", { class: "lock", "aria-hidden": "true" }), el("span", { textContent: label }), el("span", { class: "pro-badge", textContent: "Pro" }));
     b.setAttribute("aria-label", `${label} (Pro only)`);
@@ -83,6 +102,7 @@
 
   // The counterpart for Pro accounts: the same spot, tinted green with a PRO badge, so they see what Pro gives them
   function proMark(target) {
+    if (beta) return target; // Beta: gifted Pro works without a badge
     target.classList.add("pro-on");
     target.append(el("span", { class: "pro-badge", title: "Included in your Pro plan", textContent: "Pro" }));
     return target;
@@ -93,8 +113,9 @@
   function toast(text, kind = "ok", action) {
     let box = document.getElementById("toasts");
     if (!box) { box = el("div", { class: "toasts", id: "toasts", role: "status" }); box.setAttribute("aria-live", "polite"); document.body.append(box); }
-    const icon = kind === "err" ? "!" : kind === "info" ? "i" : "✓";
-    const t = el("div", { class: "toast " + kind }, el("span", { class: "ic", textContent: icon }), el("span", { textContent: text }));
+    // Success toasts get the cheering mascot instead of a plain tick
+    const ic = kind === "ok" ? el("img", { class: "ic face", src: "/img/mascot-cheer.svg", alt: "" }) : el("span", { class: "ic", textContent: kind === "err" ? "!" : "i" });
+    const t = el("div", { class: "toast " + kind }, ic, el("span", { textContent: text }));
     if (action) t.append(el("button", { type: "button", textContent: action.label, onclick: () => { action.onClick(); close(); } }));
     const close = () => { t.classList.add("out"); setTimeout(() => t.remove(), 230); };
     box.append(t);
@@ -203,6 +224,45 @@
     document.body.append(d); d.showModal(); cp.focus();
     return d;
   }
+  // Feedback and support: every [data-feedback] opens this. Lands in Admin > Feedback (lib/feedback.js).
+  const FB_KINDS = [["idea", "Idea"], ["bug", "Something broke"], ["question", "Question"], ["other", "Other"]];
+  async function feedback(kind = "idea") {
+    const u = await me;
+    const d = el("dialog", { class: "ui-dlg fb-dlg", "aria-labelledby": "fbTitle" });
+    const chips = el("div", { class: "fb-kinds", role: "radiogroup", "aria-label": "What is it about?" },
+      ...FB_KINDS.map(([k, l]) => el("label", { class: "fb-kind" }, el("input", { type: "radio", name: "fbKind", value: k, checked: k === kind }), el("span", { textContent: l }))));
+    const text = el("textarea", { id: "fbText", rows: 5, maxLength: 2000, required: true, placeholder: "What should we know? If something broke, what did you do right before?" });
+    const email = u ? null : el("input", { type: "email", id: "fbEmail", autocomplete: "email", placeholder: "you@example.com (optional)" });
+    const send = el("button", { type: "submit", class: "btn primary", id: "fbSend", textContent: "Send" });
+    const form = el("form", {},
+      el("h3", { id: "fbTitle", textContent: "Send feedback" }),
+      el("p", { class: "muted small", textContent: u ? "We read every message. If you have a question, we answer by email." : "We read every message. Leave your email if you'd like an answer." }),
+      chips, el("label", { class: "sr-only", for: "fbText", textContent: "Your message" }), text,
+      email ? el("label", { class: "small", for: "fbEmail", textContent: "Your email" }) : null, email,
+      el("div", { class: "row" }, el("button", { type: "button", class: "btn", textContent: "Cancel", onclick: () => d.close() }), send));
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (text.value.trim().length < 3) { fail(send, "Write a few words first."); text.focus(); return; }
+      busy(send, true);
+      try {
+        const r = await fetch("/api/feedback", { method: "POST", headers: { "x-requested-with": "app", "content-type": "application/json" },
+          body: JSON.stringify({ kind: (form.querySelector("input[name=fbKind]:checked") || {}).value, text: text.value, email: email ? email.value : undefined, page: location.pathname }) });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.error || "That didn't work. Please try again.");
+        d.close(); toast("Thanks! Your message is on its way to the team.");
+      } catch (err) { busy(send, false); fail(send, err.message); }
+    });
+    d.append(form);
+    d.addEventListener("close", () => d.remove());
+    document.body.append(d); d.showModal(); text.focus();
+  }
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest && e.target.closest("[data-feedback]");
+    if (!t) return;
+    e.preventDefault(); feedback(t.dataset.feedback || "idea");
+  });
+  // Links like /dashboard#feedback (e.g. from emails) open it right away
+  if (location.hash === "#feedback") addEventListener("DOMContentLoaded", () => { history.replaceState(null, "", location.pathname + location.search); feedback(); });
   const confirmBox = (text, opts = {}) => dialog({ text, ...opts });
   const ask = (text, opts = {}) => dialog({ text, input: { placeholder: opts.placeholder, value: opts.value, multiline: !!opts.multiline, maxLength: opts.maxLength }, ok: opts.ok || "OK" });
 
@@ -356,5 +416,5 @@
     return { refresh: mark, select: (hash) => { const a = links().find(l => l.hash === hash); if (a) { held = a; releaseAt = Date.now() + 900; set(a); } } };
   }
 
-  global.UI = { sectionNav, lamp, typeTag, loading, loadError, load, errorText, thumb, el, ago, plural, gameCard, avatar, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, qrDialog, me, toastAfterReload };
+  global.UI = { beta, teaser, sectionNav, lamp, typeTag, loading, loadError, load, errorText, thumb, el, ago, plural, gameCard, avatar, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, qrDialog, me, toastAfterReload, feedback };
 })(window);

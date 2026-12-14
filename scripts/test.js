@@ -15,10 +15,10 @@ const ROOT = path.join(__dirname, "..");
 // Jede Suite bekommt 650 Ports (test/port.js nutzt 600 davon), alles unterhalb der Linux-Ephemeral-Ports ab 32768: reicht für 48 Suiten
 const portBase = (i) => { const p = 1100 + i * 650; if (p + 600 > 32768) throw new Error("Zu viele Suiten für die Test-Ports"); return p; };
 const ALL = ["discover", "qr", "make-own", "metrics", "store", "backup", "betrieb", "konto", "limits", "hosting", "moderation", "chat-upload", "multi-file", "security", "oauth", "bausteine", "leaderboard",
-  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten", "bezahlung", "privat", "kontoseite", "aufraeumen", "einspruch", "entwickler", "spielbearbeiten", "party", "jams", "ankuendigungen", "google-login", "fremde-apis", "faq", "seo", "profilbild", "handy"];
-const SLOW = ["ui", "spielseiten", "onboarding", "hosting", "demo-spiel"]; // langsamste zuletzt in der Liste = zuerst gestartet
+  "configurator", "address", "vorlage", "wortfilter", "ui", "onboarding", "admin-panel", "spielseiten", "pro-vorteile", "demo-spiel", "fehlerseiten", "rechtsseiten", "bezahlung", "privat", "kontoseite", "aufraeumen", "einspruch", "entwickler", "spielbearbeiten", "party", "jams", "ankuendigungen", "google-login", "fremde-apis", "faq", "seo", "profilbild", "feedback", "beta", "handy"];
+const SLOW = ["beta", "ui", "spielseiten", "onboarding", "hosting", "demo-spiel"]; // langsamste zuletzt in der Liste = zuerst gestartet
 const SDK = ["handy", "fremde-apis", "party", "bausteine", "leaderboard", "configurator", "hosting", "demo-spiel", "vorlage", "wortfilter", "security", "multi-file", "privat", "qr", "make-own"];
-const DASHBOARD = ["ui", "hosting", "multi-file", "pro-vorteile", "address", "leaderboard", "onboarding", "privat", "kontoseite", "spielbearbeiten", "qr", "make-own"];
+const DASHBOARD = ["beta", "ui", "hosting", "multi-file", "pro-vorteile", "address", "leaderboard", "onboarding", "privat", "kontoseite", "spielbearbeiten", "qr", "make-own"];
 
 // Erste passende Regel gilt. "all" = alle Suiten, [] = keine Tests nötig.
 const RULES = [
@@ -34,13 +34,13 @@ const RULES = [
   [/^docs\/.*\.md$/, []],
   // Reines Design: Stylesheet, Schriften, Bilder
   [/^public\/(style\.css|fonts\/|img\/)/, ["ui", "fehlerseiten", "rechtsseiten", "ankuendigungen"]],
-  [/^views\//, ["ui", "onboarding", "fehlerseiten", "rechtsseiten"]],
+  [/^views\//, ["ui", "onboarding", "fehlerseiten", "rechtsseiten", "feedback"]],
   [/^public\/(multiplayer|host)\.js$/, SDK],
   [/^public\/qr\.js$/, ["qr"]],
   [/^public\/make\.html$/, ["make-own", "metrics", "rechtsseiten"]],
   [/^public\/(dashboard\.html|upload\.js|plans\.js)$/, [...DASHBOARD, "bezahlung", "entwickler"]],
   [/^public\/account\.html$/, ["profilbild", "google-login", "ui", "onboarding", "admin-panel", "konto", "bezahlung", "kontoseite", "entwickler"]],
-  [/^public\/(admin\.html|admin-more\.js)$/, ["profilbild", "admin-panel", "moderation", "ui", "backup", "konto", "aufraeumen", "einspruch", "metrics", "jams", "ankuendigungen"]],
+  [/^public\/(admin\.html|admin-more\.js)$/, ["profilbild", "admin-panel", "moderation", "ui", "backup", "konto", "aufraeumen", "einspruch", "metrics", "jams", "ankuendigungen", "feedback"]],
   [/^public\/connect\.html$/, ["oauth", "onboarding"]],
   [/^public\/cropper\.js$/, ["spielbearbeiten", "profilbild"]],
   [/^public\/(customize|game-tools)\.js$|^public\/game-edit\.html$/, ["configurator", "spielbearbeiten", "spielseiten", "ui", "jams"]],
@@ -52,9 +52,9 @@ const RULES = [
   [/^public\/join\.html$/, ["party"]],
   [/^public\/(new|publish)\.html$/, ["onboarding", "ui", "multi-file"]],
   [/^public\/report\.html$/, ["moderation"]],
-  [/^public\/welcome\.html$/, ["onboarding"]],
+  [/^public\/onboarding\.js$/, ["onboarding", "beta", "ui"]],
   [/^public\/jams\.js$/, ["jams"]],
-  [/^public\/ui\.js$/, ["profilbild", "ui", "onboarding", "spielseiten", "admin-panel", "fehlerseiten", "qr", "jams", "ankuendigungen"]],
+  [/^public\/ui\.js$/, ["profilbild", "ui", "onboarding", "spielseiten", "admin-panel", "fehlerseiten", "qr", "jams", "ankuendigungen", "feedback"]],
 ];
 
 function suitesFor(files) {
@@ -83,7 +83,8 @@ function run(suites, jobs) {
         const started = Date.now();
         let output = "";
         const child = spawn(process.execPath, [path.join("test", s + ".js")], {
-          cwd: ROOT, env: { ...process.env, QUIET: "1", TEST_PORT_BASE: String(portBase(i)) },
+          // Beta-Modus (lib/beta.js) ist sonst an; die Suiten prüfen den vollen Stand mit Pro, test/beta.js schaltet ihn selbst ein
+          cwd: ROOT, env: { ...process.env, BETA_MODE: process.env.BETA_MODE || "0", QUIET: "1", TEST_PORT_BASE: String(portBase(i)) },
         });
         child.stdout.on("data", d => output += d);
         child.stderr.on("data", d => output += d);
