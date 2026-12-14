@@ -457,7 +457,7 @@ curl -X POST "<span class="origin"></span>/api/games" \
       </dl>
       <h3>What doesn't work (yet)</h3>
       <dl>
-        <dt>Saving</dt><dd>Nothing is saved between visits: the sandbox blocks <code>localStorage</code> and cookies, and a room with its shared state closes when everyone has left or after <span data-l="idleCloseMin">30</span> idle minutes. Only leaderboards for the whole game stay.</dd>
+        <dt>Saving</dt><dd>Nothing is saved reliably between visits: the sandbox blocks or clears <code>localStorage</code> and cookies, and a room with its shared state closes when everyone has left or after <span data-l="idleCloseMin">30</span> idle minutes. Only leaderboards for the whole game stay.</dd>
         <dt>Fast action</dt><dd>Messages go through a relay with no prediction or lag compensation. Turn-based, round-based and casual games work; shooters, racing and fighting games don't feel right.</dd>
         <dt>Server code</dt><dd>You can't run your own code on {{SITE_NAME}}'s servers. The host's browser (or the big screen) decides the game; anything else needs your own server or an outside API.</dd>
         <dt>Fair scores</dt><dd>Leaderboards trust the browser and can be faked. Fine for fun, not for prizes.</dd>

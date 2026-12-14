@@ -44,7 +44,7 @@ async function startServer(dataDir) {
     const pia = await login("pia@example.com"), otto = await login("otto@example.com");
     const call = (h, method, p, body) => fetch(B + p, { method, redirect: "manual", headers: { ...h, ...(body !== undefined ? { "content-type": "application/json" } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined });
 
-    let r = await fetch(B + "/api/games?title=Quiz%20Night", { method: "POST", headers: { ...pia, "content-type": "text/html" }, body: GAME });
+    let r = await fetch(B + "/api/games?visibility=public&title=Quiz%20Night", { method: "POST", headers: { ...pia, "content-type": "text/html" }, body: GAME });
     assert.equal(r.status, 201);
     const game = await r.json();
 
@@ -197,7 +197,7 @@ async function startServer(dataDir) {
     ok("Spielseite: eigenes Spiel mit Ampel, Boost, Edit-Link; andere sehen nur die Tags");
 
     // Boost zählt für den Account: Wartezeit nur in der Nutzung, nicht pro Spiel
-    const other = await (await fetch(B + "/api/games?title=Second", { method: "POST", headers: { ...pia, "content-type": "text/html" }, body: "<!doctype html><title>Second</title><p>solo</p>" })).json();
+    const other = await (await fetch(B + "/api/games?visibility=public&title=Second", { method: "POST", headers: { ...pia, "content-type": "text/html" }, body: "<!doctype html><title>Second</title><p>solo</p>" })).json();
     assert.equal((await call(pia, "POST", `/api/games/${game.id}/boost`)).status, 200);
     await page.goto(B + "/dashboard");
     await page.waitForSelector(`.game[data-id="${other.id}"]`);
@@ -235,7 +235,7 @@ async function startServer(dataDir) {
     rb = await call(pia, "POST", `/api/games/${game.id}/boost`, { move: true });
     assert.equal(rb.status, 200);
     assert.equal((await (await call(pia, "GET", `/api/games/${game.id}`)).json()).boostedUntil, until);
-    const free = await (await fetch(B + "/api/games?title=Free%20One", { method: "POST", headers: { ...otto, "content-type": "text/html" }, body: "<!doctype html><title>Free One</title><p>x</p>" })).json();
+    const free = await (await fetch(B + "/api/games?visibility=public&title=Free%20One", { method: "POST", headers: { ...otto, "content-type": "text/html" }, body: "<!doctype html><title>Free One</title><p>x</p>" })).json();
     const fp = await (await ctxOf(otto)).newPage();
     await fp.goto(B + "/dashboard");
     await fp.click(`.game[data-id="${free.id}"] details.menu > summary`);
@@ -243,7 +243,7 @@ async function startServer(dataDir) {
     ok("Boost im Menü immer sichtbar mit Pro-Zeichen; laufenden Boost auf anderes Spiel umlegen (gleiche Endzeit); Wartezeit nur account-weit");
 
     // Ungelistetes Spiel (Fall "Color Rush"): Boost/"Move boost here" sichtbar, aber ausgegraut mit Grund, Klick erklärt es
-    const hidden = await (await fetch(B + "/api/games?title=Color%20Rush", { method: "POST", headers: { ...pia, "content-type": "text/html" }, body: "<!doctype html><title>Color Rush</title><p>x</p>" })).json();
+    const hidden = await (await fetch(B + "/api/games?visibility=public&title=Color%20Rush", { method: "POST", headers: { ...pia, "content-type": "text/html" }, body: "<!doctype html><title>Color Rush</title><p>x</p>" })).json();
     assert.equal((await call(pia, "PATCH", `/api/games/${hidden.id}`, { visibility: "unlisted" })).status, 200);
     rb = await call(pia, "POST", `/api/games/${hidden.id}/boost`, { move: true });
     assert.equal(rb.status, 409); assert.match((await rb.json()).error, /Only public games can be boosted\. “Color Rush” is unlisted; make it public first\./);

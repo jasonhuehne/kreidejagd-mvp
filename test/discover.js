@@ -42,7 +42,7 @@ async function startServer(dataDir) {
     };
     const pia = await login("pia@example.com"), otto = await login("otto@example.com");
     const up = async (h, title, html, tags) => {
-      const r = await fetch(B + `/api/games?title=${encodeURIComponent(title)}`, { method: "POST", headers: { ...h, "content-type": "text/html" }, body: html });
+      const r = await fetch(B + `/api/games?visibility=public&title=${encodeURIComponent(title)}`, { method: "POST", headers: { ...h, "content-type": "text/html" }, body: html });
       assert.equal(r.status, 201); const g = await r.json();
       if (tags) assert.equal((await fetch(B + `/api/games/${g.id}`, { method: "PATCH", headers: { ...h, "content-type": "application/json" }, body: JSON.stringify({ tags }) })).status, 200);
       return g;

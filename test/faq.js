@@ -45,7 +45,7 @@ async function startServer(dataDir) {
     ok("Zahlen kommen aus lib/limits.js");
     // Grenzen früh sichtbar (Jasons KI-Test): kein Speichern, fälschbare Bestenliste, Mehrspieler-Test
     const names = ld.mainEntity.map((q) => q.name);
-    assert.ok(names.includes("What can't my game do?") && /save anything between visits/.test(all) && /fake/.test(all), "Grenzen in der FAQ");
+    assert.ok(names.some((n) => /save progress/.test(n)) && /fake/.test(all) && /no server code/.test(all), "Grenzen in der FAQ");
     assert.ok(names.some((n) => /test my multiplayer game/.test(n)) && all.includes("Test with 3 players"), "Mehrspieler-Test in der FAQ");
     ok("FAQ nennt Grenzen und den Mehrspieler-Test");
     assert.ok(/id="faq"/.test(html) && /<h2>Questions people ask<\/h2>/.test(html));

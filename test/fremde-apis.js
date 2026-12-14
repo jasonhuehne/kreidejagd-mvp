@@ -26,7 +26,7 @@ async function login(email) {
   return (await redeem(devLink)).headers.get("set-cookie").split(";")[0];
 }
 const as = (cookie) => ({ ...H, cookie });
-const upload = (key, html, title) => fetch(`${APP}/api/games?title=${encodeURIComponent(title)}`, { method: "POST", headers: { authorization: "Bearer " + key, "content-type": "text/html" }, body: html }).then(r => r.json());
+const upload = (key, html, title) => fetch(`${APP}/api/games?visibility=public&title=${encodeURIComponent(title)}`, { method: "POST", headers: { authorization: "Bearer " + key, "content-type": "text/html" }, body: html }).then(r => r.json());
 const admin = (cookie, p, body, method = "POST") => fetch(APP + "/api/admin/" + p, { method: body ? method : "GET", headers: as(cookie), body: body ? JSON.stringify(body) : undefined }).then(r => r.json());
 
 const API_GAME = `<!doctype html><html><head><title>Quiz</title></head><body><p id="out">…</p><script>

@@ -69,7 +69,7 @@ async function startServer(dataDir) {
     ok("Upload: nur PNG/JPEG/WebP bis " + COMMUNITY.avatarMaxBytes / 1024 + " KB, Adresse über Benutzernamen, sandbox + nosniff, nur aktuelles Bild");
 
     // Spielseite (Ersteller) und Kommentare
-    r = await fetch(B + "/api/games?title=Pic%20Test", { method: "POST", headers: { ...mia, "content-type": "text/html" }, body: "<!doctype html><title>x</title><h1>x</h1>" });
+    r = await fetch(B + "/api/games?visibility=public&title=Pic%20Test", { method: "POST", headers: { ...mia, "content-type": "text/html" }, body: "<!doctype html><title>x</title><h1>x</h1>" });
     const game = await r.json();
     assert.equal((await get(null, `/api/page/game/${game.id}`)).byAvatar, url, "Spielseite: Bild des Erstellers");
     r = await fetch(B + `/api/page/game/${game.id}/comments`, { method: "POST", headers: { ...mia, "content-type": "application/json" }, body: JSON.stringify({ text: "Have fun!" }) });

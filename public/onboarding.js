@@ -126,12 +126,12 @@
     ], note: "Works on the free Claude plan too (one custom connector there)." },
     chatgpt: { label: "ChatGPT", steps: () => [
       ["Open ", strong("chatgpt.com/plugins"), " in your browser."],
-      ["Click ", strong("+"), ", then ", strong("Add custom MCP server"), ", and paste the address below as the server URL."],
+      ["Click ", strong("+"), ", then ", strong("Add custom MCP server"), ". Name it ", strong(SITE), " and paste the address below as the server URL."],
       ["Choose ", strong("OAuth"), ", create it, install it and sign in with this email."],
     ], note: "Custom connectors aren't available on every ChatGPT plan. If you can't find the button, use the skill below." },
     other: { label: "Other AI", steps: () => [
       ["Look for ", strong("Connectors"), ", ", strong("Apps"), " or ", strong("MCP"), " in your AI app's settings."],
-      ["Add a custom connector and paste the address below."],
+      ["Add a custom connector named ", strong(SITE), " and paste the address below."],
       ["Connect and sign in with this email."],
     ], note: "Gemini supports this only in some countries so far." },
   };
@@ -229,6 +229,8 @@
       el("div", { class: "or", textContent: "or upload it yourself" }),
       drop, msg, result,
       el("p", { class: "alt", textContent: "No game yet? No problem. Ask your AI for “a small multiplayer party game” and come back." }),
+      // Grenzen früh zeigen (Jasons KI-Test 2026-12-14): nicht erst im Chat merken, dass ein Shooter nicht geht
+      el("p", { class: "alt", id: "goodToKnow", textContent: "Good to know: party, quiz, card and turn-based games work best. Fast shooters or racing games don't. Games can't save progress between visits, and new games are shared by link only until you make them public." }),
       newsletterBox(),
       nav("Next", next));
   };
@@ -246,7 +248,7 @@
         el("div", { class: "tile" }, el("i"), el("b", { textContent: String(l.maxGames) }), el("span", { textContent: `games, ${gb(l.maxAccountBytes)} space` })),
         el("div", { class: "tile" }, el("i"), el("b", { textContent: String(l.maxPlayersPerRoom) }), el("span", { textContent: "players per lobby" })),
         el("div", { class: "tile" }, el("i"), el("b", { textContent: String(l.leaderboards) }), el("span", { textContent: l.leaderboards === 1 ? "leaderboard per game" : "leaderboards per game" }))),
-      el("p", { class: "muted" }, pro ? "" : `Free games are public and show a small “Hosted with ${SITE}” bar. Pro gives you more lobbies, bigger games, private games and your own address. `,
+      el("p", { class: "muted" }, pro ? "" : `Free games show a small “Hosted with ${SITE}” bar. Pro gives you more lobbies, bigger games, private games and your own address. `,
         el("a", { href: "/#pricing", textContent: "Compare plans" })),
       nav("Go to my dashboard", finish, { later: false }));
   };
