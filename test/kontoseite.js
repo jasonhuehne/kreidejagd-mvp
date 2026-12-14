@@ -73,7 +73,7 @@ async function startServer(dataDir) {
     ok("E-Mail ändern: Link an neue Adresse, erst Klick ändert, einmalig, belegte Adressen abgewiesen");
 
     // ---------- Profil-Darstellung ----------
-    const up = async (title) => (await (await fetch(B + "/api/games", { method: "POST", headers: { ...nh, "content-type": "text/html" }, body: `<!doctype html><title>${title}</title><p>${title}</p>` })).json()).id;
+    const up = async (title) => (await (await fetch(B + "/api/games?visibility=public", { method: "POST", headers: { ...nh, "content-type": "text/html" }, body: `<!doctype html><title>${title}</title><p>${title}</p>` })).json()).id;
     const g1 = await up("One"), g2 = await up("Two"), g3 = await up("Three");
     r = await post(nh, "/api/profile", { hiddenGames: [g2, "fremd"], pinnedGame: g3 }, "PUT");
     assert.equal(r.status, 200);

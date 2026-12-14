@@ -53,6 +53,9 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
 
     // 2. Original-Artifact unverändert hochladen (eigene Seite "Put a game online")
     await page.goto(BASE + "/publish");
+    assert.equal(await page.inputValue("#vis"), "unlisted", "neue Spiele standardmäßig nur per Link");
+    await page.click("#manual > summary");
+    await page.selectOption("#vis", "public");
     await page.setInputFiles("#file", FIXTURE);
     await page.waitForSelector("#uploaded a");
     const link = await page.getAttribute("#uploaded a", "href");
@@ -115,11 +118,11 @@ const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, n
     await page.click("#newKey");
     await page.waitForSelector("#keyOut .notice");
     const key = (await page.textContent("#keyOut")).match(/sk_[\w-]+/)[0];
-    const r = await fetch(BASE + "/api/games?title=Per%20API", { method: "POST", headers: { authorization: "Bearer " + key, "content-type": "text/html" }, body: fs.readFileSync(FIXTURE) });
+    const r = await fetch(BASE + "/api/games?visibility=public&title=Per%20API", { method: "POST", headers: { authorization: "Bearer " + key, "content-type": "text/html" }, body: fs.readFileSync(FIXTURE) });
     assert.equal(r.status, 201);
     const viaApi = await r.json();
     assert.equal(viaApi.title, "Per API");
-    const bad = await fetch(BASE + "/api/games", { method: "POST", headers: { authorization: "Bearer sk_falsch" }, body: "<html></html>" });
+    const bad = await fetch(BASE + "/api/games?visibility=public", { method: "POST", headers: { authorization: "Bearer sk_falsch" }, body: "<html></html>" });
     assert.equal(bad.status, 401);
     ok("Upload per API-Schlüssel, falscher Schlüssel abgelehnt");
 

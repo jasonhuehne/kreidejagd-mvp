@@ -161,7 +161,8 @@ function typo(room) { room.sendd("x"); }
     const proGuide = textOf(await pc.callTool({ name: "get_game_guide", arguments: {} }));
     assert.match(proGuide, /2 to 32 players per lobby/);
     assert.ok(!/more on Pro/.test(proGuide), "Pro-Konto: kein Upgrade-Hinweis");
-    assert.ok(!/\bPro\b/.test(freeGuide) && !/\bPro\b/.test(proGuide), "Beta (Standard): Pro wird im Guide nie erwähnt");
+    if (process.env.BETA_MODE === "0") assert.ok(/more on Pro/.test(freeGuide) && !/more on Pro/.test(proGuide), "ohne Beta: Upgrade-Hinweis nur für Free");
+    else assert.ok(!/\bPro\b/.test(freeGuide) && !/\bPro\b/.test(proGuide), "Beta: Pro wird im Guide nie erwähnt");
     const proTools = (await pc.listTools()).tools;
     assert.match(proTools.find((t) => t.name === "publish_game").description, /Limits of this account: multiplayer games 100 MB|Limits of this account/);
     await pc.close();

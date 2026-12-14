@@ -81,7 +81,7 @@ const textOf = (r) => r.content.map(c => c.text).join("\n");
     ok("publish_game: " + game.url);
 
     const art = await client.callTool({ name: "publish_game", arguments: { html: ARTIFACT, title: "Example Game aus dem Chat", description: "Catch stars with friends.", tags: ["Party", "#stars"] } });
-    assert.equal(art.structuredContent.visibility, "public");
+    assert.equal(art.structuredContent.visibility, "unlisted", "neue Spiele standardmäßig nur per Link (Jasons KI-Test 2026-12-14)");
     assert.deepEqual(art.structuredContent.tags, ["party", "stars"], "Tags von der KI");
     const tagged = await client.callTool({ name: "update_game", arguments: { game_id: art.structuredContent.id, tags: ["arcade"] } });
     assert.deepEqual(tagged.structuredContent.tags, ["arcade"]);
