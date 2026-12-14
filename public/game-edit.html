@@ -120,6 +120,7 @@
     <a class="small muted" href="/dashboard" style="text-decoration:none">← Your games</a>
     <span class="linkrow"><a class="btn small ghost" id="viewPage">View game page</a><a class="btn small primary" id="play" target="_blank" rel="noopener">▶ Play</a></span>
   </div>
+  <h1 class="sr-only" id="pageTitle">Edit game</h1>
   <div id="top"></div>
   <section class="gp" id="gp" aria-busy="true">
     <div class="dropzone" id="coverZone">
@@ -155,13 +156,7 @@
 const $ = (s) => document.querySelector(s);
 const addr = location.pathname.split("/")[2];
 let G = null, limits = null;
-async function api(path, opts = {}) {
-  const r = await fetch(path, { ...opts, headers: { "x-requested-with": "app", ...(opts.headers || {}) } });
-  if (r.status === 401) { location.href = "/login?next=" + encodeURIComponent(location.pathname); throw new Error("not signed in"); }
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(d.error || "That didn't work. Please try again."), { status: r.status });
-  return d;
-}
+function api(path, opts) { return UI.api(path, opts); } // shared helper in ui.js (sign-in redirect, errors)
 const ctx = { api, get limits() { return limits; }, reload: () => load() };
 document.addEventListener("ui:pro", (e) => { e.preventDefault(); Plans.open(limits); });
 
@@ -173,6 +168,7 @@ async function load() {
   const pageAddr = G.page.split("/").pop();
   if (pageAddr !== addr) history.replaceState(null, "", `/games/${pageAddr}/edit` + location.hash);
   document.title = `Edit ${G.title} – ${document.title.split(" – ").pop()}`;
+  $("#pageTitle").textContent = `Edit ${G.title}`;
   render();
 }
 

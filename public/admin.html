@@ -378,7 +378,6 @@
 <script src="/ui.js"></script>
 <script src="/admin-more.js" defer></script>
 <script>
-const H = { "x-requested-with": "app" };
 const $ = (s, el = document) => el.querySelector(s);
 const STATUS = { active: "Online", review: "In review", blocked: "Blocked", deleted: "Deleted", open: "Open", dismissed: "Dismissed", resolved: "Resolved" };
 const BY = { scan: "automatic check", reports: "reports" };
@@ -433,13 +432,7 @@ function markSort(name) {
 // Verlauf (History) und Mail-Dialog kommen aus /admin-more.js
 const history_ = (kind, id) => window.openHistory && window.openHistory(kind, id);
 
-async function api(path, opts = {}) {
-  const r = await fetch(path, { ...opts, headers: { ...H, ...(opts.body ? { "content-type": "application/json" } : {}), ...(opts.headers || {}) } });
-  if (r.status === 401) { location.href = UI.loginUrl(); throw new Error("not signed in"); }
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || "That didn't work.");
-  return d;
-}
+function api(path, opts) { return UI.api(path, opts); } // shared helper in ui.js (sign-in redirect, errors)
 const post = (path, body, method = "POST") => api(path, { method, body: JSON.stringify(body) });
 // Every admin action answers: green toast on success, red toast on error
 async function act(fn, msg) { try { await fn(); if (msg) UI.toast(msg); } catch (e) { UI.fail(null, e.message); } await refresh(); }
@@ -696,7 +689,7 @@ async function loadUsers() {
     h("td", {}, u.test ? [
       h("button", { class: "btn small primary act-view", onclick: () => viewAs(u) }, "View as"),
       h("button", { class: "btn small danger act-del-test", onclick: async () => {
-        if (!await UI.confirm(`Delete the test account ${u.email} and its games?`, { ok: "Delete", danger: true })) return;
+        if (!await UI.confirm(`Delete the test account ${u.email} and its games?`, { ok: "Delete account", danger: true })) return;
         act(() => post(`/api/admin/test-users/${u.id}`, {}, "DELETE"), "Test account deleted");
       } }, "Delete")] : [h("button", { class: "btn small act-history", onclick: () => history_("user", u.id) }, "History"),
       h("button", { class: "btn small act-mail", onclick: () => window.openMail && window.openMail(u) }, "Email"),
@@ -813,7 +806,7 @@ async function loadFeedback() {
       f.status === "new" ? h("button", { class: "btn small act-done", onclick: () => act(() => post(`/api/admin/feedback/${f.id}`, { action: "done" }), "Marked as done") }, "Done")
         : h("button", { class: "btn small ghost", onclick: () => act(() => post(`/api/admin/feedback/${f.id}`, { action: "reopen" }), "Moved back to new") }, "Reopen"),
       h("button", { class: "btn small ghost danger", onclick: async () => {
-        if (!await UI.confirm("Delete this feedback for good?", { ok: "Delete", danger: true })) return;
+        if (!await UI.confirm("Delete this feedback for good?", { ok: "Delete feedback", danger: true })) return;
         act(() => post(`/api/admin/feedback/${f.id}`, { action: "delete" }), "Feedback deleted");
       } }, "Delete"))))
     : [h("tr", {}, h("td", { colspan: "5", class: "muted" }, $("#fbFilter").value === "new" ? "No new feedback." : "Nothing here yet."))]));
@@ -828,10 +821,25 @@ async function refresh(auto = false) {
   // Audit-Log nicht automatisch neu laden (sonst springt "Load more" zurück)
   if (tab !== "overview" && !(auto && (tab === "audit" || tab === "mail" || tab === "blog" || tab === "jams" || tab === "announcements"))) await loaders[tab]().catch((e) => console.warn(e));
 }
+// Reiter als echte Tabs für Screenreader (role/aria-selected) und mit Pfeiltasten bedienbar
+$("#tabs").setAttribute("role", "tablist"); $("#tabs").setAttribute("aria-label", "Admin sections");
+for (const b of document.querySelectorAll("#tabs button[data-tab]")) {
+  const panel = document.querySelector(`[data-panel="${b.dataset.tab}"]`);
+  b.id = "tab-" + b.dataset.tab; b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-controls", "panel-" + b.dataset.tab);
+  b.setAttribute("aria-selected", String(b.classList.contains("on"))); b.tabIndex = b.classList.contains("on") ? 0 : -1;
+  if (panel) { panel.id = "panel-" + b.dataset.tab; panel.setAttribute("role", "tabpanel"); panel.setAttribute("aria-labelledby", b.id); }
+}
+$("#tabs").addEventListener("keydown", (e) => {
+  const all = [...document.querySelectorAll("#tabs button[data-tab]")], i = all.indexOf(document.activeElement);
+  if (i < 0) return;
+  const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: all.length - 1 }[e.key];
+  if (j === undefined) return;
+  e.preventDefault(); const t = all[(j + all.length) % all.length]; t.focus(); t.click();
+});
 $("#tabs").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-tab]"); if (!b) return;
   tab = b.dataset.tab;
-  for (const x of document.querySelectorAll("#tabs button")) x.classList.toggle("on", x === b);
+  for (const x of document.querySelectorAll("#tabs button")) { x.classList.toggle("on", x === b); x.setAttribute("aria-selected", String(x === b)); x.tabIndex = x === b ? 0 : -1; }
   for (const p of document.querySelectorAll("[data-panel]")) p.hidden = p.dataset.panel !== tab;
   history.replaceState(null, "", "#" + tab);
   refresh();

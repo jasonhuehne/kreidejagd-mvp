@@ -362,7 +362,7 @@
       h("td", {}, h("button", { class: "btn small act-edit", onclick: () => editAnn(a) }, "Edit"),
         h("button", { class: "btn small", onclick: () => act(async () => { await post(`/api/admin/announcements/${a.id}`, { on: !a.on }, "PUT"); await loadAnnouncements(); }, a.on ? "Banner turned off" : "Banner turned on") }, a.on ? "Turn off" : "Turn on"),
         h("button", { class: "btn small ghost", onclick: async () => {
-          if (!await UI.confirm(`Delete the announcement “${a.text}”?`, { ok: "Delete", danger: true })) return;
+          if (!await UI.confirm(`Delete the announcement “${a.text}”?`, { ok: "Delete announcement", danger: true })) return;
           act(async () => { await api(`/api/admin/announcements/${a.id}`, { method: "DELETE" }); if (ann_ && ann_.id === a.id) $("#annEditor").hidden = true; await loadAnnouncements(); }, "Announcement deleted");
         } }, "Delete")),
     )) : [h("tr", {}, h("td", { colspan: 5, class: "muted" }, "No announcements yet. Create the first one."))]));

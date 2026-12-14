@@ -82,7 +82,7 @@
       const d = await frames(Number(count.value), 1, sameRoom);
       room = d.room; next = d.frames.length + 1; max = d.maxPlayers; errors = 0;
       document.getElementById("title").textContent = `Test “${d.title}”`;
-      document.title = `Test ${d.title}`;
+      document.title = `Test ${d.title} – ${document.title.split(" – ").pop()}`;
       if (d.edit) { const a = document.getElementById("edit"); a.href = d.edit; a.hidden = false; }
       if (d.type === "singleplayer") document.getElementById("msg").replaceChildren(UI.el("div", { class: "notice", textContent: "This game is singleplayer (it never joins a room), so the windows don't play together." }));
       grid.replaceChildren(); players.clear();

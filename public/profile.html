@@ -32,12 +32,8 @@
 <script src="/ui.js"></script>
 <script>
 const handle = decodeURIComponent(location.pathname.split("/")[2] || "");
-async function api(path, opts = {}) {
-  const r = await fetch(path, { ...opts, headers: { "x-requested-with": "app", ...(opts.body ? { "content-type": "application/json" } : {}) } });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(d.error || "That didn't work. Please try again."), { status: r.status });
-  return d;
-}
+// Shared API helper (ui.js). Public page: no sign-in redirect, 401 is handled where it happens.
+function api(path, opts = {}) { return UI.api(path, { signIn: false, ...opts }); }
 async function load() {
   const root = document.getElementById("root");
   let P;

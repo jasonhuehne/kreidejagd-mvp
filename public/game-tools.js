@@ -4,9 +4,8 @@
 (function (global) {
   "use strict";
   const el = (...a) => UI.el(...a);
-  const MB = 1048576;
-  const size = (b) => b >= MB ? (b / MB).toFixed(b >= 100 * MB ? 0 : 1).replace(/\.0$/, "") + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
-  const num = (n) => Number(n || 0).toLocaleString("en-US");
+  const size = UI.size; // shared in ui.js
+  const num = UI.num;
   const json = (method, body) => ({ method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const hoursLeft = (t) => { const h = Math.max(1, Math.round((t - Date.now()) / 3600000)); return h >= 48 ? `${Math.round(h / 24)} days` : `${h} h`; };
   const VIS_HINT = { public: "Everyone: listed on Discover, with a public game page.", unlisted: "Only people who have the link.", private: "Only people with the secret link." };

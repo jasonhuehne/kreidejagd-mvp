@@ -1,8 +1,7 @@
 // Upload helpers shared by the dashboard (and its onboarding overlay) and the publish page: HTML file, ZIP or whole folder.
 (function (global) {
   "use strict";
-  const MB = 1048576;
-  const size = (b) => b >= MB ? (b / MB).toFixed(b >= 100 * MB ? 0 : 1).replace(/\.0$/, "") + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
+  const size = UI.size; // shared in ui.js
 
   // Dropped files and folders: [{ path, file }]
   async function droppedFiles(dt) {

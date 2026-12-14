@@ -115,12 +115,8 @@ const here = `/games/${addr}`;
 let G = null, C = { comments: [] };
 const REASONS = { hate: "Mean, hateful or bullying", sexual: "Sexual, or not OK for kids", scam: "Spam or scam", other: "Something else" };
 
-async function api(path, opts = {}) {
-  const r = await fetch(path, { ...opts, headers: { "x-requested-with": "app", ...(opts.body ? { "content-type": "application/json" } : {}), ...(opts.headers || {}) } });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(d.error || "That didn't work. Please try again."), { status: r.status });
-  return d;
-}
+// Shared API helper (ui.js). Public page: no sign-in redirect, 401 is handled where it happens.
+function api(path, opts = {}) { return UI.api(path, { signIn: false, ...opts }); }
 const signInToast = (what) => UI.toast(`Sign in to ${what}. Playing works without an account.`, "info", { label: "Sign in", onClick: () => { location.href = "/login?next=" + encodeURIComponent(here + "#comments"); } });
 
 async function load() {
@@ -274,7 +270,7 @@ function commentEl(c) {
   if (!c.parentId && G.viewer.signedIn && G.viewer.handle && (!G.commentsOff || G.viewer.mine || G.viewer.admin))
     btn("Reply", () => { if (ctx.querySelector(".reply-box")) return; const f = composer(c.id); ctx.append(f); f.querySelector("textarea").focus(); });
   if (c.canHide) btn(c.status === "hidden" ? "Show again" : "Hide", () => act(c, c.status === "hidden" ? "show" : "hide", c.status === "hidden" ? "Comment is visible again" : "Comment hidden. Only you and the author still see it."));
-  if (c.canDelete) btn("Delete", async () => { if (await UI.confirm(c.mine ? "Delete your comment?" : "Delete this comment for everyone?", { ok: "Delete", danger: true })) act(c, "delete", "Comment deleted"); }, "danger");
+  if (c.canDelete) btn("Delete", async () => { if (await UI.confirm(c.mine ? "Delete your comment?" : "Delete this comment for everyone?", { ok: "Delete comment", danger: true })) act(c, "delete", "Comment deleted"); }, "danger");
   if (!c.mine) btn("Report", () => reportComment(c));
   return node;
 }

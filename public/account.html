@@ -165,15 +165,8 @@
 <script src="/plans.js"></script>
 <script src="/cropper.js"></script>
 <script>
-const H = { "x-requested-with": "app" };
 const $ = (s, el = document) => el.querySelector(s);
-async function api(path, opts = {}) {
-  const r = await fetch(path, { ...opts, headers: { ...H, ...(opts.headers || {}) } });
-  if (r.status === 401) { location.href = "/login?next=/account"; throw new Error("not signed in"); }
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || "That didn't work. Please try again.");
-  return d;
-}
+function api(path, opts) { return UI.api(path, opts); } // shared helper in ui.js (sign-in redirect, errors)
 
 // Profil & Account: eine Ansicht mit allen Daten. "Edit" schaltet in den Bearbeitungszustand, "Save" speichert alles
 // und zeigt wieder die Ansicht (Jason 2026-12-12). Einzige Stelle, an der man Profil und E-Mail ändert.
@@ -241,7 +234,7 @@ function renderProfile(me) {
   // Eine Zeile = Bezeichnung | Wert oder Feld | Hinweis rechts daneben (gleich in Ansicht und Bearbeiten)
   const row = (label, value, hint, forId) => UI.el("div", {},
     UI.el("dt", {}, forId ? UI.el("label", { htmlFor: forId, textContent: label }) : label),
-    UI.el("dd", {}, value), UI.el("span", { class: "help", textContent: hint || "" }));
+    UI.el("dd", {}, value), UI.el("dd", { class: "help", textContent: hint || "" }));
   if (!editing) {
     card.replaceChildren(
       UI.el("dl", { class: "kv" },
@@ -305,10 +298,9 @@ function renderProfile(me) {
 $("#editBtn").addEventListener("click", () => { editing = true; renderProfile(window.ME); });
 
 // Nutzung gegen die Grenzen des Plans (früher im Dashboard; nur hier, nicht doppelt)
-const MB = 1048576;
-const size = (b) => b >= MB ? (b / MB).toFixed(b >= 100 * MB ? 0 : 1).replace(/\.0$/, "") + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
-const big = (b) => b >= 1024 * MB ? (b / 1024 / MB).toFixed(0) + " GB" : size(b);
-const num = (n) => Number(n || 0).toLocaleString("en-US");
+const size = UI.size; // shared in ui.js
+const big = UI.big;
+const num = UI.num;
 function seg(v, max) {
   const r = max ? v / max : 0, n = v > 0 ? Math.max(1, Math.round(Math.min(1, r) * 25)) : 0;
   const w = UI.el("div", { class: "seg" + (r >= 1 ? " full" : r >= 0.8 ? " warn" : "") });
@@ -451,13 +443,12 @@ UI.sectionNav(document.querySelector(".acc nav"));
 // Newsletter an/aus (Zustimmung, standardmäßig aus)
 (async () => {
   const box = document.getElementById("newsletter");
-  const me = await fetch("/api/me").then(r => r.ok ? r.json() : null).catch(() => null);
+  const me = await UI.me;
   if (!me) return;
   box.checked = !!me.newsletter;
   box.addEventListener("change", async () => {
-    const r = await fetch("/api/me/email", { method: "PUT", headers: { "x-requested-with": "app", "content-type": "application/json" }, body: JSON.stringify({ newsletter: box.checked }) });
-    if (r.ok) UI.toast(box.checked ? "You'll get our updates by email" : "No more update emails");
-    else { box.checked = !box.checked; UI.fail(null, "That didn't work. Please try again."); }
+    try { await api("/api/me/email", { method: "PUT", body: JSON.stringify({ newsletter: box.checked }) }); UI.toast(box.checked ? "You'll get our updates by email" : "No more update emails"); }
+    catch (e) { box.checked = !box.checked; UI.fail(null, e.message); }
   });
 })();
 </script>
