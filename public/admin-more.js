@@ -138,11 +138,15 @@
   });
 
   // ---------- Blog ----------
-  let post_ = null;
+  // Editor mit Tags, Cover-Upload, Bildern im Text, Import einer .md-Datei (mit Bildern) und SEO-Hinweisen
+  let post_ = null, allTags = [];
+  const escH = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   async function loadBlog() {
     const { posts } = await api("/api/admin/posts");
+    allTags = [...new Set(posts.flatMap(p => p.tags || []))].sort();
+    $("#postTagList").replaceChildren(...allTags.map(t => h("option", { value: t })));
     $("#posts").replaceChildren(...(posts.length ? posts.map(p => h("tr", { "data-post": p.slug },
-      h("td", {}, h("strong", {}, p.title), h("div", { class: "muted small mono" }, "/blog/" + p.slug)),
+      h("td", {}, h("strong", {}, p.title), h("div", { class: "muted small mono" }, "/blog/" + p.slug + ((p.tags || []).length ? "  ·  #" + p.tags.join(" #") : ""))),
       h("td", {}, p.status === "published" ? pill("active", "Published") : pill("open", "Draft")),
       h("td", { class: "small" }, p.publishedAt ? day(p.publishedAt) : "–"), h("td", { class: "small" }, when(p.updatedAt)),
       h("td", {}, h("button", { class: "btn small act-edit", onclick: () => edit(p) }, "Edit"),
@@ -151,29 +155,120 @@
           if (!await UI.confirm(`Delete “${p.title}” for good?`, { ok: "Delete post", danger: true })) return;
           act(async () => { await api(`/api/admin/posts/${p.id}`, { method: "DELETE" }); if (post_ && post_.id === p.id) $("#postEditor").hidden = true; }, "Post deleted");
         } }, "Delete")),
-    )) : [h("tr", {}, h("td", { colspan: 5, class: "muted" }, "No posts yet. Write the first one."))]));
+    )) : [h("tr", {}, h("td", { colspan: 5, class: "muted" }, "No posts yet. Write the first one or import a .md file."))]));
+  }
+  function fillFields(f, onlyEmpty = false) {
+    const set = (id, v) => { if (v === undefined || v === null) return; if (onlyEmpty && $(id).value.trim() && id !== "#postBody") return; $(id).value = Array.isArray(v) ? v.join(", ") : v; };
+    set("#postTitle", f.title); set("#postSlug", f.slug); set("#postExcerpt", f.excerpt); set("#postTags", f.tags);
+    set("#postCover", f.cover); set("#postCoverAlt", f.coverAlt); set("#postSeoTitle", f.seoTitle); set("#postBody", f.body);
   }
   function edit(p) {
     post_ = p || null;
     $("#postEditor").hidden = false;
     $("#postTitleH").textContent = p ? (p.status === "published" ? "Edit published post" : "Edit draft") : "New post";
-    $("#postTitle").value = p ? p.title : ""; $("#postSlug").value = p ? p.slug : ""; $("#postExcerpt").value = p ? p.excerpt || "" : "";
-    $("#postCover").value = p ? p.cover || "" : ""; $("#postBody").value = p ? p.body : "";
+    for (const id of ["#postTitle", "#postSlug", "#postExcerpt", "#postTags", "#postCover", "#postCoverAlt", "#postSeoTitle", "#postBody"]) $(id).value = "";
+    if (p) fillFields(p);
     $("#postSlugHint").textContent = p ? p.slug : "…";
     $("#postPublish").textContent = p && p.status === "published" ? "Update" : "Publish";
     $("#postToMail").hidden = !(p && p.status === "published");
     postPreview(); $("#postTitle").focus();
   }
+  // Bild hochladen -> Adresse unter /blog-media/
+  async function uploadImage(file) {
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error(`${file.name}: use a PNG, JPEG or WebP picture.`);
+    const d = await api("/api/admin/blog/media", { method: "POST", headers: { "content-type": file.type }, body: file });
+    return d.url;
+  }
+  const altFromName = (name) => name.replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ").trim();
+  function insertAtCursor(ta, text) {
+    const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a;
+    const before = ta.value.slice(0, a), after = ta.value.slice(b);
+    const pre = before && !before.endsWith("\n\n") ? (before.endsWith("\n") ? "\n" : "\n\n") : "";
+    ta.value = before + pre + text + "\n\n" + after.replace(/^\n+/, "");
+    ta.selectionStart = ta.selectionEnd = (before + pre + text).length + 2;
+    postPreview();
+  }
+  $("#postCoverFile").addEventListener("change", async (e) => {
+    const f = e.target.files[0]; e.target.value = "";
+    if (!f) return;
+    try { $("#postCover").value = await uploadImage(f); if (!$("#postCoverAlt").value) $("#postCoverAlt").value = altFromName(f.name); postPreview(); UI.toast("Cover picture uploaded"); } catch (err) { UI.fail(null, err.message); }
+  });
+  $("#postCoverRemove").addEventListener("click", () => { $("#postCover").value = ""; postPreview(); });
+  $("#postImageFile").addEventListener("change", async (e) => {
+    const files = [...e.target.files]; e.target.value = "";
+    try { for (const f of files) insertAtCursor($("#postBody"), `![${altFromName(f.name)}](${await uploadImage(f)})`); if (files.length) UI.toast(files.length === 1 ? "Picture inserted" : `${files.length} pictures inserted`); } catch (err) { UI.fail(null, err.message); }
+  });
+  // .md-Datei (und ihre Bilder) einlesen: Bilder hochladen, Verweise im Text auf die neuen Adressen umstellen, Felder füllen
+  $("#postImport").addEventListener("change", async (e) => {
+    const files = [...e.target.files]; e.target.value = "";
+    const md = files.find(f => /\.(md|markdown|txt)$/i.test(f.name) || /markdown|text\/plain/.test(f.type));
+    const pics = files.filter(f => f !== md);
+    try {
+      const urls = {};
+      for (const f of pics) urls[f.name.toLowerCase()] = await uploadImage(f);
+      const swap = (ref) => { const base = String(ref || "").split(/[?#]/)[0].split("/").pop().toLowerCase(); return urls[base] || ref; };
+      let f = {};
+      if (md) f = (await post("/api/admin/posts/import", { markdown: await md.text() })).fields;
+      if (f.body) f.body = f.body.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, ref) => `![${alt}](${swap(ref)})`);
+      if (f.cover) f.cover = swap(f.cover);
+      const used = new Set(Object.values(urls).filter(u => (f.body || "").includes(u)));
+      const unused = pics.filter(p => !used.has(urls[p.name.toLowerCase()]));
+      if (!f.cover && unused.length) { const c = unused.find(p => /cover|title|hero/i.test(p.name)) || unused[0]; f.cover = urls[c.name.toLowerCase()]; if (!f.coverAlt) f.coverAlt = altFromName(c.name); }
+      if (md) { edit(null); fillFields(f); }
+      else { if (!post_ && $("#postEditor").hidden) edit(null); fillFields(f, true); for (const p of unused) if (urls[p.name.toLowerCase()] !== f.cover) insertAtCursor($("#postBody"), `![${altFromName(p.name)}](${urls[p.name.toLowerCase()]})`); }
+      postPreview();
+      UI.toast(md ? `Imported “${f.title || md.name}”${pics.length ? ` with ${pics.length} picture${pics.length === 1 ? "" : "s"}` : ""}. Check it and save.` : "Pictures uploaded");
+    } catch (err) { UI.fail(null, err.message); }
+  });
+  // SEO-Hinweise (nur Hinweise, speichern geht immer)
+  function seoCheck() {
+    const title = $("#postTitle").value.trim(), seoTitle = $("#postSeoTitle").value.trim(), ex = $("#postExcerpt").value.trim(), body = $("#postBody").value;
+    const tags = $("#postTags").value.split(",").map(s => s.trim()).filter(Boolean), cover = $("#postCover").value.trim(), alt = $("#postCoverAlt").value.trim();
+    const shown = seoTitle || title, words = body.replace(/!\[[^\]]*\]\([^)]*\)/g, " ").split(/\s+/).filter(Boolean).length;
+    const imgs = [...body.matchAll(/!\[([^\]]*)\]\(/g)], noAlt = imgs.filter(m => !m[1].trim()).length;
+    const slug = $("#postSlug").value.trim() || (post_ && post_.slug) || "";
+    const checks = [
+      [shown.length >= 20 && shown.length <= 60, `Google title ${shown.length} characters` + (shown.length > 60 ? " (Google cuts it after about 60; set a shorter “Title for Google”)" : shown.length < 20 ? " (a bit short)" : "")],
+      [ex.length >= 70 && ex.length <= 160, ex ? `Summary ${ex.length} characters` + (ex.length > 160 ? " (Google cuts it after about 160)" : ex.length < 70 ? " (a bit short)" : "") : "No summary yet: Google then uses the first lines of the text"],
+      [!!cover, cover ? "Cover picture set" : "No cover picture: link previews stay plain"],
+      [!cover || !!alt, cover && !alt ? "Describe the cover picture (alt text)" : "Cover picture described"],
+      [tags.length > 0, tags.length ? `${tags.length} tag${tags.length === 1 ? "" : "s"}` : "No tags yet: tags group posts and get their own page"],
+      [/^##\s/m.test(body), /^##\s/m.test(body) ? "Has sections (## headings)" : "Add a few ## headings, they help readers and Google"],
+      [words >= 300, `${words} words` + (words < 300 ? " (short posts rank worse; 300+ is a good start)" : `, about ${Math.max(1, Math.round(words / 200))} min read`)],
+      [noAlt === 0, noAlt ? `${noAlt} picture${noAlt === 1 ? "" : "s"} in the text without a description: ![describe it](…)` : (imgs.length ? "All pictures in the text are described" : "No pictures in the text")],
+      [/\]\(\//.test(body.replace(/!\[[^\]]*\]\([^)]*\)/g, "")), /\]\(\//.test(body.replace(/!\[[^\]]*\]\([^)]*\)/g, "")) ? "Links to other pages on the site" : "Link to at least one page on the site (e.g. /make or another post)"],
+      [slug.length <= 60 && !/\d{4}/.test(slug), slug ? `Address /blog/${slug}` : "Address is made from the title"],
+    ];
+    $("#postSeoChecks").replaceChildren(...checks.map(([ok, t]) => h("li", { class: ok ? "" : "warn" }, t)));
+    const good = checks.filter(c => c[0]).length;
+    $("#postSeoScore").textContent = `${good} of ${checks.length} look good`;
+    $("#serpUrl").textContent = `${location.host} › blog › ${slug || "…"}`;
+    $("#serpTitle").textContent = (shown || "Title") + " – " + (document.title.split(/[–-]/).pop().trim() || "Blog");
+    const desc = ex || body.replace(/[#>*_`]|!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\s+/g, " ").trim();
+    $("#serpDesc").textContent = desc.length > 160 ? desc.slice(0, 157).replace(/\s+\S*$/, "") + " …" : desc;
+    $("#postTitleCount").textContent = title ? `${title.length}` : "";
+    $("#postExcerptCount").textContent = ex ? `· ${ex.length}` : "";
+    $("#postSeoTitleCount").textContent = seoTitle ? `· ${seoTitle.length}` : "";
+    const c = $("#postCover").value.trim();
+    $("#postCoverImg").hidden = !c; if (c) { $("#postCoverImg").src = c; $("#postCoverImg").alt = alt; }
+    $("#postCoverRemove").hidden = !c;
+  }
   let ppt;
   function postPreview() {
+    seoCheck();
     clearTimeout(ppt);
     ppt = setTimeout(async () => {
       const d = await post("/api/admin/markdown", { body: $("#postBody").value }).catch(() => null);
-      if (d) $("#postPreview").innerHTML = `<h1 style="font:800 32px/1.1 var(--display);margin:0 0 12px">${$("#postTitle").value.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]))}</h1>` + d.html;
+      const tags = $("#postTags").value.split(",").map(s => s.trim()).filter(Boolean);
+      const cover = $("#postCover").value.trim();
+      if (d) $("#postPreview").innerHTML = `<h1 style="font:800 32px/1.1 var(--display);margin:0 0 12px">${escH($("#postTitle").value)}</h1>`
+        + (tags.length ? `<p class="muted small">${tags.map(t => "#" + escH(t)).join(" ")}</p>` : "")
+        + (cover ? `<img class="cover" src="${escH(cover)}" alt="${escH($("#postCoverAlt").value)}">` : "") + d.html;
     }, 250);
   }
-  for (const id of ["#postBody", "#postTitle"]) $(id).addEventListener("input", postPreview);
-  const postForm = (status) => ({ title: $("#postTitle").value, slug: $("#postSlug").value || undefined, excerpt: $("#postExcerpt").value, cover: $("#postCover").value, body: $("#postBody").value, ...(status ? { status } : {}) });
+  for (const id of ["#postBody", "#postTitle", "#postExcerpt", "#postTags", "#postCover", "#postCoverAlt", "#postSeoTitle", "#postSlug"]) $(id).addEventListener("input", postPreview);
+  const postForm = (status) => ({ title: $("#postTitle").value, slug: $("#postSlug").value || undefined, excerpt: $("#postExcerpt").value, cover: $("#postCover").value, coverAlt: $("#postCoverAlt").value,
+    seoTitle: $("#postSeoTitle").value, tags: $("#postTags").value, body: $("#postBody").value, ...(status ? { status } : {}) });
   async function savePost(status) {
     const d = post_ ? await post(`/api/admin/posts/${post_.id}`, postForm(status), "PUT") : await post("/api/admin/posts", postForm(status));
     edit(d.post); loadBlog(); return d.post;

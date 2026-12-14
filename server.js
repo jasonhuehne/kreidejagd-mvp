@@ -27,6 +27,7 @@ const { createMailer, createSender } = require("./lib/mail");
 const { createAccount } = require("./lib/account");
 const { createLegal, legalInfo, ORDER: LEGAL_ORDER } = require("./lib/legal");
 const { createComms, slugify } = require("./lib/comms");
+const blog = require("./lib/blog");
 const { createJams } = require("./lib/jams");
 const { createAnnouncements } = require("./lib/announcements");
 const auditLog = require("./lib/audit");
@@ -163,6 +164,7 @@ function tellOwner(game, what, note = "") {
 }
 const jams = createJams({ store, audit: mod.audit, slugify, tagMaxChars: COMMUNITY.tagMaxChars }); // Game Jams über Tags (lib/jams.js)
 const announcements = createAnnouncements({ store, audit: mod.audit }); // Ankündigungs-Banner unter der Navigation (lib/announcements.js)
+const blogMedia = blog.createBlogMedia({ dataDir: CONFIG.dataDir });
 const comms = createComms({ store, sender: createSender({ siteName: CONFIG.siteName, log: (s) => log.always(s) }), siteName: CONFIG.siteName, audit: mod.audit, log });
 const legal = createLegal({ siteName: CONFIG.siteName, gamesOrigin: CONFIG.gamesOrigin, info: legalInfo(process.env) });
 if (process.env.NODE_ENV === "production") {
@@ -196,8 +198,8 @@ function readBody(req, limit) {
     req.on("error", reject);
   });
 }
-async function readJson(req) {
-  try { return JSON.parse((await readBody(req, 64 * 1024)).toString("utf8") || "{}"); } catch { return {}; }
+async function readJson(req, limit = 64 * 1024) {
+  try { return JSON.parse((await readBody(req, limit)).toString("utf8") || "{}"); } catch { return {}; }
 }
 
 function baseUrl(req) {
@@ -330,6 +332,7 @@ function sitemapEntries(req) {
   const posts = comms.published();
   out.push({ loc: `${base}/blog` });
   for (const p of posts) out.push({ loc: `${base}/blog/${p.slug}`, lastmod: p.updatedAt || p.publishedAt });
+  for (const [t, n] of blogTags(posts)) if (n >= 2) out.push({ loc: `${base}/blog/tag/${t}` }); // Tag-Seiten mit nur einem Artikel sind dünn (noindex)
   const js = jams.listPublic();
   if (js.length) out.push({ loc: `${base}/jams` });
   for (const j of js) out.push({ loc: `${base}/jams/${j.slug}` });
@@ -658,10 +661,10 @@ function serveStatic(req, res, rel, meta = null) {
 }
 
 // ---------- Serverseitig gerenderte Seiten (Blog, Abmelden) mit gemeinsamem Kopf und Fuß ----------
-function sendPage(req, res, { title, description = "", body, noindex = false, canonical = "", og = {}, status = 200, extraHead = "", headers = {} }) {
+function sendPage(req, res, { title, ogTitle = "", description = "", body, noindex = false, canonical = "", og = {}, status = 200, extraHead = "", headers = {} }) {
   const desc = description ? `<meta name="description" content="${esc(description)}">` : "";
-  const ogTags = Object.entries({ "og:site_name": CONFIG.siteName, "og:title": title, ...(description ? { "og:description": description } : {}), ...og })
-    .map(([k, v]) => `<meta property="${esc(k)}" content="${esc(v)}">`).join("");
+  const ogTags = Object.entries({ "og:site_name": CONFIG.siteName, "og:title": ogTitle || title, ...(description ? { "og:description": description } : {}), ...og })
+    .map(([k, v]) => `<meta ${k.startsWith("twitter:") ? "name" : "property"}="${esc(k)}" content="${esc(v)}">`).join("");
   const html = `<!doctype html><html lang="en"${BETA ? ' data-beta="1"' : ""}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)} – ${esc(CONFIG.siteName)}</title>${desc}${noindex ? '<meta name="robots" content="noindex">' : ""}${canonical ? `<link rel="canonical" href="${esc(canonical)}">` : ""}${ogTags}
 <link rel="icon" href="/img/mark.svg"><link rel="stylesheet" href="/style.css">
@@ -673,38 +676,68 @@ function sendPage(req, res, { title, description = "", body, noindex = false, ca
 }
 const BLOG_CSS = `<style>
 .blog-head{margin:28px 0 26px}.blog-head h1{margin:8px 0 6px}
-.posts{display:grid;gap:16px;margin-bottom:48px}.post-card{display:block;text-decoration:none;padding:22px 24px}.post-card:hover{border-color:var(--line-strong);color:inherit}
+.posts{display:grid;gap:16px;margin-bottom:48px}.post-card{display:grid;grid-template-columns:1fr;gap:0;text-decoration:none;padding:0;overflow:hidden}.post-card:hover{border-color:var(--line-strong);color:inherit}
+.post-card .pc-text{padding:20px 24px}.post-card .pc-img{display:block;width:100%;aspect-ratio:2/1;object-fit:cover;background:var(--sunk);border-bottom:1px solid var(--line)}
+@media (min-width:700px){.post-card.has-img{grid-template-columns:260px 1fr}.post-card.has-img .pc-img{align-self:center;margin-left:16px;border:1px solid var(--line);border-radius:var(--radius-sm)}}
 .post-card h2{margin:4px 0 6px;font:700 24px/1.2 var(--display);letter-spacing:-.01em}.post-card p{margin:0;color:var(--muted)}.post-date{color:var(--faint);font-size:14px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0;padding:0;list-style:none}.tags a,.tags span{display:inline-block;font-size:13px;padding:3px 10px;border-radius:999px;background:var(--signal-soft);color:var(--signal-deep);text-decoration:none}.tags a:hover{background:var(--signal);color:#fff}.tags a.on{background:var(--signal);color:#fff}
 article.post{margin:28px auto 56px}article.post h1{font:800 42px/1.1 var(--display);letter-spacing:-.02em;margin:10px 0 10px}
+article.post .cover{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--line);margin:18px 0 8px}
 article.post .body{font-size:17.5px;line-height:1.7}article.post .body h2{font:700 27px/1.25 var(--display);margin:36px 0 10px}article.post .body h3{font:700 21px/1.3 var(--display);margin:28px 0 8px}
-article.post .body img{max-width:100%;border-radius:var(--radius);border:1px solid var(--line)}article.post .body blockquote{margin:18px 0;padding:6px 18px;border-left:3px solid var(--signal);color:var(--muted)}
+article.post .body img{max-width:100%;height:auto;border-radius:var(--radius);border:1px solid var(--line)}article.post .body blockquote{margin:18px 0;padding:6px 18px;border-left:3px solid var(--signal);color:var(--muted)}
 article.post .body pre{background:var(--sunk);padding:14px;border-radius:var(--radius-sm);overflow-x:auto}article.post .body code{font-family:var(--mono);font-size:.9em}
 .post-foot{margin-top:40px;padding-top:20px;border-top:1px solid var(--line);display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.related{margin-top:36px}.related h2{font:700 22px/1.2 var(--display);margin:0 0 12px}.related .posts{margin-bottom:0}
 </style>`;
 const fmtDate = (t) => new Date(t).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
-function sendBlogIndex(req, res) {
-  const posts = comms.published();
-  const list = posts.length ? posts.map(p => `<a class="card post-card" href="/blog/${esc(p.slug)}"><span class="post-date">${fmtDate(p.publishedAt)}</span><h2>${esc(p.title)}</h2><p>${esc(comms.postExcerpt(p))}</p></a>`).join("")
-    : `<div class="card empty-state"><p class="muted">No posts yet. Check back soon.</p></div>`;
-  sendPage(req, res, { title: "Blog", description: `News, updates and stories from ${CONFIG.siteName}.`, canonical: `${appUrl(req)}/blog`, extraHead: BLOG_CSS,
-    body: `<div class="wrap narrow"><div class="blog-head"><h1>News and updates</h1><p class="muted">What's new on ${esc(CONFIG.siteName)}, tips for building games with AI, and games we love. <a href="/blog/rss.xml">RSS</a></p></div><div class="posts">${list}</div></div>` });
+const absUrl = (req, u) => (u && u.startsWith("/") ? appUrl(req) + u : u || "");
+// Tags aller veröffentlichten Artikel mit Anzahl, häufigste zuerst
+function blogTags(posts) {
+  const m = new Map();
+  for (const p of posts) for (const t of p.tags || []) m.set(t, (m.get(t) || 0) + 1);
+  return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
+const tagChips = (tags, active = "") => tags && tags.length ? `<ul class="tags">${tags.map(t => `<li><a href="/blog/tag/${esc(t)}"${t === active ? ' class="on" aria-current="page"' : ""} rel="tag">#${esc(blog.tagLabel(t))}</a></li>`).join("")}</ul>` : "";
+const postCard = (p, heading = "h2") => `<a class="card post-card${p.cover ? " has-img" : ""}" href="/blog/${esc(p.slug)}">${p.cover ? `<img class="pc-img" src="${esc(p.cover)}" alt="${esc(p.coverAlt || "")}" loading="lazy" decoding="async">` : ""}<div class="pc-text"><span class="post-date">${fmtDate(p.publishedAt)} · ${blog.readingMinutes(p.body)} min read</span><${heading}>${esc(p.title)}</${heading}><p>${esc(comms.postExcerpt(p))}</p>${(p.tags || []).length ? `<div class="tags">${p.tags.map(t => `<span>#${esc(blog.tagLabel(t))}</span>`).join("")}</div>` : ""}</div></a>`;
+function sendBlogIndex(req, res, tag = "") {
+  const all = comms.published();
+  const posts = tag ? all.filter(p => (p.tags || []).includes(tag)) : all;
+  if (tag && !posts.length) return sendPage(req, res, { status: 404, title: "Tag not found", noindex: true, body: `<div class="wrap narrow error-page"><img class="error-mascot" src="/img/mascot-sad.svg" alt="" width="112" height="112"><h1>No posts with this tag</h1><p class="muted">Maybe it was renamed.</p><div class="row error-actions"><a class="btn primary" href="/blog">All posts</a></div></div>` });
+  const list = posts.length ? posts.map(p => postCard(p)).join("") : `<div class="card empty-state"><p class="muted">No posts yet. Check back soon.</p></div>`;
+  const tags = blogTags(all).map(([t]) => t);
+  const base = appUrl(req), url = tag ? `${base}/blog/tag/${tag}` : `${base}/blog`;
+  const label = tag ? blog.tagLabel(tag) : "";
+  const title = tag ? `Posts about ${label}` : "Blog";
+  const description = tag ? `Blog posts about ${label} on ${CONFIG.siteName}: tips and ideas for making multiplayer browser games with AI.` : `News, updates and stories from ${CONFIG.siteName}. Tips for making multiplayer browser games with AI, game ideas and what's new.`;
+  const ld = seo.jsonLd({ "@context": "https://schema.org", "@type": tag ? "CollectionPage" : "Blog", name: tag ? `${CONFIG.siteName} blog: ${label}` : `${CONFIG.siteName} blog`, url, description,
+    blogPost: posts.slice(0, 20).map(p => ({ "@type": "BlogPosting", headline: p.title, url: `${base}/blog/${p.slug}`, datePublished: new Date(p.publishedAt).toISOString() })) });
+  sendPage(req, res, { title, description, canonical: url, noindex: !!tag && posts.length < 2, extraHead: BLOG_CSS + ld, og: { "og:url": url },
+    body: `<div class="wrap narrow"><div class="blog-head">${tag ? `<a class="post-date" href="/blog">← All posts</a>` : ""}<h1>${tag ? `#${esc(label)}` : "News and updates"}</h1><p class="muted">${tag ? `${posts.length} post${posts.length === 1 ? "" : "s"} about ${esc(label)}.` : `What's new on ${esc(CONFIG.siteName)}, tips for building games with AI, and games we love.`} <a href="/blog/rss.xml">RSS</a></p>${tagChips(tags, tag)}</div><div class="posts">${list}</div></div>` });
 }
 function sendPost(req, res, slug) {
   const p = store.postBySlug(slug);
   if (!p || p.status !== "published") return sendPage(req, res, { status: 404, title: "Post not found", noindex: true, body: `<div class="wrap narrow error-page"><img class="error-mascot" src="/img/mascot-sad.svg" alt="" width="112" height="112"><h1>Post not found</h1><p class="muted">This post doesn't exist (anymore).</p><div class="row error-actions"><a class="btn primary" href="/blog">Back to the blog</a></div></div>` });
-  const url = `${appUrl(req)}/blog/${p.slug}`;
-  const cover = p.cover ? (p.cover.startsWith("/") ? appUrl(req) + p.cover : p.cover) : "";
-  sendPage(req, res, { title: p.title, description: comms.postExcerpt(p), canonical: url,
-    extraHead: BLOG_CSS + seo.postLd({ base: appUrl(req), site: CONFIG.siteName, url, title: p.title, description: comms.postExcerpt(p), image: cover, published: p.publishedAt, updated: p.updatedAt }),
-    og: { "og:type": "article", "og:url": url, "article:published_time": new Date(p.publishedAt).toISOString(), ...(p.cover ? { "og:image": p.cover.startsWith("/") ? appUrl(req) + p.cover : p.cover } : {}) },
-    body: `<div class="wrap narrow"><article class="post"><a class="post-date" href="/blog">← Blog</a> <span class="post-date">· ${fmtDate(p.publishedAt)}</span><h1>${esc(p.title)}</h1>
-${p.cover ? `<p><img src="${esc(p.cover)}" alt="" style="max-width:100%;border-radius:12px"></p>` : ""}<div class="body">${markdown.render(p.body)}</div>
-<div class="post-foot"><span class="muted">Want updates by email?</span><a class="btn small" href="/account#email">Get the newsletter</a><a class="btn small ghost" href="/blog/rss.xml">RSS</a></div></article></div>` });
+  const base = appUrl(req), url = `${base}/blog/${p.slug}`;
+  const cover = absUrl(req, p.cover), desc = comms.postExcerpt(p), tags = p.tags || [], mins = blog.readingMinutes(p.body);
+  const ld = seo.postLd({ base, site: CONFIG.siteName, url, title: p.title, description: desc, image: cover, published: p.publishedAt, updated: p.updatedAt, tags: tags.map(blog.tagLabel), words: blog.words(p.body) })
+    + seo.jsonLd({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Blog", item: `${base}/blog` },
+      ...(tags[0] ? [{ "@type": "ListItem", position: 2, name: blog.tagLabel(tags[0]), item: `${base}/blog/tag/${tags[0]}` }] : []),
+      { "@type": "ListItem", position: tags[0] ? 3 : 2, name: p.title, item: url }] });
+  const og = { "og:type": "article", "og:url": url, "article:published_time": new Date(p.publishedAt).toISOString(), ...(p.updatedAt ? { "article:modified_time": new Date(p.updatedAt).toISOString() } : {}),
+    "twitter:card": cover ? "summary_large_image" : "summary", ...(cover ? { "og:image": cover, "twitter:image": cover, ...(p.coverAlt ? { "og:image:alt": p.coverAlt } : {}) } : {}) };
+  const tagMeta = tags.map(t => `<meta property="article:tag" content="${esc(blog.tagLabel(t))}">`).join("");
+  const rel = blog.related(p, comms.published());
+  sendPage(req, res, { title: p.seoTitle || p.title, ogTitle: p.title, description: desc, canonical: url, extraHead: BLOG_CSS + tagMeta + ld, og,
+    body: `<div class="wrap narrow"><article class="post"><a class="post-date" href="/blog">← Blog</a> <span class="post-date">· <time datetime="${new Date(p.publishedAt).toISOString()}">${fmtDate(p.publishedAt)}</time> · ${mins} min read</span><h1>${esc(p.title)}</h1>${tagChips(tags)}
+${p.cover ? `<img class="cover" src="${esc(p.cover)}" alt="${esc(p.coverAlt || "")}" fetchpriority="high">` : ""}<div class="body">${markdown.render(p.body, { lazy: true })}</div>
+<div class="post-foot"><span class="muted">Want updates by email?</span><a class="btn small" href="/account#email">Get the newsletter</a><a class="btn small ghost" href="/blog/rss.xml">RSS</a></div>
+${rel.length ? `<nav class="related" aria-label="More posts"><h2>Keep reading</h2><div class="posts">${rel.map(r => postCard(r, "h3")).join("")}</div></nav>` : ""}</article></div>` });
 }
 function sendRss(req, res) {
   const base = appUrl(req);
   const x = (s) => esc(s);
-  const items = comms.published().slice(0, 30).map(p => `<item><title>${x(p.title)}</title><link>${x(base)}/blog/${x(p.slug)}</link><guid>${x(base)}/blog/${x(p.slug)}</guid><pubDate>${new Date(p.publishedAt).toUTCString()}</pubDate><description>${x(comms.postExcerpt(p))}</description></item>`).join("");
+  const items = comms.published().slice(0, 30).map(p => `<item><title>${x(p.title)}</title><link>${x(base)}/blog/${x(p.slug)}</link><guid>${x(base)}/blog/${x(p.slug)}</guid><pubDate>${new Date(p.publishedAt).toUTCString()}</pubDate>${(p.tags || []).map(t => `<category>${x(blog.tagLabel(t))}</category>`).join("")}<description>${x(comms.postExcerpt(p))}</description>${p.cover ? `<enclosure url="${x(absUrl(req, p.cover))}" type="${/\.png$/i.test(p.cover) ? "image/png" : /\.webp$/i.test(p.cover) ? "image/webp" : "image/jpeg"}" length="0"/>` : ""}</item>`).join("");
   res.writeHead(200, { "content-type": "application/rss+xml; charset=utf-8", "cache-control": "no-cache" });
   res.end(`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>${x(CONFIG.siteName)} blog</title><link>${x(base)}/blog</link><description>News and updates from ${x(CONFIG.siteName)}</description>${items}</channel></rss>`);
 }
@@ -945,13 +978,21 @@ async function handleAdmin(req, res, p, admin, url) {
     }
     // ----- Blog -----
     if (p === "/api/admin/posts" && req.method === "GET") return json(res, 200, { posts: store.allPosts() });
-    if (p === "/api/admin/posts" && req.method === "POST") return json(res, 201, { post: comms.savePost(admin, await readJson(req)) });
+    if (p === "/api/admin/posts" && req.method === "POST") return json(res, 201, { post: comms.savePost(admin, await readJson(req, 512 * 1024)) });
+    // .md-Datei einlesen: Felder (Titel, Slug, Summary, Tags, Cover …) und Text zurück, gespeichert wird erst im Editor
+    if (p === "/api/admin/posts/import" && req.method === "POST") return json(res, 200, { fields: blog.parseMarkdownFile((await readJson(req, 512 * 1024)).markdown) });
+    // Bild für den Blog hochladen (Cover oder im Text): Bilddatei als Body, Antwort { url }
+    if (p === "/api/admin/blog/media" && req.method === "POST") {
+      let img;
+      try { img = await readBody(req, blog.MEDIA_MAX_BYTES + 1024); } catch (e) { if (e.status === 413) return fail(res, 413, `The picture can be at most ${blog.MEDIA_MAX_BYTES / 1048576} MB.`); throw e; }
+      try { const m = blogMedia.save(img); mod.audit(admin.email, "post-media", m.file, `${Math.round(m.bytes / 1024)} KB`); return json(res, 201, m); } catch (e) { return fail(res, e.status || 400, e.message); }
+    }
     if (p === "/api/admin/markdown" && req.method === "POST") return json(res, 200, { html: markdown.render(String((await readJson(req)).body || "")) });
     const pm = p.match(/^\/api\/admin\/posts\/(p_[a-f0-9]+)(\/newsletter)?$/);
     if (pm) {
       const post = store.postById(pm[1]);
       if (!post) return fail(res, 404, "Post not found.");
-      if (!pm[2] && req.method === "PUT") return json(res, 200, { post: comms.savePost(admin, await readJson(req), post) });
+      if (!pm[2] && req.method === "PUT") return json(res, 200, { post: comms.savePost(admin, await readJson(req, 512 * 1024), post) });
       if (!pm[2] && req.method === "DELETE") { comms.deletePost(admin, post); return json(res, 200, { ok: true }); }
       if (pm[2] && req.method === "POST") return json(res, 201, { campaign: comms.campaignFromPost(admin, post, appUrl(req)) });
     }
@@ -1304,6 +1345,15 @@ async function handle(req, res) {
   if (p === "/blog/rss.xml" && req.method === "GET") return sendRss(req, res);
   if (p === "/robots.txt" && req.method === "GET") { res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" }); return res.end(seo.robots(appUrl(req))); }
   if (p === "/sitemap.xml" && req.method === "GET") { res.writeHead(200, { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" }); return res.end(seo.sitemap(sitemapEntries(req))); }
+  const btm = p.match(/^\/blog\/tag\/([a-z0-9-]{1,24})\/?$/);
+  if (btm && req.method === "GET") return sendBlogIndex(req, res, btm[1]);
+  const bmm = p.match(/^\/blog-media\/([a-z0-9.]{1,40})$/);
+  if (bmm && (req.method === "GET" || req.method === "HEAD")) {
+    const img = blogMedia.read(bmm[1]);
+    if (!img) { res.writeHead(404, { "content-type": "text/plain" }); return res.end("Not found"); }
+    res.writeHead(200, { "content-type": img.type, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff", "content-length": img.data.length });
+    return res.end(req.method === "HEAD" ? undefined : img.data);
+  }
   const bm = p.match(/^\/blog(?:\/([a-z0-9-]{1,80}))?\/?$/);
   if (bm && req.method === "GET") return bm[1] ? sendPost(req, res, bm[1]) : sendBlogIndex(req, res);
 
