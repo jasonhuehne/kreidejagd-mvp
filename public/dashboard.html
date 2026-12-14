@@ -256,7 +256,7 @@ const num = (n) => Number(n || 0).toLocaleString("en-US");
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { ...H, ...(opts.headers || {}) } });
-  if (r.status === 401) { if (!document.documentElement.dataset.signingOut) location.href = "/login"; throw new Error("not signed in"); }
+  if (r.status === 401) { if (!document.documentElement.dataset.signingOut) location.href = UI.loginUrl(); throw new Error("not signed in"); }
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(d.error || "That didn't work. Please try again."), { status: r.status });
   return d;

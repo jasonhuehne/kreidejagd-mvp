@@ -258,7 +258,8 @@ function subdomainOf(req) {
 const isAdmin = (user) => !!user && (CONFIG.adminEmails.includes(user.email) || (CONFIG.devMode && user.role === "admin"));
 
 // Nach dem Login zurück zur Seite, von der man kam (nur eigene Seiten, z. B. /neu)
-const safeNext = (n) => (typeof n === "string" && (/^\/[a-z0-9-]*$/.test(n) || /^\/dashboard\?welcome(=[a-z]+)?$/.test(n) || /^\/connect\?req=[A-Za-z0-9_-]{10,64}$/.test(n) || /^\/(games\/[a-z0-9-]{1,30}|u\/[A-Za-z0-9_]{1,20})(#comments)?$/.test(n)) ? n : null);
+const safeNext = (n) => (typeof n === "string" && (/^\/[a-z0-9-]*(#[a-z0-9-]{1,30})?$/.test(n) || /^\/dashboard\?welcome(=[a-z]+)?$/.test(n) || /^\/connect\?req=[A-Za-z0-9_-]{10,64}$/.test(n) || /^\/(games\/[a-z0-9-]{1,30}|u\/[A-Za-z0-9_]{1,20})(#comments)?$/.test(n)
+  || /^\/(blog|jams|legal)\/[a-z0-9-]{1,80}$/.test(n) || /^\/games\/[a-z0-9-]{1,30}\/edit$/.test(n)) ? n : null); // Rückweg nach dem Anmelden (keine Sackgassen)
 
 // Einfaches Zählfenster gegen Missbrauch (pro Schlüssel, z. B. IP oder Nutzer)
 const windows = new Map();
