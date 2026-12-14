@@ -13,6 +13,7 @@ const { createGoogleLogin } = require("./lib/google");
 const { attachRelay, cleanText, isOffensive } = require("./lib/relay");
 const QR = require("./public/qr.js");
 const { createLeaderboards } = require("./lib/leaderboard");
+const { createScoring } = require("./lib/scoring");
 const { sanitizeUi } = require("./lib/ui-config");
 const { detectBlocks, classifyGame, uiForBlocks } = require("./lib/blocks");
 const gameSettings = require("./lib/game-settings");
@@ -285,8 +286,10 @@ function lbSecret() {
   try { fs.mkdirSync(CONFIG.dataDir, { recursive: true }); fs.writeFileSync(f, s, { mode: 0o600 }); } catch {}
   return s;
 }
+// Punkte-Regeln: Server zählt Punkte aus Ereignissen des Spiels (lib/scoring.js, Game setting lbPoints)
+const scoring = createScoring({ rulesFor: (gameId) => { const g = store.gameById(gameId); return g ? gameSettings.leaderboardRules(settingsOfGame(g)).points : null; } });
 const leaderboards = createLeaderboards({
-  store, limitsFor: gameLimits, secret: lbSecret(),
+  store, limitsFor: gameLimits, secret: lbSecret(), scoring,
   // Game settings: Wertung, automatischer Neustart, erlaubter Bereich (lib/game-settings.js)
   rulesFor: (gameId) => { const g = store.gameById(gameId); return g ? gameSettings.leaderboardRules(settingsOfGame(g)) : {}; },
   cleanName: (n, max) => {
@@ -2009,6 +2012,23 @@ async function handle(req, res) {
     if (!blocksOf(game).includes("leaderboard")) return json(res, 403, { error: "This game doesn't use a leaderboard. Upload a version that calls Multiplayer.leaderboard()." }, cors);
     if (!allow(`lbrun:${ip}`, 60, 60 * 1000)) return json(res, 429, { error: "Too many requests." }, cors);
     return json(res, 200, { run: leaderboards.run(game.id) }, cors);
+  }
+  // ----- Ereignisse für die Punkte-Regeln (vom SDK, lb.event): /g/<id>/_lbev, Body { run, events: { star: 3 } } -----
+  const lbe = p.match(/^\/g\/([a-z0-9-]+)(?:\/~([a-z0-9]{1,64}))?\/_lbev$/);
+  if (lbe) {
+    const cors = { "access-control-allow-origin": "*", "access-control-allow-methods": "POST", "access-control-allow-headers": "content-type" };
+    if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
+    if (req.method !== "POST") return json(res, 405, { error: "Method not allowed." }, cors);
+    const found = findGame(lbe[1]), game = found && found.game;
+    if (!game || mod.settings().killSwitch || mod.offlineReason(game) || !accessOk(game, lbe[2])) return json(res, 404, { error: "This game doesn't exist (anymore)." }, cors);
+    if (!blocksOf(game).includes("leaderboard")) return json(res, 403, { error: "This game doesn't use a leaderboard. Upload a version that calls Multiplayer.leaderboard()." }, cors);
+    if (!allow(`lbev:${ip}`, 240, 60 * 1000)) return json(res, 429, { error: "Too many events. Send them together (the SDK does this)." }, cors);
+    try {
+      const b = await readJson(req);
+      const d = leaderboards.verifyRun(game.id, b.run);
+      const r = scoring.events(game.id, d, b.events);
+      return json(res, r.error ? 400 : 200, r.error ? { error: r.error } : r, cors);
+    } catch (e) { if (e.status) return json(res, e.status, { error: e.message }, cors); throw e; }
   }
   // ----- Bestenliste eines Spiels (vom Spiel aus, ohne Account): /g/<id>/_lb/<board> -----
   // Spiele laufen in der Sandbox (Origin "null"), deshalb CORS für alle; ohne Cookies, nur öffentliche Daten.
