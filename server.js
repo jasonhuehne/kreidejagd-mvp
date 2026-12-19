@@ -509,7 +509,9 @@ function gamePage(g, req, me) {
     by: owner && owner.handle && !owner.blocked ? owner.handle : null, byAvatar: avatars.url(owner), pro: v.pro, ...(owner && owner.official && owner.handle && !owner.blocked ? { official: true } : {}),
     following: inbox.isFollowing(me, { gameId: g.id }), followers: inbox.followerCount({ gameId: g.id }),
     ...community.likeInfo(g.id, me), comments: v.comments, commentsOff: v.commentsOff, ...(v.makeOwn ? { make: makeUrl(g, req) } : {}),
-    viewer: me ? { signedIn: true, handle: me.handle || null, mine, admin: isAdmin(me), canComment: !v.commentsOff || mine || isAdmin(me) } : { signedIn: false },
+    // newcomer: angemeldet, aber noch kein eigenes Spiel. Nur dann (oder abgemeldet) zeigt die Spielseite den Hinweis
+    // "You made a game? We put it online." (Jason 2026-12-19)
+    viewer: me ? { signedIn: true, handle: me.handle || null, mine, admin: isAdmin(me), canComment: !v.commentsOff || mine || isAdmin(me), newcomer: store.gamesByOwner(me.id).length === 0 } : { signedIn: false, newcomer: true },
     ...(mine || (me && isAdmin(me)) ? { notice: g.visibility === "private" ? "private" : g.visibility !== "public" ? "unlisted" : (mod.offlineReason(g) || null) } : {}),
     limits: { commentMaxChars: COMMUNITY.commentMaxChars },
   };

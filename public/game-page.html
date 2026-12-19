@@ -76,7 +76,7 @@
   <section class="gp" id="gp" aria-busy="true">
     <div class="page-cover" id="cover"><img alt=""></div>
     <div>
-      <a class="make-strip" id="make" hidden><span class="spark" aria-hidden="true">✦</span><span><b>Make your own</b> multiplayer game, online with one prompt</span><span class="go" aria-hidden="true">→</span></a>
+      <a class="make-strip" id="make" hidden><span class="spark" aria-hidden="true">✦</span><span><b>Make one like this</b> with your AI. We put it online.</span><span class="go" aria-hidden="true">→</span></a>
       <h1 id="title">…</h1>
       <div class="by" id="by"></div>
       <div class="gtags" id="tags"></div>
@@ -148,7 +148,9 @@ async function load() {
   $("#tags").replaceChildren(...UI.typeTag(G), ...(G.tags || []).map((t) => { const j = (G.jams || []).find((x) => x.tag === t);
     return j ? UI.el("a", { class: "gtag jam", href: "/jams/" + j.slug, title: "Entry in the game jam “" + j.title + "”", textContent: t + " · jam entry" }) : UI.el("a", { class: "gtag", href: "/discover?tag=" + encodeURIComponent(t), title: "More games tagged #" + t, textContent: t }); }));
   $("#play").href = G.url;
-  $("#make").hidden = !G.make; if (G.make) $("#make").href = G.make;
+  // Nur für Abgemeldete und neue Nutzer ohne eigenes Spiel (Jason 2026-12-19); Ersteller kennen den Weg schon
+  const showMake = G.make && G.viewer && G.viewer.newcomer;
+  $("#make").hidden = !showMake; if (showMake) $("#make").href = G.make;
   $("#reportGame").href = "/report?game=" + G.id;
   renderLike(); renderFollow();
   $("#stats").replaceChildren(
