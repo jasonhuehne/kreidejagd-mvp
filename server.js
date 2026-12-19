@@ -259,7 +259,7 @@ function subdomainOf(req) {
 // Admin: in Produktion nur über ADMIN_EMAILS. Lokal zusätzlich der erste Account (role "admin").
 const isAdmin = (user) => !!user && (CONFIG.adminEmails.includes(user.email) || (CONFIG.devMode && user.role === "admin"));
 
-// Nach dem Login zurück zur Seite, von der man kam (nur eigene Seiten, z. B. /neu)
+// Nach dem Login zurück zur Seite, von der man kam (nur eigene Seiten, z. B. /publish)
 const safeNext = (n) => (typeof n === "string" && (/^\/[a-z0-9-]*(#[a-z0-9-]{1,30})?$/.test(n) || /^\/dashboard\?welcome(=[a-z]+)?$/.test(n) || /^\/connect\?req=[A-Za-z0-9_-]{10,64}$/.test(n) || /^\/(games\/[a-z0-9-]{1,30}|u\/[A-Za-z0-9_]{1,20})(#comments)?$/.test(n)
   || /^\/(blog|jams|legal)\/[a-z0-9-]{1,80}$/.test(n) || /^\/games\/[a-z0-9-]{1,30}\/edit$/.test(n)) ? n : null); // Rückweg nach dem Anmelden (keine Sackgassen)
 
@@ -649,8 +649,9 @@ function sendErrorPage(req, res, status, { text, title } = {}) {
 
 // Beta-Modus: <html data-beta="1">, damit Stylesheet und ui.js Pro-Stellen und Grenzen ausblenden (lib/beta.js)
 // <!--pro-->…<!--/pro--> (Preise, Planvergleich, Pro-Hinweise) fällt in der Beta ganz aus dem HTML, nicht nur aus der Ansicht.
+// <!--limits-->…<!--/limits--> (Zahlen zu Grenzen, z. B. auf /developers) fällt in der Beta ebenfalls weg; der Guide für die KI behält sie.
 // Umgekehrt steht Beta-Inhalt als Kommentar <!--beta: … :beta--> im HTML: ohne Beta unsichtbar, in der Beta ausgepackt.
-const betaAttr = (html) => BETA ? html.replace('<html lang="en">', '<html lang="en" data-beta="1">').replace(/<!--pro-->[\s\S]*?<!--\/pro-->/g, "").replace(/<!--beta:([\s\S]*?):beta-->/g, "$1") : html;
+const betaAttr = (html) => BETA ? html.replace('<html lang="en">', '<html lang="en" data-beta="1">').replace(/<!--limits-->[\s\S]*?<!--\/limits-->/g, "").replace(/<!--pro-->[\s\S]*?<!--\/pro-->/g, "").replace(/<!--beta:([\s\S]*?):beta-->/g, "$1") : html;
 // Gemeinsamer Kopf und Fuß aller Plattform-Seiten (eine Quelle, damit Navigation und Links überall gleich sind)
 const PARTIALS = { header: fs.readFileSync(path.join(__dirname, "views", "header.html"), "utf8"), footer: fs.readFileSync(path.join(__dirname, "views", "footer.html"), "utf8") };
 
@@ -1335,7 +1336,7 @@ async function handle(req, res) {
   }
 
   // Hübsche Pfade für die Plattform-Seiten
-  const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/new": "/new.html", "/connect": "/connect.html", "/publish": "/publish.html", "/account": "/account.html", "/make": "/make.html" };
+  const pages = { "/": "/index.html", "/login": "/login.html", "/dashboard": "/dashboard.html", "/discover": "/discover.html", "/admin": "/admin.html", "/developers": "/developers.html", "/report": "/report.html", "/connect": "/connect.html", "/publish": "/publish.html", "/account": "/account.html", "/make": "/make.html" };
   if (req.method === "GET" && pages[p]) return serveStatic(req, res, pages[p]);
   // Onboarding ist ein Overlay über dem Dashboard (Jason 2026-12-13). Alte Links /welcome?step=… öffnen es dort.
   if (req.method === "GET" && (p === "/welcome" || p === "/welcome.html")) {
@@ -1381,7 +1382,7 @@ async function handle(req, res) {
     return serveStatic(req, res, "/profile.html", { title: `@${pu.handle} – ${CONFIG.siteName}`, head: phead });
   }
   // Alte deutsche Pfade (frühere Links, Tests, Anleitung) leiten auf die englischen um
-  const OLD = { "/entdecken": "/discover", "/melden": "/report", "/neu": "/new", "/anleitung.md": "/guide.md" };
+  const OLD = { "/entdecken": "/discover", "/melden": "/report", "/neu": "/publish", "/new": "/publish", "/anleitung.md": "/guide.md" }; // /new: alte Einfüge-Seite, 2026-12-19 entfernt
   if (req.method === "GET" && OLD[p]) {
     const q = new URLSearchParams(url.search);
     if (q.has("spiel")) { q.set("game", q.get("spiel")); q.delete("spiel"); }
@@ -2277,7 +2278,7 @@ const relay = attachRelay(server, {
   blockedWords: () => mod.settings().blockedWords || [], // gleiche Wortliste wie bei der Upload-Prüfung, auch für Chat und Namen
   gameExists: (id, key) => {
     if (mod.settings().killSwitch) return false;
-    if (id === "_lokal") return CONFIG.devMode; // offener Test-Raum ohne Spiel (alte Demo /example-game.html) nur lokal
+    if (id === "_lokal") return CONFIG.devMode; // offener Test-Raum ohne Spiel, nur lokal
     const game = store.gameById(id);
     return !!game && !mod.offlineReason(game) && accessOk(game, key);
   },

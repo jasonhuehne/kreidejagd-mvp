@@ -27,7 +27,7 @@
   <div class="head">
     <div>
       <h1>Games people made in chat</h1>
-      <p class="muted">Open a game to see what it's about, then play. Like the ones you enjoy and tell the creator in the comments. Found one you love? <a href="/make">Make your own</a>.</p>
+      <p class="muted">Open a game to see what it's about, then play. Like the ones you enjoy and tell the creator in the comments. Built one yourself? <a href="/publish">Put it online</a>.</p>
     </div>
   </div>
   <div class="bar toolbar">
@@ -122,7 +122,7 @@ async function page(first) {
       grid.replaceChildren(UI.el("div", { class: "card empty-state", style: "grid-column: 1 / -1" },
         UI.el("img", { src: filtered ? "/img/mascot-think.svg" : "/img/mascot-sleep.svg", alt: "" }), UI.el("h2", { textContent: filtered ? "No games match" : "Nothing here yet" }),
         UI.el("p", { textContent: filtered ? "Try another tag or search, or make the game you're looking for." : "It's quiet in here. Be the first to put a game online." }),
-        UI.el("a", { class: "btn primary", href: "/make", textContent: "Make your own" })));
+        UI.el("a", { class: "btn primary", href: "/publish", textContent: "Put your game online" })));
       more.hidden = true;
       return;
     }

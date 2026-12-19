@@ -157,7 +157,7 @@
       <div class="bar">
         <a class="brand" target="_blank" rel="noopener"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" width="14" height="14" aria-hidden="true"><path fill="#1f2a22" d="M1 0h2v1h-2zM5 0h2v1h-2zM0 1h1v1h-1zM3 1h2v1h-2zM7 1h1v1h-1zM1 2h2v1h-2zM5 2h2v1h-2zM3 3h2v1h-2zM0 4h8v1h-8zM0 5h1v1h-1zM7 5h1v1h-1zM0 6h1v1h-1zM7 6h1v1h-1zM0 7h8v1h-8z"/><path fill="#b5e38f" d="M1 1h1v1h-1zM6 1h1v1h-1z"/><path fill="#56a758" d="M2 1h1v1h-1zM5 1h1v1h-1zM1 5h1v1h-1zM3 5h2v1h-2zM6 5h1v1h-1zM1 6h6v1h-6z"/><path fill="#3d8541" d="M3 2h2v1h-2z"/><path fill="#ffffff" d="M2 5h1v1h-1zM5 5h1v1h-1z"/></svg><span><span class="long">Hosted with </span><b class="name"></b></span></a>
         <span class="status" role="status" hidden></span>
-        <a class="make" target="_blank" rel="noopener" hidden>✦ Make your own</a>
+        <a class="make" target="_blank" rel="noopener" hidden>✦ Host your own game</a>
         <a class="page" target="_blank" rel="noopener" hidden>♥ Like</a>
         <a class="report" target="_blank" rel="noopener">Report</a>
         <button type="button" class="invite" hidden>Invite players</button>

@@ -3,7 +3,7 @@
 //    holt die Bauanleitung, veröffentlicht ein Spiel, listet und aktualisiert es.
 // 2. Das nach der Anleitung gebaute Beispielspiel "Rechenduell" läuft mit drei Spielern,
 //    auch wenn der Host mitten im Spiel geht.
-// 3. Die Einfüge-Seite /new (Weg ohne Connector) inklusive Login-Umweg.
+// 3. Die alte Einfüge-Seite /new leitet auf /publish um.
 // Start: node test/chat-upload.js
 "use strict";
 const { chromium } = require("playwright");
@@ -206,28 +206,13 @@ const textOf = (r) => r.content.map(c => c.text).join("\n");
     await shot(guest, "chat-upload-rechenduell.png");
     ok("Host geht mitten im Spiel, neuer Host macht weiter, Sieg bei 5");
 
-    // ---------- 3. Einfüge-Seite ohne Connector ----------
-    const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 }, deviceScaleFactor: SHOTS ? 2 : 1 });
-    const page = await ctx.newPage();
-    page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(BASE + "/new");
-    await page.fill("#html", "```html\n" + QUIZ + "\n```");
-    await page.waitForSelector("#login:not([hidden])");
-    await page.click("#login a");
-    await page.waitForURL(/\/login\?next=\/new/);
-    await page.fill("#email", "neu@example.com");
-    await page.click("#send");
-    await page.click("#devLink");
-    await page.click("#signin");
-    await page.waitForURL(/\/new$/);
-    assert.ok((await page.inputValue("#html")).includes("Rechenduell"), "eingefügter Code nach Login weg");
-    await shot(page, "chat-upload-neu.png");
-    await page.click("#go");
-    await page.waitForSelector("#done:not([hidden])");
-    const pasted = await page.getAttribute("#link", "href");
-    assert.match(pasted, /\/g\/[a-z0-9]+\/$/);
-    await shot(page, "chat-upload-neu-fertig.png");
-    ok("Einfüge-Seite: Login-Umweg behält den Code, Link " + pasted);
+    // ---------- 3. Alte Einfüge-Seite /new (2026-12-19 entfernt) leitet auf /publish um ----------
+    for (const old of ["/new", "/neu"]) {
+      const r = await fetch(BASE + old, { redirect: "manual" });
+      assert.equal(r.status, 301, old + " leitet nicht um");
+      assert.equal(r.headers.get("location"), "/publish");
+    }
+    ok("/new und /neu leiten auf /publish um");
 
     assert.deepEqual(errors, []);
     ok("keine JavaScript-Fehler");
