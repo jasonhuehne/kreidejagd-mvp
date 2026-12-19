@@ -39,6 +39,7 @@ const { ADDRESS_MIN, ADDRESS_MAX } = require("./lib/address");
 const { createCommunity, CommunityError, cleanMultiline } = require("./lib/community");
 const { createPerks } = require("./lib/perks");
 const { createCovers } = require("./lib/cover");
+const { createMedia } = require("./lib/media");
 const { createAvatars } = require("./lib/avatar");
 const { createInbox, InboxError } = require("./lib/inbox");
 const onboarding = require("./lib/onboarding");
@@ -328,6 +329,8 @@ const tellInbox = (fn) => { try { fn(); } catch (e) { log("inbox: " + e.message)
 // Pro-Vorteile: Boost auf Discover, Statistik, PRO-Abzeichen (lib/perks.js)
 const perks = createPerks({ store, limitsFor });
 const covers = createCovers({ store, dataDir: CONFIG.dataDir, log, localUrl: (g) => `http://127.0.0.1:${CONFIG.port}/g/${g.id}${keyPath(g)}/` });
+// Galerie der Spielseite (lib/media.js): Bilder und Videos, nur auf der Edit-Seite hochladbar
+const media = createMedia({ store, dataDir: CONFIG.dataDir });
 const coverUrl = (g) => g.cover && g.cover.file ? `/covers/${g.id}/${g.cover.file}` : null;
 // Info-Seite eines Spiels auf der Plattform (nicht das Spiel selbst)
 const pageUrl = (g, req) => `${appUrl(req)}/games/${g.address || g.id}`;
@@ -481,7 +484,7 @@ function gameView(g, req) {
     live: relay.gameStats(g.id),
     leaderboards: store.leaderboardNames(g.id).length,
     blocks, type: kindOf(g).type, typeReason: kindOf(g).reason, limits: limitsOfGame(g), settings: settingsOfGame(g),
-    page: pageUrl(g, req), cover: coverUrl(g), coverSource: g.cover ? g.cover.source : null, descriptionCustom: !!g.descriptionCustom,
+    page: pageUrl(g, req), cover: coverUrl(g), coverSource: g.cover ? g.cover.source : null, media: media.view(g), mediaLimits: { max: COMMUNITY.mediaMax, imageMaxBytes: COMMUNITY.mediaImageMaxBytes, videoMaxBytes: COMMUNITY.mediaVideoMaxBytes }, descriptionCustom: !!g.descriptionCustom,
     commentsOff: !!g.commentsOff, hideBanner: bannerOff(g), banner: showBanner(g), makeOwn: showMakeOwn(g), likes: Object.keys(store.likesOf(g.id)).length,
     comments: store.commentsForGame(g.id).filter(c => c.status === "visible").length,
     status: g.status || "active", statusBy: g.statusBy || null,
@@ -504,7 +507,7 @@ function gamePage(g, req, me) {
   const v = gameView(g, req), owner = store.userById(g.ownerId);
   const mine = !!me && me.id === g.ownerId;
   return {
-    id: v.id, title: v.title, description: v.description || "", tags: v.tags, visibility: v.visibility, url: v.url, page: v.page, cover: v.cover, type: v.type, typeReason: v.typeReason, status: v.status,
+    id: v.id, title: v.title, description: v.description || "", tags: v.tags, visibility: v.visibility, url: v.url, page: v.page, cover: v.cover, media: v.media, type: v.type, typeReason: v.typeReason, status: v.status,
     uses: v.blocks.map(b => BLOCK_LABELS[b] || b), jams: v.jams, external: externalHosts(g), views: v.views, live: v.live, createdAt: v.createdAt, updatedAt: v.updatedAt,
     by: owner && owner.handle && !owner.blocked ? owner.handle : null, byAvatar: avatars.url(owner), pro: v.pro, ...(owner && owner.official && owner.handle && !owner.blocked ? { official: true } : {}),
     following: inbox.isFollowing(me, { gameId: g.id }), followers: inbox.followerCount({ gameId: g.id }),
@@ -1633,6 +1636,25 @@ async function handle(req, res) {
     res.writeHead(200, { "content-type": img.type, "cache-control": "public, max-age=86400", "content-security-policy": "default-src 'none'; sandbox", "x-content-type-options": "nosniff", "cross-origin-resource-policy": "same-origin" });
     return res.end(img.data);
   }
+  // Galerie (lib/media.js): wie Titelbilder nur für sichtbare Spielseiten; Videos mit Range, damit Spulen geht
+  const mdm = p.match(/^\/media\/([a-z0-9]+)\/([a-z0-9.-]{1,40})$/);
+  if (mdm && (req.method === "GET" || req.method === "HEAD")) {
+    const g = store.gameById(mdm[1]);
+    const f = g && pageVisible(g, viewer(req)) ? media.file(g.id, mdm[2]) : null;
+    if (!f) { res.writeHead(404); return res.end(); }
+    const head = { "content-type": f.type, "cache-control": "public, max-age=86400", "content-security-policy": "default-src 'none'; sandbox", "x-content-type-options": "nosniff", "cross-origin-resource-policy": "same-origin", "accept-ranges": "bytes" };
+    const rg = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");
+    let start = 0, end = f.size - 1, status = 200;
+    if (rg && (rg[1] || rg[2])) {
+      if (rg[1]) { start = +rg[1]; if (rg[2]) end = Math.min(+rg[2], f.size - 1); } else start = Math.max(0, f.size - +rg[2]);
+      if (start > end || start >= f.size) { res.writeHead(416, { "content-range": `bytes */${f.size}` }); return res.end(); }
+      status = 206; head["content-range"] = `bytes ${start}-${end}/${f.size}`;
+    }
+    head["content-length"] = end - start + 1;
+    res.writeHead(status, head);
+    if (req.method === "HEAD") return res.end();
+    return fs.createReadStream(f.path, { start, end }).on("error", () => res.destroy()).pipe(res);
+  }
   // Profilbilder (lib/avatar.js): nur das aktuelle Bild eines sichtbaren Profils
   const avm = p.match(/^\/avatars\/([A-Za-z0-9_]{1,40})\/([a-z0-9.-]{1,40})$/);
   if (avm && req.method === "GET") {
@@ -1938,6 +1960,29 @@ async function handle(req, res) {
         return json(res, 200, gameView(store.gameById(game.id), req));
       }
       if (!cvm[2] && req.method === "DELETE") { covers.remove(game); return json(res, 200, gameView(store.gameById(game.id), req)); }
+    }
+    // Galerie der Spielseite: hochladen (PUT, Datei als Body), Reihenfolge (PATCH { order }), entfernen (DELETE …/<id>).
+    // Entfernen darf auch das Team (Moderation, im Audit-Log); Hochladen nur der Ersteller.
+    const mgm = p.match(/^\/api\/games\/([a-z0-9]+)\/media(?:\/([a-f0-9]{10}))?$/);
+    if (mgm) {
+      if (mgm[2] && req.method === "DELETE" && isAdmin(user)) {
+        const g = store.gameById(mgm[1]);
+        if (!g) return fail(res, 404, "Game not found.");
+        const m = media.remove(g, mgm[2]);
+        if (g.ownerId !== user.id) mod.audit(user.email, "game-media-remove", g.id, `${g.title} · ${m.kind} ${m.file}`, { gameId: g.id, userId: g.ownerId });
+        return json(res, 200, { media: media.view(store.gameById(g.id)) });
+      }
+      const game = games.owned(user, mgm[1]);
+      if (!mgm[2] && req.method === "PUT") {
+        if (!allow("media:" + user.id, 40, 3600 * 1000)) return fail(res, 429, "Too many uploads. Please try again later.");
+        let buf;
+        try { buf = await readBody(req, COMMUNITY.mediaVideoMaxBytes + 1024); } catch (e) { if (e.status === 413) throw new CommunityError(413, `A video can be at most ${COMMUNITY.mediaVideoMaxBytes / 1048576} MB, a picture ${COMMUNITY.mediaImageMaxBytes / 1048576} MB.`); throw e; }
+        const g = media.upload(game, buf);
+        mod.audit(user.email, "game-media-upload", game.id, `${game.title} · ${g.media[g.media.length - 1].kind} · ${Math.round(buf.length / 1024)} KB`, { userId: user.id, gameId: game.id });
+        return json(res, 200, gameView(g, req));
+      }
+      if (!mgm[2] && req.method === "PATCH") { const b = await readJson(req); return json(res, 200, gameView(media.reorder(game, b.order), req)); }
+      if (mgm[2] && req.method === "DELETE") { media.remove(game, mgm[2]); return json(res, 200, gameView(store.gameById(game.id), req)); }
     }
     if (p === "/api/key" && req.method === "POST") {
       if (who.via !== "cookie") return fail(res, 403, "New keys can only be created in the dashboard.");

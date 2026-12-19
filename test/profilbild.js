@@ -1,6 +1,7 @@
 // Profilbild (lib/avatar.js, Konto > Profile & account): eigenes quadratisches Bild statt Pixel-Avatar, im Browser
 // zugeschnitten (public/cropper.js). Sichtbar auf Profil, Spielseite und in Kommentaren; Typ/Größe prüft der Server;
 // gesperrte Accounts zeigen kein Bild; das Team entfernt Bilder im Admin; Konto löschen entfernt das Bild.
+// Dazu die Galerie der Spielseite (lib/media.js): Bilder/Videos nur auf der Edit-Seite, Beschreibung neben den Angaben.
 // Start: node test/profilbild.js
 "use strict";
 const assert = require("assert");
@@ -173,6 +174,80 @@ async function startServer(dataDir) {
     const fallback = await anon.evaluate(() => new Promise((res) => { const i = UI.avatar("x_y", 32, "/avatars/x_y/a-gone.png"); document.body.append(i); setTimeout(() => res(i.src.startsWith("data:") && !i.classList.contains("pic")), 800); }));
     assert.ok(fallback, "Rückfall auf Pixel-Avatar");
     ok("Profil- und Spielseite zeigen das Bild; fehlendes Bild fällt auf den Pixel-Avatar zurück");
+
+    // ---------- Galerie der Spielseite (lib/media.js) ----------
+    const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypisom"), Buffer.alloc(2000, 7)]);
+    const HEIC = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypheic"), Buffer.alloc(100, 7)]);
+    const mput = (h, body, id = game.id) => fetch(B + `/api/games/${id}/media`, { method: "PUT", headers: { ...h, "content-type": "application/octet-stream" }, body });
+    assert.deepEqual((await get(null, `/api/page/game/${game.id}`)).media, [], "ohne Uploads leer");
+    assert.equal((await mput(await login("neu@example.com"), PNG)).status, 404, "nur der Ersteller lädt hoch");
+    assert.equal((await mput(mia, "<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>")).status, 400, "kein SVG");
+    assert.equal((await mput(mia, HEIC)).status, 400, "kein HEIC");
+    assert.equal((await mput(mia, Buffer.concat([PNG, Buffer.alloc(COMMUNITY.mediaImageMaxBytes)]))).status, 413, "Bild zu groß");
+    r = await mput(mia, PNG); assert.equal(r.status, 200, await r.clone().text());
+    r = await mput(mia, MP4); assert.equal(r.status, 200);
+    let gm = (await r.json()).media;
+    assert.deepEqual(gm.map(m => m.kind), ["image", "video"]);
+    assert.match(gm[1].url, new RegExp(`^/media/${game.id}/m-[a-z0-9]+\\.mp4$`));
+    r = await fetch(B + gm[1].url, { headers: { range: "bytes=4-11" } });
+    assert.equal(r.status, 206); assert.equal(r.headers.get("content-type"), "video/mp4"); assert.equal(await r.text(), "ftypisom");
+    assert.equal(r.headers.get("content-range"), `bytes 4-11/${MP4.length}`);
+    r = await fetch(B + gm[0].url); assert.equal(r.status, 200); assert.match(r.headers.get("content-security-policy"), /sandbox/);
+    assert.equal((await fetch(B + `/media/${game.id}/m-zzz.png`)).status, 404, "nur Dateien aus der Liste");
+    assert.equal((await get(null, `/api/page/game/${game.id}`)).media.length, 2, "Spielseite zeigt beide");
+    r = await fetch(B + `/api/games/${game.id}/media`, { method: "PATCH", headers: { ...mia, "content-type": "application/json" }, body: JSON.stringify({ order: [gm[1].id, gm[0].id] }) });
+    assert.deepEqual((await r.json()).media.map(m => m.kind), ["video", "image"], "Reihenfolge");
+    assert.equal((await fetch(B + `/api/games/${game.id}/media`, { method: "PATCH", headers: { ...mia, "content-type": "application/json" }, body: JSON.stringify({ order: [gm[0].id] }) })).status, 400);
+    for (let i = 2; i < COMMUNITY.mediaMax; i++) assert.equal((await mput(mia, PNG)).status, 200);
+    assert.equal((await mput(mia, PNG)).status, 400, "höchstens " + COMMUNITY.mediaMax);
+    ok(`Galerie-API: nur Ersteller, PNG/JPEG/WebP bis ${COMMUNITY.mediaImageMaxBytes / 1048576} MB, MP4/WebM bis ${COMMUNITY.mediaVideoMaxBytes / 1048576} MB, höchstens ${COMMUNITY.mediaMax}, Range für Videos, Reihenfolge`);
+
+    // Browser: Spielseite (Beschreibung neben den Angaben, Galerie mit Lightbox), Edit-Seite, Admin entfernt
+    await fetch(B + `/api/games/${game.id}`, { method: "PATCH", headers: { ...mia, "content-type": "application/json" }, body: JSON.stringify({ description: "A short game about pictures." }) });
+    const gp = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+    gp.on("pageerror", (e) => errors.push(e.message));
+    await gp.goto(B + `/games/${game.id}`);
+    await gp.waitForSelector("#gal .tile");
+    assert.equal(await gp.locator("#gal .tile").count(), COMMUNITY.mediaMax);
+    const [cv, ds, sd] = await Promise.all(["#cover", "#desc", ".gp > .side"].map(s => gp.locator(s).boundingBox()));
+    assert.ok(Math.abs(ds.x - cv.x) < 2 && ds.y >= cv.y + cv.height && ds.y < sd.y + sd.height, "Beschreibung unter dem Titelbild, neben den Angaben: " + JSON.stringify({ cv, ds, sd }));
+    assert.equal(await gp.locator("#gal .rm").count(), 0, "Besucher sehen kein Entfernen");
+    await gp.click("#gal .cell:nth-child(2) .tile");
+    await gp.waitForSelector("dialog.lightbox[open] .stage img");
+    await gp.keyboard.press("ArrowLeft");
+    await gp.waitForSelector("dialog.lightbox .stage video");
+    await gp.keyboard.press("Escape");
+    await gp.waitForFunction(() => !document.querySelector("dialog.lightbox"));
+    ok("Spielseite: Beschreibung unter dem Titelbild neben den Angaben, Galerie mit Lightbox (Pfeiltasten, Esc)");
+
+    // Edit-Seite: Abschnitt Pictures & videos, Entfernen
+    await page.goto(B + `/games/${game.id}/edit#media`);
+    await page.waitForSelector("#mediaList .med", { timeout: 8000 }).catch(async (e) => { console.log(errors, await page.evaluate(() => document.body.innerText.slice(0, 1500))); throw e; });
+    assert.match(await page.textContent("#mediaCount"), new RegExp(`^${COMMUNITY.mediaMax} of ${COMMUNITY.mediaMax}`));
+    await page.click("#mediaList .med:first-child .mrm");
+    await page.waitForFunction((n) => document.querySelectorAll("#mediaList .med").length === n, COMMUNITY.mediaMax - 1);
+    await page.setInputFiles("#mediaUp", { name: "shot.png", mimeType: "image/png", buffer: tall });
+    await page.waitForFunction((n) => document.querySelectorAll("#mediaList .med").length === n, COMMUNITY.mediaMax);
+    ok("Edit-Seite: Pictures & videos hochladen und entfernen");
+
+    // Admin entfernt auf der Spielseite (Audit), Spiel löschen entfernt den Ordner; ohne Uploads kein Bereich
+    const adm = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await adm.addCookies([{ name: boss.cookie.split("=")[0], value: boss.cookie.split("=").slice(1).join("="), url: B }]);
+    const ap = await adm.newPage();
+    ap.on("pageerror", (e) => errors.push(e.message));
+    await ap.goto(B + `/games/${game.id}`);
+    await ap.click("#gal .cell:first-child .rm");
+    await ap.click("dialog.ui-dlg #uiOk");
+    await ap.waitForFunction((n) => document.querySelectorAll("#gal .tile").length === n, COMMUNITY.mediaMax - 1);
+    assert.ok((await get(boss, "/api/admin/audit")).audit.some(e => e.action === "game-media-remove"), "im Audit-Log");
+    const g2 = await (await fetch(B + "/api/games?visibility=public&title=No%20Pics", { method: "POST", headers: { ...mia, "content-type": "text/html" }, body: "<!doctype html><title>y</title>" })).json();
+    await gp.goto(B + `/games/${g2.id}`);
+    await gp.waitForSelector("#title:not(:empty)");
+    await gp.waitForFunction(() => document.getElementById("title").textContent !== "…");
+    assert.equal(await gp.isVisible("#gallery"), false, "ohne Uploads kein Galerie-Bereich");
+    await fetch(B + `/api/games/${game.id}`, { method: "DELETE", headers: mia });
+    assert.equal(fs.existsSync(path.join(dataDir, "media", game.id)), false, "Spiel löschen entfernt die Galerie");
+    ok("Admin entfernt einzelne Dateien (Audit); ohne Uploads kein Bereich; Spiel löschen räumt auf");
 
     assert.deepEqual(errors, [], "keine JavaScript-Fehler");
     ok("keine JavaScript-Fehler");

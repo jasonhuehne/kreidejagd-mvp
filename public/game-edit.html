@@ -108,6 +108,16 @@
   .gs-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
   .gs-ideas { margin-top: 14px; }
   .gs-idea { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); }
+  /* Pictures & videos: Galerie der Spielseite */
+  .medgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin-top: 12px; }
+  .medgrid:empty { display: none; }
+  .med { border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; background: var(--surface); }
+  .med .th { aspect-ratio: 16 / 9; background: var(--sunk); position: relative; }
+  .med .th img, .med .th video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .med .th .kind { position: absolute; left: 6px; bottom: 6px; font-size: 11px; padding: 2px 6px; border-radius: 6px; background: rgba(0,0,0,.6); color: #fff; }
+  .med .row { display: flex; gap: 4px; padding: 6px; align-items: center; }
+  .med .row .btn { padding: 4px 8px; font-size: 13px; }
+  .med .row .grow { flex: 1; }
   .danger-card { border-color: color-mix(in srgb, var(--danger) 40%, var(--line)); display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
   .danger-card > div { flex: 1; min-width: 240px; }
 </style>
@@ -208,6 +218,7 @@ function renderSections() {
     ...(UI.beta && !limits.customAddress && !G.address ? [] : [UI.el("div", { class: "sub", textContent: "Own address" }), GameTools.address(G, ctx)]),
     G.idUrl && G.address ? UI.el("p", { class: "muted small", textContent: "The random link always works too: " + G.idUrl.replace(/^https?:\/\//, "") }) : null);
   sec("link", "Link & address", "Where players find your game.", link);
+  sec("media", "Pictures & videos", "Show more of your game on its page, below the description. Nothing uploaded means no gallery on the page.", mediaCard());
   // Hostjam-Banner (Jason 2026-12-12): für alle an, ausblenden nur mit Pro (Free sieht den Schalter ausgegraut mit Pro-Schloss).
   // Aus = kein "Hosted with", kein "Make your own", kein "Like" im Spiel und kein "Make your own" auf der Spielseite; "Report" bleibt.
   const canHide = !!(limits.perks || {}).hideBanner;
@@ -252,6 +263,64 @@ function renderSections() {
   $("#opts").hidden = false;
   if (location.hash && !render.jumped) { render.jumped = true; const t = document.querySelector(location.hash); if (t) setTimeout(() => { t.scrollIntoView(); sideNav.select(location.hash); }, 50); }
   sideNav.refresh();
+}
+
+// Galerie der Spielseite (lib/media.js): hochladen, Reihenfolge, entfernen
+function mediaCard() {
+  const L = G.mediaLimits, items = G.media || [];
+  const mb = (b) => Math.round(b / 1048576) + " MB";
+  const full = items.length >= L.max;
+  const up = UI.el("label", { class: "btn small primary", style: full ? "opacity:.5;pointer-events:none" : "", title: "Pictures (PNG, JPEG, WebP) or videos (MP4, WebM). Or drop files here." }, "Add pictures or videos",
+    UI.el("input", { type: "file", id: "mediaUp", multiple: true, accept: "image/png,image/jpeg,image/webp,video/mp4,video/webm", hidden: true, disabled: full }));
+  up.querySelector("input").addEventListener("change", (e) => { const f = [...e.target.files]; e.target.value = ""; addMedia(f); });
+  const move = (i, d) => { const ids = items.map(m => m.id); [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
+    api(`/api/games/${G.id}/media`, { method: "PATCH", body: JSON.stringify({ order: ids }) }).then((g) => { G = g; renderSections(); }).catch((e) => UI.fail(null, e.message)); };
+  const grid = UI.el("div", { class: "medgrid", id: "mediaList" }, ...items.map((m, i) => UI.el("div", { class: "med", "data-id": m.id },
+    UI.el("div", { class: "th" }, m.kind === "video" ? UI.el("video", { src: m.url + "#t=0.1", preload: "metadata", muted: true, playsInline: true }) : UI.el("img", { src: m.url, alt: `Picture ${i + 1}`, loading: "lazy" }),
+      UI.el("span", { class: "kind", textContent: `${m.kind === "video" ? "Video" : "Picture"} · ${GameTools.size(m.bytes)}` })),
+    UI.el("div", { class: "row" },
+      UI.el("button", { class: "btn ghost", type: "button", textContent: "←", title: "Move left", "aria-label": "Move left", disabled: i === 0, onclick: () => move(i, -1) }),
+      UI.el("button", { class: "btn ghost", type: "button", textContent: "→", title: "Move right", "aria-label": "Move right", disabled: i === items.length - 1, onclick: () => move(i, 1) }),
+      UI.el("span", { class: "grow" }),
+      UI.el("button", { class: "btn ghost danger mrm", type: "button", textContent: "Remove", onclick: (e) => UI.run(e.currentTarget, () => api(`/api/games/${G.id}/media/${m.id}`, { method: "DELETE" }), { done: "Removed" }).then((g) => { G = g; renderSections(); UI.toast("Removed from the game page"); }).catch(() => {}) })))));
+  const card = UI.el("div", { class: "card dropzone", id: "mediaCard" },
+    UI.el("div", { class: "linkrow" }, up, UI.el("span", { class: "muted small", id: "mediaCount", textContent: `${items.length} of ${L.max} · pictures up to ${mb(L.imageMaxBytes)}, videos up to ${mb(L.videoMaxBytes)} (MP4, WebM)` })),
+    grid,
+    UI.el("p", { class: "muted small", style: "margin:10px 0 0", textContent: "Everyone who can see the game page sees these. Only show your own game: no other people's art, no personal photos. The team removes anything that breaks the rules." }));
+  ["dragenter", "dragover"].forEach(ev => card.addEventListener(ev, (e) => { e.preventDefault(); card.classList.add("over"); }));
+  card.addEventListener("dragleave", (e) => { if (!card.contains(e.relatedTarget)) card.classList.remove("over"); });
+  card.addEventListener("drop", (e) => { e.preventDefault(); card.classList.remove("over"); addMedia([...e.dataTransfer.files]); });
+  return card;
+}
+// Große Bilder im Browser verkleinern (höchstens 1920 px breit), damit sie unter die Grenze passen
+async function shrinkPicture(file, maxBytes) {
+  if (file.size <= maxBytes || !/^image\/(png|jpeg|webp)$/.test(file.type)) return file;
+  const bmp = await createImageBitmap(file);
+  for (const w of [1920, 1600, 1280]) {
+    const s = Math.min(1, w / bmp.width), c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const b = await new Promise((r) => c.toBlob(r, "image/webp", 0.85)) || await new Promise((r) => c.toBlob(r, "image/jpeg", 0.85));
+    if (b && b.size <= maxBytes) return b;
+  }
+  return file;
+}
+async function addMedia(files) {
+  const L = G.mediaLimits;
+  let room = L.max - (G.media || []).length, added = 0;
+  if (!files.length) return;
+  if (room <= 0) return UI.fail(null, `A game page can have at most ${L.max} pictures and videos. Remove one first.`);
+  if (files.length > room) UI.toast(`Only ${room} more fit${room === 1 ? "s" : ""}, so the rest was skipped.`, "info");
+  for (const f of files.slice(0, room)) {
+    const video = /^video\//.test(f.type);
+    if (video && f.size > L.videoMaxBytes) { UI.fail(null, `“${f.name}” is too big: videos can be at most ${Math.round(L.videoMaxBytes / 1048576)} MB. Try a shorter clip.`); continue; }
+    try {
+      const body = video ? f : await shrinkPicture(f, L.imageMaxBytes);
+      G = await api(`/api/games/${G.id}/media`, { method: "PUT", headers: { "content-type": body.type || "application/octet-stream" }, body });
+      added++;
+    } catch (e) { UI.fail(null, `“${f.name}”: ${e.message}`); }
+  }
+  if (added) { renderSections(); UI.toast(added === 1 ? "Added to the game page" : `${added} files added to the game page`); }
 }
 
 // Fehlerprotokoll (lib/game-errors.js): gleiche Fehler zusammengefasst, neueste zuerst, 14 Tage
