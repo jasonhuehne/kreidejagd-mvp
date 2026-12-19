@@ -104,7 +104,14 @@ async function startServer(dataDir) {
     await anon.goto(pg.page);
     await anon.waitForSelector("#play[href]");
     assert.ok(await anon.isHidden("#make"));
-    ok("Spielseite: Knopf nur wenn nicht ausgeblendet");
+    // Angemeldete mit eigenem Spiel sehen den Hinweis nicht mehr (Jason 2026-12-19), Abgemeldete und Neue schon
+    assert.equal((await (await call(otto, "GET", `/api/page/game/${og.id}`)).json()).viewer.newcomer, false);
+    assert.equal((await (await fetch(B + `/api/page/game/${og.id}`)).json()).viewer.newcomer, true);
+    const ov = await (await ctxFor(otto)).newPage();
+    await ov.goto(og.page); await ov.waitForSelector("#play[href]");
+    assert.ok(await ov.isHidden("#make"), "Ersteller mit Spielen sehen keinen Make-Hinweis");
+    await ov.close();
+    ok("Spielseite: Knopf nur wenn nicht ausgeblendet, und nur für Abgemeldete und Neue");
 
     // ---------- Edit-Seite: Free ausgegraut mit Pro-Schloss, Pro schaltet ----------
     const op = await (await ctxFor(otto)).newPage(); op.on("pageerror", (e) => errors.push(e.message));
