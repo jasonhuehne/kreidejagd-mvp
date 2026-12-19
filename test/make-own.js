@@ -98,6 +98,19 @@ async function startServer(dataDir) {
     assert.ok(await anon.evaluate(() => document.getElementById("__hostbar").shadowRoot.querySelector(".make").hidden), "ausgeblendet");
     ok("Leiste: ✦ Make your own (ausgeblendet bei Pro-Schalter)");
 
+    // ---------- Kontrast (Jason 2026-12-19): dunkle Leiste auf dunklem Spiel, helle auf hellem, auch über einem Canvas ----------
+    const themed = async (title, body) => {
+      const r = await fetch(B + `/api/games?visibility=public&title=${encodeURIComponent(title)}`, { method: "POST", headers: { ...otto, "content-type": "text/html" }, body: `<!doctype html><title>${title}</title>${body}` });
+      assert.equal(r.status, 201); const g = await r.json();
+      await anon.goto(g.url); await anon.waitForFunction(() => document.getElementById("__hostbar"));
+      await anon.waitForTimeout(150);
+      return anon.evaluate(() => document.getElementById("__hostbar").shadowRoot.querySelector(".bar").classList.contains("dark"));
+    };
+    assert.equal(await themed("Dark Game", `<body style="margin:0;background:#101418"><h1 style="color:#fff">Night</h1></body>`), true, "dunkles Spiel → dunkle Leiste");
+    assert.equal(await themed("Light Game", `<body style="margin:0;background:#fafafa"><h1>Day</h1></body>`), false, "helles Spiel → helle Leiste");
+    assert.equal(await themed("Canvas Game", `<body style="margin:0;background:#fff"><canvas id="c" width="200" height="100" style="position:fixed;inset:0;width:100vw;height:100vh"></canvas><script>const x=document.getElementById("c").getContext("2d");x.fillStyle="#0a0a20";x.fillRect(0,0,200,100);</script></body>`), true, "dunkler Canvas → dunkle Leiste");
+    ok("Leiste passt Schriftfarbe/Hintergrund an den Untergrund an");
+
     // ---------- Spielseite ----------
     await anon.goto(og.page);
     await anon.waitForSelector("#make:not([hidden])");
