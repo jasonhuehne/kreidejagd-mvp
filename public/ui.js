@@ -12,14 +12,16 @@
     let h = hash(id);
     const rnd = () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return (h >>> 0) / 4294967296; };
     const [bg, a, b] = PALETTES[paletteIndex != null ? paletteIndex : hash(id + "p") % PALETTES.length];
-    const W = 16, H = 10, rects = [];
+    const W = 16, H = 10, cells = { [a]: [], [b]: [] };
     // mirrored pattern, like a little sprite field
     for (let y = 0; y < H; y++) for (let x = 0; x < W / 2; x++) {
       const r = rnd();
       const fill = r < .16 ? a : r < .22 ? b : null;
-      if (fill) { rects.push(`<rect x="${x}" y="${y}" width="1" height="1" fill="${fill}"/>`, `<rect x="${W - 1 - x}" y="${y}" width="1" height="1" fill="${fill}"/>`); }
+      if (fill) cells[fill].push(`M${x} ${y}h1v1h-1z`, `M${W - 1 - x} ${y}h1v1h-1z`);
     }
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" shape-rendering="crispEdges"><rect width="${W}" height="${H}" fill="${bg}"/>${rects.join("")}</svg>`;
+    // Ein Pfad pro Farbe, ohne crispEdges: gleich breite Pixel bei jeder Größe, keine Haarlinien (wie scripts/pixel-art.js)
+    const paths = Object.entries(cells).filter(([, d]) => d.length).map(([c, d]) => `<path fill="${c}" d="${d.join("")}"/>`).join("");
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"><rect width="${W}" height="${H}" fill="${bg}"/>${paths}</svg>`;
     return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
   }
   function el(tag, props = {}, ...kids) {
