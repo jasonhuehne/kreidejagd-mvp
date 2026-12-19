@@ -69,10 +69,14 @@ nav.top .who { color: var(--faint); font-size: 14px; max-width: 220px; overflow:
 main.page { padding: 28px 0 0; min-height: 60vh; }
 
 /* ---------- Type ---------- */
+/* One type scale for every page (Jason 2026-12-19): page titles --h1, sections --h2, cards and steps --h3.
+   Pages set margins only, never their own heading sizes. Only the home page hero is bigger. */
+:root { --h1: 40px; --h2: 26px; --h3: 20px; }
+@media (max-width: 640px) { :root { --h1: 32px; --h2: 23px; --h3: 18px; } }
 h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
-h1 { font-size: 44px; margin: 24px 0 12px; }
-h2 { font-size: 26px; margin: 0 0 12px; }
-h3 { font-size: 19px; margin: 0 0 6px; letter-spacing: -.01em; }
+h1 { font-size: var(--h1); margin: 24px 0 12px; }
+h2 { font-size: var(--h2); margin: 0 0 12px; }
+h3 { font-size: var(--h3); margin: 0 0 6px; letter-spacing: -.01em; }
 .eyebrow { font: 400 13px/1.2 var(--pixel); text-transform: uppercase; letter-spacing: .02em; color: var(--signal-deep); }
 .lead { font-size: 19px; color: var(--muted); }
 .muted { color: var(--muted); }
@@ -194,14 +198,14 @@ footer.site .legal-links a { color: var(--faint); }
 .legal-nav [aria-current] { color: var(--ink); font-weight: 600; }
 .legal-draft { background: var(--warn-soft); border: 1px solid #eedcb1; border-radius: var(--radius-sm); padding: 10px 14px; margin: 0 0 22px; }
 .legal-body { font-size: 16.5px; line-height: 1.65; }
-.legal-body h2 { font: 700 22px/1.3 var(--display); margin: 32px 0 8px; }
+.legal-body h2 { font: 700 var(--h2)/1.3 var(--display); margin: 32px 0 8px; }
 .legal-body ul { padding-left: 20px; } .legal-body li { margin: 6px 0; }
 .legal-body .table-scroll { overflow-x: auto; margin: 10px 0; }
 .legal-body td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 mark.todo { background: var(--warn-soft); color: var(--ink); border: 1px dashed #d9bb72; border-radius: 4px; padding: 1px 5px; }
 .legal-list { display: grid; gap: 14px; margin-top: 20px; }
 .legal-card { display: block; text-decoration: none; padding: 18px 22px; }
-.legal-card h2 { margin: 0 0 4px; font: 700 20px/1.3 var(--display); }
+.legal-card h2 { margin: 0 0 4px; font: 700 var(--h3)/1.3 var(--display); }
 .legal-card p { margin: 0; }
 .legal-note { margin: 14px 0 0; }
 @media (max-width: 720px) { footer.site .cols { grid-template-columns: 1fr 1fr; } footer.site .brand { grid-column: 1 / -1; } }

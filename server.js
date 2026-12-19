@@ -696,15 +696,15 @@ const BLOG_CSS = `<style>
 .posts{display:grid;gap:16px;margin-bottom:48px}.post-card{display:grid;grid-template-columns:1fr;gap:0;text-decoration:none;padding:0;overflow:hidden}.post-card:hover{border-color:var(--line-strong);color:inherit}
 .post-card .pc-text{padding:20px 24px}.post-card .pc-img{display:block;width:100%;aspect-ratio:2/1;object-fit:cover;background:var(--sunk);border-bottom:1px solid var(--line)}
 @media (min-width:700px){.post-card.has-img{grid-template-columns:260px 1fr}.post-card.has-img .pc-img{align-self:center;margin-left:16px;border:1px solid var(--line);border-radius:var(--radius-sm)}}
-.post-card h2{margin:4px 0 6px;font:700 24px/1.2 var(--display);letter-spacing:-.01em}.post-card p{margin:0;color:var(--muted)}.post-date{color:var(--faint);font-size:14px}
+.post-card h2{margin:4px 0 6px;font:700 var(--h3)/1.2 var(--display);letter-spacing:-.01em}.post-card p{margin:0;color:var(--muted)}.post-date{color:var(--faint);font-size:14px}
 .tags{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0;padding:0;list-style:none}.tags a,.tags span{display:inline-block;font-size:13px;padding:3px 10px;border-radius:999px;background:var(--signal-soft);color:var(--signal-deep);text-decoration:none}.tags a:hover{background:var(--signal);color:#fff}.tags a.on{background:var(--signal);color:#fff}
-article.post{margin:28px auto 56px}article.post h1{font:800 42px/1.1 var(--display);letter-spacing:-.02em;margin:10px 0 10px}
+article.post{margin:28px auto 56px}article.post h1{font:700 var(--h1)/1.1 var(--display);letter-spacing:-.02em;margin:10px 0 10px}
 article.post .cover{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--line);margin:18px 0 8px}
-article.post .body{font-size:17.5px;line-height:1.7}article.post .body h2{font:700 27px/1.25 var(--display);margin:36px 0 10px}article.post .body h3{font:700 21px/1.3 var(--display);margin:28px 0 8px}
+article.post .body{font-size:17.5px;line-height:1.7}article.post .body h2{font:700 var(--h2)/1.25 var(--display);margin:36px 0 10px}article.post .body h3{font:700 var(--h3)/1.3 var(--display);margin:28px 0 8px}
 article.post .body img{max-width:100%;height:auto;border-radius:var(--radius);border:1px solid var(--line)}article.post .body blockquote{margin:18px 0;padding:6px 18px;border-left:3px solid var(--signal);color:var(--muted)}
 article.post .body pre{background:var(--sunk);padding:14px;border-radius:var(--radius-sm);overflow-x:auto}article.post .body code{font-family:var(--mono);font-size:.9em}
 .post-foot{margin-top:40px;padding-top:20px;border-top:1px solid var(--line);display:flex;gap:12px;flex-wrap:wrap;align-items:center}
-.related{margin-top:36px}.related h2{font:700 22px/1.2 var(--display);margin:0 0 12px}.related .posts{margin-bottom:0}
+.related{margin-top:36px}.related h2{font:700 var(--h2)/1.2 var(--display);margin:0 0 12px}.related .posts{margin-bottom:0}
 </style>`;
 const fmtDate = (t) => new Date(t).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
 const absUrl = (req, u) => (u && u.startsWith("/") ? appUrl(req) + u : u || "");
@@ -767,11 +767,11 @@ const JAM_CSS = `<style>
 .jam-phase{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:999px;background:var(--sunk);color:var(--muted)}
 .jam-phase.open{background:var(--signal);color:var(--ink)}.jam-phase.upcoming{background:var(--signal-soft);color:var(--ink)}
 .jam-list{display:grid;gap:14px;margin-bottom:28px}.jam-card{display:block;text-decoration:none;padding:20px 22px}.jam-card:hover{border-color:var(--line-strong);color:inherit}
-.jam-card h3{margin:6px 0 4px;font:700 22px/1.2 var(--display)}.jam-card p{margin:0;color:var(--muted)}
+.jam-card h3{margin:6px 0 4px;font:700 var(--h3)/1.2 var(--display)}.jam-card p{margin:0;color:var(--muted)}
 .jam-join{padding:20px 22px;margin:0 0 24px}.jam-join ol{margin:8px 0 0;padding-left:20px}.jam-join li{margin:4px 0}
 .jam-tag{font-family:var(--mono);background:var(--signal-soft);padding:1px 8px;border-radius:999px;color:var(--ink)}
-.jam-body{font-size:17px;line-height:1.65;margin-bottom:28px}.jam-body h2,.jam-body h3{font:700 24px/1.25 var(--display);margin:28px 0 8px}
-h2.jam-sec{font:700 24px/1.25 var(--display);margin:30px 0 12px}
+.jam-body{font-size:17px;line-height:1.65;margin-bottom:28px}.jam-body h2,.jam-body h3{font:700 var(--h2)/1.25 var(--display);margin:28px 0 8px}
+h2.jam-sec{font:700 var(--h2)/1.25 var(--display);margin:30px 0 12px}
 </style>`;
 const jamTime = (t) => `<time datetime="${new Date(t).toISOString()}" data-local>${esc(jams.fmt(t))}</time>`;
 const PHASE_TEXT = { open: "Open now", upcoming: "Coming up", ended: "Ended" };
@@ -1564,7 +1564,7 @@ async function handle(req, res) {
     return json(res, 200, { total: order.games.length, offset, more: order.games.length > offset + PAGE, tags: topTags, games: order.games.slice(offset, offset + (sort || tag || q || type || offset ? PAGE : 100)).map(g => {
       const v = gameView(g, req), owner = store.userById(g.ownerId);
       return { id: v.id, title: v.title, description: v.description, tags: v.tags, jams: v.jams, url: v.url, page: v.page, cover: v.cover, likes: v.likes, comments: v.comments,
-        type: v.type, by: owner && owner.handle && !owner.blocked ? owner.handle : null, views: v.views, live: v.live, updatedAt: v.updatedAt,
+        type: v.type, by: owner && owner.handle && !owner.blocked ? owner.handle : null, byAvatar: owner && owner.handle && !owner.blocked ? avatars.url(owner) : null, views: v.views, live: v.live, updatedAt: v.updatedAt,
         pro: v.pro, ...(order.boosted.has(g.id) ? { boosted: true } : {}) };
     }) });
   }
