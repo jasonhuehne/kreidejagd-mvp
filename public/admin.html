@@ -473,7 +473,7 @@ function renderMetrics(m) {
     [pc(m.multiplayer.pctRunning), "multiplayer games played together", `${m.multiplayer.running} games had 2+ players in a room`],
     [pc(m.multiplayer.pctFirstTry), "worked on the first version", `${m.multiplayer.firstTry} of ${m.multiplayer.running} needed no fix`],
     [dur(m.promptToLink.medianMs), "prompt to link (median)", `from reading the guide to the link, ${m.promptToLink.samples} games via connector`],
-    [m.referral.accounts, "accounts that came from a game", `${pc(m.referral.pct)} of accounts · ${m.referral.makeViews} “Make your own” views`],
+    [m.referral.accounts, "accounts that came from a game", `${pc(m.referral.pct)} of accounts · ${m.referral.makeViews} “Build a game” page views`],
     [pc(m.retention.d7.pct), "came back after 7 days", `${m.retention.d7.back} of ${m.retention.d7.of} accounts · 30 days: ${pc(m.retention.d30.pct)}`],
     ...(m.interest ? [[m.interest.accounts, "want more features", `clicked “Notify me” · ${pc(m.interest.pctOfCreators)} of creators`]] : []),
     ...(BETA ? [] : [[m.pro.accounts, "Pro accounts", `${pc(m.pro.pctOfCreators)} of creators`]]), // Beta: Pro ist ausgeklammert

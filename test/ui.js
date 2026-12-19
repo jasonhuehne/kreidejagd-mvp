@@ -14,7 +14,7 @@ const BASE = `http://localhost:${PORT}`;
 const ROOT = path.join(__dirname, "..");
 const FIXTURE = path.join(__dirname, "fixtures", "example-game-artifact.html");
 const ok = (m) => console.log("✓", m);
-const PAGES = ["/", "/discover", "/developers", "/login", "/report", "/new", "/dashboard", "/publish", "/account", "/customize", "/connect", "/admin"];
+const PAGES = ["/", "/discover", "/developers", "/login", "/report", "/dashboard", "/publish", "/account", "/customize", "/connect", "/admin"];
 
 (async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "ui-test-"));
@@ -29,7 +29,7 @@ const PAGES = ["/", "/discover", "/developers", "/login", "/report", "/new", "/d
     const navOf = () => [...document.querySelectorAll("header.site nav.top a")].map(a => a.getAttribute("href").replace(/^\/login\?next=.*/, "/login")).join(" "); // Sign in trägt den Rückweg (?next=)
     const footOf = () => [...document.querySelectorAll("footer.site a")].map(a => a.getAttribute("href")).join(" ");
     let nav0, foot0;
-    for (const p of ["/", "/discover", "/developers", "/login", "/report", "/new"]) {
+    for (const p of ["/", "/discover", "/developers", "/login", "/report"]) {
       await anon.goto(BASE + p);
       const nav = await anon.evaluate(navOf), foot = await anon.evaluate(footOf);
       nav0 = nav0 || nav; foot0 = foot0 || foot;

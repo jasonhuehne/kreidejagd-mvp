@@ -96,7 +96,7 @@ async function startServer(dataDir) {
     await anon.goto(pg.url);
     await anon.waitForFunction(() => document.getElementById("__hostbar"));
     assert.ok(await anon.evaluate(() => document.getElementById("__hostbar").shadowRoot.querySelector(".make").hidden), "ausgeblendet");
-    ok("Leiste: ✦ Make your own (ausgeblendet bei Pro-Schalter)");
+    ok("Leiste: ✦ Host your own game (ausgeblendet bei Pro-Schalter)");
 
     // ---------- Kontrast (Jason 2026-12-19): dunkle Leiste auf dunklem Spiel, helle auf hellem, auch über einem Canvas ----------
     const themed = async (title, body) => {
@@ -149,7 +149,7 @@ async function startServer(dataDir) {
     await call(pia, "PATCH", `/api/games/${pg.id}`, { hideBanner: true });
     const gpPro = await anon.context().newPage(); await gpPro.goto(pg.url); await gpPro.waitForSelector("#__hostbar");
     bar = await shadowText(gpPro);
-    assert.doesNotMatch(bar.cls, /banner/); assert.ok(!bar.brand); assert.doesNotMatch(bar.text, /Hosted with|Make your own|Like/); assert.match(bar.text, /Report/);
+    assert.doesNotMatch(bar.cls, /banner/); assert.ok(!bar.brand); assert.doesNotMatch(bar.text, /Hosted with|Host your own game|Like/); assert.match(bar.text, /Report/);
     ok("Spiel: Free großer Banner, Pro ausgeblendet = nur Report");
 
     assert.deepEqual(errors, [], "keine Skriptfehler");

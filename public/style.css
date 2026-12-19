@@ -510,7 +510,7 @@ dialog.ob-dlg[open] { animation: toast-in .22s ease; }
 }
 @media (prefers-reduced-motion: reduce) { .ob-dlg .step, .ob-dlg .side img.hop, .ob-dlg .wait::before, dialog.ob-dlg[open] { animation: none; } }
 
-/* Line icons in /img/ic/ (bell, check, lock, chat, upload, link …): plain stroke icons in the style of Lucide/Feather (ISC/MIT).
+/* Line icons in /img/ic/ (bell, lock, chat, upload, link …): plain stroke icons in the style of Lucide/Feather (ISC/MIT).
    Used as CSS masks with currentColor, so they take the text colour. Pixel art is only for the mascot and the logo. */
 /* ---------- Official account (Admin > Official) and notifications (bell) ---------- */
 /* Official (Jason 2026-12-19): an add-on next to the name, not a button. Rosette seal with a check + small spaced caps

@@ -59,7 +59,6 @@ const sad = put(BODY, [...CLOSED_EYES,
   [9, 4, "g"], [9, 11, "g"], [9, 5, "b"],
   [10, 5, "g"], [10, 10, "g"], [10, 7, "k"], [10, 8, "k"], [11, 6, "k"], [11, 7, "g"], [11, 8, "g"], [11, 9, "k"],
 ]);
-const blink = put(BODY, CLOSED_EYES);
 // Schläft (Wartung): Augen zu, kleiner Mund, "z" oben rechts
 const sleep = put(BODY, [...CLOSED_EYES, [10, 5, "g"], [10, 10, "g"], [11, 7, "k"], [11, 8, "k"],
   [0, 11, "m"], [0, 12, "m"], [0, 13, "m"], [0, 14, "m"], [1, 13, "m"], [2, 12, "m"], [3, 11, "m"], [3, 12, "m"], [3, 13, "m"], [3, 14, "m"]]);
@@ -102,7 +101,7 @@ const OUT = path.join(__dirname, "..", "public", "img");
 fs.mkdirSync(OUT, { recursive: true });
 const files = {
   "mascot.svg": [BODY, "Mascot"], "mascot-wave.svg": [wave, "Mascot waving"], "mascot-cheer.svg": [cheer, "Mascot cheering"],
-  "mascot-sad.svg": [sad, "Sad mascot"], "mascot-blink.svg": [blink, "Mascot"],
+  "mascot-sad.svg": [sad, "Sad mascot"],
   "mascot-sleep.svg": [sleep, "Mascot sleeping"], "mascot-think.svg": [think, "Mascot wondering"],
   "mark.svg": [MARK, "Logo"],
 };

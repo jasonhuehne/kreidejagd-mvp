@@ -122,7 +122,8 @@ async function main() {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
-    await page.goto(`${B}/example-game.html?room=WARTUNG`);
+    await page.goto(`${B}/legal/terms?room=WARTUNG`); // beliebige eigene Seite, dazu das SDK (offener Test-Raum _lokal, nur lokal)
+    await page.addScriptTag({ url: `${B}/multiplayer.js` });
     await page.waitForFunction(() => window.Multiplayer);
     await page.evaluate(async () => {
       window.statuses = [];

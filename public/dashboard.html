@@ -389,7 +389,7 @@ async function loadGames() {
     list.replaceChildren(UI.el("div", { class: "card empty-state" }, UI.el("img", { src: "/img/mascot-wave.svg", alt: "" }),
       UI.el("h2", { textContent: "No games yet" }), UI.el("p", { textContent: "Connect your AI, then say “put it online” in your chat." }),
       UI.el("div", { class: "linkrow", style: "justify-content:center" }, UI.el("a", { class: "btn primary", href: "/publish", textContent: "Put a game online" }),
-        UI.el("a", { class: "btn", href: "/make", textContent: "Make your own: get a prompt" }))));
+        UI.el("a", { class: "btn", href: "/make", textContent: "No game yet? Get a prompt" }))));
     return;
   }
   const next = JSON.stringify([limits.boostNextAt, games.map(g => [g.id, g.title, g.visibility, g.status, g.updatedAt, g.address, g.bytes, g.cover, g.description, g.tags, g.jams, g.boostedUntil, g.moderation])]);

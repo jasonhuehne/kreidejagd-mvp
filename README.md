@@ -2,7 +2,7 @@
 
 Lokale Demo. Ein Node-Prozess enthält alles:
 
-- **Plattform-Seiten**: Startseite `/` („Free hosting“ vorne, drei Vollbild-Schritte zum Swipen entlang der Customer Journey: Skill herunterladen, in die KI legen, „put it online“; darunter eine Sektion zu den drei Bausteinen Skill, Connector, Hosting/SDK), Entwickler-Infos `/developers`, Anmeldung `/login`, Dashboard `/dashboard`, Entdecken `/discover`, Einfügen `/new`, Melden `/report`. Die Oberfläche ist auf Englisch; alte deutsche Pfade (`/entdecken`, `/neu`, `/melden`, `/anleitung.md`) leiten um.
+- **Plattform-Seiten**: Startseite `/` („Free hosting“ vorne, drei Vollbild-Schritte zum Swipen entlang der Customer Journey: Skill herunterladen, in die KI legen, „put it online“; darunter eine Sektion zu den drei Bausteinen Skill, Connector, Hosting/SDK), Entwickler-Infos `/developers`, Anmeldung `/login`, Dashboard `/dashboard`, Entdecken `/discover`, Veröffentlichen `/publish`, Melden `/report`. Die Oberfläche ist auf Englisch; alte deutsche Pfade (`/entdecken`, `/neu`, `/melden`, `/anleitung.md`) und `/new` leiten um.
 - **Hosting**: hochgeladene Spiele unter `/g/<id>/`. Ein Spiel ist eine HTML-Datei oder ein Ordner mit `index.html` plus Bildern, Sounds, JS, CSS usw.; die Dateien liegen unter `/g/<id>/<pfad>`, relative Pfade funktionieren. SDK (`multiplayer.js`) und Artifact-Adapter (`host.js`) werden automatisch eingesetzt, Claude-Artifacts mit `window.claude.use("room")` laufen also unverändert. Das Spiel läuft in einer Sandbox (CSP `sandbox`) und kommt nicht an das Login-Cookie.
 - **Relay** (`lib/relay.js`): generischer WebSocket-Relay, Räume gehören immer zu einem Spiel.
 - **Anmeldung** (`lib/auth.js`): Login-Link per E-Mail, kein Passwort. Mitspieler brauchen keinen Account.
@@ -37,7 +37,7 @@ Einstellungen über Umgebungsvariablen: `PORT`, `SITE_NAME` (Standard „Hostjam
 - **Admin nur über `ADMIN_EMAILS`**. Der erste Account wird online kein Admin.
 - **`TRUST_PROXY`**, sobald ein Proxy oder CDN davor steht, damit Ratenlimits und Melder die echte Client-IP sehen: `cloudflare` (liest `CF-Connecting-IP`) oder die Anzahl eigener Proxys, meist `1` (liest `X-Forwarded-For` von rechts). Ohne Proxy leer lassen, sonst kann jeder seine IP fälschen.
 - Plattform-Seiten und API senden `X-Frame-Options: DENY` und `frame-ancestors 'none'` (kein Einbetten, Clickjacking). Login-Mails nur per JSON, Einlösen und Abmelden nur mit eigenem Header (CSRF).
-- Relay: höchstens `WS_PER_IP` (40) gleichzeitige und `WS_CONNECTS_PER_MIN` (120) neue Verbindungen pro IP. Fremde Webseiten (Origin) werden abgewiesen, Spiele aus der Sandbox (Origin `null`) und die eigenen Domains sind erlaubt. Der offene Test-Raum ohne Spiel (`/example-game.html`) gibt es nur lokal.
+- Relay: höchstens `WS_PER_IP` (40) gleichzeitige und `WS_CONNECTS_PER_MIN` (120) neue Verbindungen pro IP. Fremde Webseiten (Origin) werden abgewiesen, Spiele aus der Sandbox (Origin `null`) und die eigenen Domains sind erlaubt. Den offenen Test-Raum ohne Spiel (`_lokal`, für Tests) gibt es nur lokal.
 
 ## Melden, Admin und Notschalter
 
@@ -84,7 +84,7 @@ Grenzen: alle in `lib/limits.js`, je Plan (Free/Pro) und Spieltyp (Singleplayer/
 
 Drei Wege, vom einfachsten zum bequemsten:
 
-1. **Einfüge-Seite `/new`** (vorerst nicht in der Oberfläche verlinkt, weil Spiele oft mehr als eine Datei sind; der richtige Upload-Weg ist noch offen) (geht in jedem Chat, ohne Einrichtung): Die KI gibt den HTML-Code aus, man fügt ihn ein und bekommt den Link. Markdown-Codeblöcke (```` ```html ````) werden automatisch entfernt. Wer nicht angemeldet ist, wird zum Login geschickt und landet danach wieder auf `/new`, der Code bleibt erhalten.
+1. **Upload-Seite `/publish`**: eine HTML-Datei, ein ZIP oder ein ganzer Ordner mit `index.html`. Die frühere Einfüge-Seite `/new` gibt es nicht mehr, alte Links leiten auf `/publish` um.
 2. **MCP-Connector `/mcp`** (Streamable HTTP, zustandslos, `lib/mcp.js`): Werkzeuge `get_game_guide`, `publish_game`, `update_game`, `list_my_games`. `publish_game` nimmt `html` (eine Datei) oder `files` (Liste aus `path`, `content`, `encoding` `utf8`/`base64`); `update_game` ersetzt nur die gesendeten Dateien, `remove_files` löscht, `replace_all` ersetzt alles. Anmeldung per OAuth (claude.ai, ChatGPT, Gemini, Claude Code) oder mit dem API-Schlüssel (`Authorization: Bearer sk_…`), nie per Cookie. Beispiel Claude Code mit Schlüssel (ohne `--header` meldet man sich stattdessen über `/mcp` im Browser an):
 
        claude mcp add --transport http hostjam http://localhost:8080/mcp --header "Authorization: Bearer sk_…"
@@ -129,7 +129,6 @@ Die **Bauanleitung für die KI** steht in `docs/ki-anleitung.md` (Englisch, dami
     node test/chat-upload.js  # MCP: Anleitung, veröffentlichen, ändern, Rechte; Rechenduell mit 3 Spielern und Host-Wechsel; /neu
     node test/security.js     # Betrieb: BASE_URL-Pflicht, Admin, Proxy-IP, Login-Bestätigung, CSRF, Header, Relay-Limits/Origin, Reconnect
     node test/oauth.js        # OAuth wie claude.ai: 401, Metadaten, Registrierung, Login + Zustimmung, PKCE, Refresh-Rotation, Trennen, Resend
-    node test/zwei-tabs.js    # alter Relay-Test mit /example-game.html (Server muss auf 8080 laufen)
 
 `SHOTS=1 node test/hosting.js` schreibt Screenshots nach `screenshots/`.
 
