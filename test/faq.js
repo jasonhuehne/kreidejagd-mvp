@@ -30,7 +30,7 @@ async function startServer(dataDir) {
     assert.ok(m, "JSON-LD vorhanden");
     const ld = JSON.parse(m[1]);
     assert.strictEqual(ld["@type"], "FAQPage");
-    assert.ok(ld.mainEntity.length >= 8 && ld.mainEntity.length <= 14, "8–14 Fragen");
+    assert.ok(ld.mainEntity.length >= 6 && ld.mainEntity.length <= 9, "6–9 Fragen (Jason 2026-12-19: weniger Fragen)");
     ok(`FAQPage-Schema mit ${ld.mainEntity.length} Fragen`);
 
     const shown = [...html.matchAll(/<details class="faq-item"><summary><h3>([^<]+)<\/h3>/g)].map((x) => x[1].replace(/&#39;/g, "'"));
