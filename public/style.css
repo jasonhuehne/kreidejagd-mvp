@@ -513,11 +513,12 @@ dialog.ob-dlg[open] { animation: toast-in .22s ease; }
 /* Line icons in /img/ic/ (bell, check, lock, chat, upload, link …): plain stroke icons in the style of Lucide/Feather (ISC/MIT).
    Used as CSS masks with currentColor, so they take the text colour. Pixel art is only for the mascot and the logo. */
 /* ---------- Official account (Admin > Official) and notifications (bell) ---------- */
-/* Official: solid green with a check and the word, so it can't be mistaken for a later "Verified" mark */
-.official-badge { display: inline-flex; align-items: center; gap: 5px; font: 600 12px/1 var(--font); letter-spacing: .01em; padding: 4px 8px 4px 5px; border-radius: 6px;
-  background: var(--signal); color: var(--signal-ink); border: 1.5px solid var(--ink); box-shadow: 0 2px 0 var(--ink); white-space: nowrap; vertical-align: middle; }
-.official-badge .ob-check { width: 12px; height: 12px; flex: none; background: var(--ink); -webkit-mask: url("/img/ic/check.svg") center / contain no-repeat; mask: url("/img/ic/check.svg") center / contain no-repeat; }
-.gcard .thumb .official-badge { position: absolute; top: 8px; right: 8px; }
+/* Official (Jason 2026-12-19): an add-on next to the name, not a button. Rosette seal with a check + small spaced caps
+   in green gradient text; no box, no shadow. Over pictures it gets a frosted dark pill so it stays readable. */
+.official-badge { display: inline-flex; align-items: center; gap: 4px; font: 700 11px/1 var(--font); letter-spacing: .09em; text-transform: uppercase; white-space: nowrap; vertical-align: middle; cursor: default; user-select: none;
+  background: linear-gradient(90deg, var(--signal-deep), #3f9a4a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.official-badge .ob-check { width: 16px; height: 16px; flex: none; background: url("/img/ic/official.svg") center / contain no-repeat; }
+.gcard .thumb .official-badge { position: absolute; top: 8px; right: 8px; padding: 4px 8px 4px 5px; border-radius: 999px; background: rgba(28, 36, 32, .72); -webkit-background-clip: border-box; background-clip: border-box; color: #d9f2d4; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .official-note { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--signal-soft); border: 1px solid #cfe6b4; font-size: 15px; max-width: 620px; }
 .official-note img { width: 28px; height: 28px; image-rendering: pixelated; flex: none; }
 .follow.on { background: var(--signal-soft); border-color: var(--signal); color: var(--signal-deep); }
