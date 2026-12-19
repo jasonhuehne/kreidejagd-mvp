@@ -50,25 +50,32 @@
   .shead h2 { font-size: 36px; margin: 8px 0 0; }
   .shead p { margin: 8px 0 0; color: var(--muted); max-width: 560px; }
 
-  /* Three ways: a pixel track down the left, each route is a stop, all end at one link */
-  .track { list-style: none; margin: 0; padding: 0; position: relative; }
-  .track::before { content: ""; position: absolute; left: 19px; top: 20px; bottom: 40px; width: 4px;
-    background: repeating-linear-gradient(var(--ink) 0 8px, transparent 8px 14px); }
-  .stop { position: relative; display: grid; grid-template-columns: 42px minmax(0, 1fr) minmax(0, 340px); gap: 8px 28px; align-items: start; padding: 0 0 38px; }
-  .stop .n { position: relative; z-index: 1; width: 42px; height: 42px; display: grid; place-items: center; background: var(--bg); border: 2.5px solid var(--ink); color: var(--ink); font: 400 18px/1 var(--pixel); }
-  .stop.main .n { background: var(--signal); box-shadow: 3px 3px 0 var(--ink); }
-  .stop.end { padding-bottom: 0; }
-  .stop.end .n { background: var(--ink); }
-  .stop.end .n img { width: 24px; height: 24px; image-rendering: pixelated; }
-  .stop h3 { font-size: 22px; margin: 6px 0 6px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .stop.main h3 { font-size: 30px; margin-top: 2px; }
-  .stop p { margin: 0 0 8px; color: var(--muted); max-width: 520px; }
-  .stop .go { font-weight: 600; font-size: 15px; text-decoration: none; border-bottom: 2px solid var(--signal); }
-  .stop .go:hover { border-bottom-color: var(--ink); color: var(--ink); }
-  .stop pre { margin: 8px 0 0; font-size: 12.5px; }
+  /* Three ways: equal alternatives side by side ("or" between them), all merge into one link */
+  .ways { display: grid; grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr) 44px minmax(0, 1fr); align-items: stretch; }
+  .way { position: relative; display: flex; flex-direction: column; background: var(--surface); border: 1.5px solid var(--line-strong); border-radius: var(--radius); padding: 22px 22px 20px; }
+  .way.main { border: 2px solid var(--ink); box-shadow: 5px 5px 0 var(--signal); }
+  .way .ic { width: 44px; height: 44px; display: grid; place-items: center; border: 2px solid var(--ink); background: var(--bg); font: 400 15px/1 var(--pixel); color: var(--ink); margin-bottom: 14px; }
+  .way.main .ic { background: var(--signal); }
+  .way .ic img { width: 26px; height: 26px; image-rendering: pixelated; }
+  .way .rec { position: absolute; top: -11px; right: 16px; }
+  .way h3 { font-size: 21px; margin: 0 0 6px; }
+  .way p { margin: 0 0 14px; color: var(--muted); font-size: 15px; }
+  .way .demo { margin-top: auto; }
+  .way pre { margin: 0 0 14px; font-size: 12.5px; white-space: pre-wrap; }
+  .way .go { align-self: start; font-weight: 600; font-size: 15px; text-decoration: none; border-bottom: 2px solid var(--signal); }
+  .way .go:hover { border-bottom-color: var(--ink); color: var(--ink); }
+  .ways .or { align-self: center; justify-self: center; font: 400 13px/1 var(--pixel); text-transform: uppercase; color: var(--ink); background: var(--bg); border: 1.5px solid var(--ink); border-radius: 999px; padding: 7px 8px; }
   .rec { font: 400 11px/1 var(--pixel); text-transform: uppercase; background: var(--signal); border: 1px solid var(--ink); padding: 4px 6px; letter-spacing: 0; }
-  .say { align-self: center; justify-self: start; font: 800 clamp(30px, 3.6vw, 44px)/1 var(--display); letter-spacing: -.03em; transform: rotate(-3deg);
-    background: var(--surface); border: 2px solid var(--ink); border-radius: 18px 18px 18px 4px; padding: 16px 22px; box-shadow: 5px 5px 0 var(--signal); }
+  .say { display: inline-block; margin: 0 0 16px; font: 800 26px/1 var(--display); letter-spacing: -.03em; transform: rotate(-2deg);
+    background: var(--bg); border: 2px solid var(--ink); border-radius: 14px 14px 14px 4px; padding: 10px 16px; box-shadow: 3px 3px 0 var(--signal); }
+  /* the three routes join: a dashed bracket from each card's centre down to the link */
+  .merge { position: relative; height: 34px; margin: 0 calc((100% - 88px) / 6); border: 3px dashed var(--ink); border-top: 0; }
+  .merge::after { content: ""; position: absolute; left: 50%; top: 100%; height: 22px; margin-left: -1.5px; border-left: 3px dashed var(--ink); }
+  .way-end { display: flex; align-items: center; gap: 14px; width: fit-content; margin: 22px auto 0; background: var(--ink); color: #fff; border-radius: var(--radius); padding: 14px 22px 14px 14px; }
+  .way-end .ic { width: 40px; height: 40px; display: grid; place-items: center; background: var(--signal); flex: none; }
+  .way-end .ic img { width: 24px; height: 24px; image-rendering: pixelated; }
+  .way-end h3 { color: #fff; font-size: 19px; margin: 0; }
+  .way-end p { margin: 2px 0 0; color: #c9d3cc; font-size: 14.5px; }
 
   /* Comparison */
   .compare { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow-x: auto; }
@@ -125,9 +132,11 @@
     .phone { width: 82px; height: 140px; }
     .ph-score { font-size: 30px; }
     .prompt-tag { font-size: 12.5px; }
-    .stop { grid-template-columns: 42px minmax(0, 1fr); }
-    .stop > pre, .stop > .say { grid-column: 2; }
-    .say { font-size: 26px; }
+    .ways { grid-template-columns: minmax(0, 1fr); }
+    .ways .or { padding: 10px 0; }
+    .merge { margin: 0 auto; width: 0; height: 26px; border: 0; border-left: 3px dashed var(--ink); }
+    .merge::after { display: none; }
+    .way-end { margin-top: 0; width: auto; }
     .dev .screen { grid-template-columns: minmax(0, 1fr); padding: 24px 20px; }
     .shead { flex-direction: column; align-items: start; }
   }
@@ -162,33 +171,37 @@
 
   <section class="band" id="ways">
     <div class="shead"><div><h2>Three ways in, one link out</h2><p>Pick whatever fits you. Every route ends the same way: a link your friends open to play together, live.</p></div></div>
-    <ol class="track">
-      <li class="stop main">
-        <span class="n">1</span>
-        <div class="txt"><h3>Say it in your AI chat <span class="rec">Easiest</span></h3>
-          <p>Connect Claude, ChatGPT or Gemini once. After that one sentence puts your game online, and the next one updates it under the same link.</p>
-          <a class="go" href="/publish#connect">Connect your AI →</a></div>
-        <div class="say">“put it online”</div>
-      </li>
-      <li class="stop">
-        <span class="n">2</span>
-        <div class="txt"><h3>Know how to code? Use the SDK</h3>
-          <p>Totally optional. Add rooms, players and messages to your own browser game, plus a ready lobby, chat and leaderboard.</p>
-          <a class="go" href="/developers#sdk">Read the SDK docs →</a></div>
-        <pre>const room = await Multiplayer.join();</pre>
-      </li>
-      <li class="stop">
-        <span class="n">3</span>
-        <div class="txt"><h3>Drop your files</h3>
-          <p>Got an HTML file, a ZIP or a whole folder? Drag it in and get a public link. New versions keep the same link.</p>
-          <a class="go" href="/publish">Upload a game →</a></div>
-        <pre>index.html · img/ · sounds/</pre>
-      </li>
-      <li class="stop end">
-        <span class="n"><img src="/img/icon-share.svg" alt=""></span>
-        <div class="txt"><h3>Your link, ready to share</h3><p>Friends tap it and they're in. No app, no account.</p></div>
-      </li>
-    </ol>
+    <div class="ways">
+      <div class="way main">
+        <span class="rec">Easiest</span>
+        <span class="ic" aria-hidden="true"><img src="/img/icon-chat.svg" alt=""></span>
+        <h3>Say it in your AI chat</h3>
+        <p>Connect Claude, ChatGPT or Gemini once. After that one sentence puts your game online, and the next one updates it under the same link.</p>
+        <div class="demo"><span class="say">“put it online”</span></div>
+        <a class="go" href="/publish#connect">Connect your AI →</a>
+      </div>
+      <span class="or" aria-hidden="true">or</span>
+      <div class="way">
+        <span class="ic" aria-hidden="true"><img src="/img/icon-paste.svg" alt=""></span>
+        <h3>Drop your files</h3>
+        <p>Got an HTML file, a ZIP or a whole folder? Drag it in and get a public link. New versions keep the same link.</p>
+        <div class="demo"><pre>index.html · img/ · sounds/</pre></div>
+        <a class="go" href="/publish">Upload a game →</a>
+      </div>
+      <span class="or" aria-hidden="true">or</span>
+      <div class="way">
+        <span class="ic" aria-hidden="true">&lt;/&gt;</span>
+        <h3>Know how to code? Use the SDK</h3>
+        <p>Totally optional. Add rooms, players and messages to your own browser game, plus a ready lobby, chat and leaderboard.</p>
+        <div class="demo"><pre>const room = await Multiplayer.join();</pre></div>
+        <a class="go" href="/developers#sdk">Read the SDK docs →</a>
+      </div>
+    </div>
+    <div class="merge" aria-hidden="true"></div>
+    <div class="way-end">
+      <span class="ic" aria-hidden="true"><img src="/img/icon-share.svg" alt=""></span>
+      <div><h3>Your link, ready to share</h3><p>Friends tap it and they're in. No app, no account.</p></div>
+    </div>
   </section>
 
   <!--pro-->

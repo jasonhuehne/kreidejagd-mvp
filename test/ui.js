@@ -46,7 +46,7 @@ const PAGES = ["/", "/discover", "/developers", "/login", "/report", "/new", "/d
     // 2. Startseite: Claim, drei Wege, Vergleich mit Werten aus lib/limits.js, Developers-Link
     await anon.goto(BASE + "/");
     assert.match(await anon.textContent("h1"), /with one prompt/);
-    assert.equal(await anon.locator("#ways .stop:not(.end)").count(), 3);
+    assert.equal(await anon.locator("#ways .way").count(), 3);
     await anon.waitForSelector("#cmp tr");
     const { PLANS } = require("../lib/limits");
     assert.match(await anon.textContent("#cmp"), new RegExp(`Players per lobby${PLANS.free.relay.maxPlayersPerRoom}${PLANS.pro.relay.maxPlayersPerRoom}`));
