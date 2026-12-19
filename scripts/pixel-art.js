@@ -80,23 +80,30 @@ const MARK = [
   "kkkkkkkk",
 ];
 
-function svg(grid, label) {
+// Pro Farbe EIN Pfad aus allen Zellen (ohne crispEdges): so bleiben die Pixel bei jeder Größe gleich breit und
+// zwischen gleichfarbigen Zellen entstehen keine Haarlinien (Jason 2026-12-19: Logo überall gleich, keine Pixelfehler).
+function svg(grid, label, bg) {
   const h = grid.length, w = grid[0].length;
   for (const r of grid) if (r.length !== w) throw new Error(`${label}: Zeile hat ${r.length} statt ${w} Zeichen: ${r}`);
-  const rects = [];
+  const paths = {};
   grid.forEach((row, y) => {
-    // gleiche Nachbarn in einer Zeile zu einem Rechteck zusammenfassen
     let x = 0;
     while (x < w) {
       const ch = row[x];
       let n = 1;
       while (x + n < w && row[x + n] === ch) n++;
-      if (PAL[ch]) rects.push(`<rect x="${x}" y="${y}" width="${n}" height="1" fill="${PAL[ch]}"/>`);
+      if (PAL[ch]) (paths[PAL[ch]] = paths[PAL[ch]] || []).push(`M${x} ${y}h${n}v1h-${n}z`);
       x += n;
     }
   });
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges" role="img" aria-label="${label}">${rects.join("")}</svg>\n`;
+  const back = bg ? `<rect width="${w}" height="${h}" fill="${bg}"/>` : "";
+  const body = Object.entries(paths).map(([c, d]) => `<path fill="${c}" d="${d.join("")}"/>`).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}">${back}${body}</svg>\n`;
 }
+
+// Hinweis: public/host.js enthält das Logo (mark.svg) inline für die Plakette im Spiel; bei Änderungen am MARK mitziehen.
+// Avatar des offiziellen Accounts = das Logo (MARK) mit Rand auf hellem Grün, damit es überall gleich aussieht
+const pad = (grid, n) => [...Array(n)].map(() => ".".repeat(grid[0].length + 2 * n)).concat(grid.map(r => ".".repeat(n) + r + ".".repeat(n)), [...Array(n)].map(() => ".".repeat(grid[0].length + 2 * n)));
 
 const OUT = path.join(__dirname, "..", "public", "img");
 fs.mkdirSync(OUT, { recursive: true });
@@ -105,7 +112,8 @@ const files = {
   "mascot-sad.svg": [sad, "Sad mascot"], "mascot-blink.svg": [blink, "Mascot"],
   "mascot-sleep.svg": [sleep, "Mascot sleeping"], "mascot-think.svg": [think, "Mascot wondering"],
   "mark.svg": [MARK, "Logo"],
+  "avatar-official.svg": [pad(MARK, 2), "Logo", "#e4f1e1"],
 };
-for (const [name, [grid, label]] of Object.entries(files)) fs.writeFileSync(path.join(OUT, name), svg(grid, label));
+for (const [name, [grid, label, bg]] of Object.entries(files)) fs.writeFileSync(path.join(OUT, name), svg(grid, label, bg));
 console.log("geschrieben:", Object.keys(files).join(", "));
 module.exports = { svg, BODY, sad, MARK };

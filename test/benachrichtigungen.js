@@ -51,7 +51,7 @@ const ok = (m) => console.log("✓", m);
     assert.equal(r.status, 409, "nur ein offizieller Account");
     r = await call(anon, "GET", "/api/page/user/hostjam");
     assert.equal(r.body.handle, "Hostjam"); assert.equal(r.body.official, true);
-    assert.equal(r.body.avatar, "/img/avatar-official.svg", "Maskottchen als Profilbild");
+    assert.equal(r.body.avatar, "/img/avatar-official.svg", "Logo als Profilbild");
     assert.match(r.body.bio, /Party games/);
     assert.equal((await call(official, "GET", "/api/me")).body.official, true);
     // Starter-Katalog: Spiel des Admins zum offiziellen Account schieben, fremde Spiele nie
