@@ -97,8 +97,7 @@
         :host { all: initial; font: 12px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; }
         .bar { display:flex; align-items:center; gap:2px; background:rgba(255,255,255,.92); color:#1c2420; border-radius:10px;
                padding:3px; box-shadow:0 1px 2px rgba(0,0,0,.12), 0 4px 14px rgba(0,0,0,.12); border:1px solid rgba(28,36,32,.12);
-               -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); opacity:.82; transition:opacity .15s; }
-        .bar:hover, .bar:focus-within { opacity:1; }
+               -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
         a { color:#1c2420; text-decoration:none; display:inline-flex; align-items:center; gap:6px; padding:5px 8px; border-radius:7px; }
         a:hover { background:rgba(28,36,32,.07); }
         .report, .page { color:#5f6a63; }
@@ -132,6 +131,15 @@
         .bar.compact.open > .fs.can { display:inline-flex; align-items:center; gap:6px; background:transparent; border:0; color:#1c2420; font:inherit; padding:7px 10px; }
         .bar.compact.open > .more { align-self:flex-end; justify-content:center; }
         .bar.compact.open > .invite { justify-content:center; }
+        /* Dunkler Untergrund (Jason 2026-12-19: Leiste muss auf jedem Spiel lesbar sein): helle Schrift auf deckendem Dunkel.
+           Welche Variante gilt, misst pickTheme() an der Stelle unter der Leiste. Beide Varianten haben einen eigenen, fast deckenden Hintergrund. */
+        .bar.dark { background:rgba(22,30,26,.94); color:#f3f5f1; border-color:rgba(255,255,255,.22); box-shadow:0 1px 2px rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.35); }
+        .bar.dark a, .bar.dark .more, .bar.dark.compact.open > .fs.can { color:#f3f5f1; }
+        .bar.dark a:hover { background:rgba(255,255,255,.1); }
+        .bar.dark .report, .bar.dark .page { color:#c9d3cc; }
+        .bar.dark .status { color:#f4c84a; }
+        .bar.dark.banner { background:#16201b; border-color:#56a758; box-shadow:0 3px 0 #56a758, 0 6px 18px rgba(0,0,0,.4); }
+        .bar.dark.banner .brand { color:#1c2420; }
         .pop { display:none; position:absolute; right:0; bottom:calc(100% + 8px); width:min(300px, calc(100vw - 24px)); background:#fff; color:#1c2420;
                border-radius:12px; padding:12px; box-shadow:0 8px 24px rgba(0,0,0,.18); border:1px solid rgba(28,36,32,.12); font-size:13px; }
         .pop.open { display:block; }
@@ -188,6 +196,44 @@
     more.addEventListener("click", () => setOpen(!bar.classList.contains("open")));
     if (small) (small.addEventListener ? small.addEventListener("change", setCompact) : small.addListener(setCompact));
     setCompact();
+    // Kontrast: Farbe unter der Leiste bestimmen (Hintergrund der Elemente dort, bei Canvas/Bild ein Pixel), dann helle oder dunkle Leiste
+    const lum = (r, g, b) => { const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+    const rgbOf = (str) => { const m = String(str).match(/rgba?\(([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,/]+([\d.]+%?))?/); if (!m) return null;
+      const a = m[4] == null ? 1 : m[4].endsWith("%") ? parseFloat(m[4]) / 100 : parseFloat(m[4]); return a < 0.5 ? null : [+m[1], +m[2], +m[3]]; };
+    const sampleCanvas = (cv, x, y) => {
+      try {
+        const r = cv.getBoundingClientRect(); if (!r.width || !r.height) return null;
+        const px = Math.floor((x - r.left) * cv.width / r.width), py = Math.floor((y - r.top) * cv.height / r.height);
+        const c2 = cv.getContext && cv.getContext("2d"); if (!c2) return null; // WebGL: nicht lesbar, Fallback unten
+        const d = c2.getImageData(Math.max(0, Math.min(cv.width - 1, px)), Math.max(0, Math.min(cv.height - 1, py)), 1, 1).data;
+        return d[3] < 128 ? null : [d[0], d[1], d[2]];
+      } catch { return null; }
+    };
+    function colorUnder() {
+      const r = bar.getBoundingClientRect(), pts = [[r.left + 6, r.top + r.height / 2], [r.right - 6, r.top + r.height / 2], [r.left + r.width / 2, r.top + 2]];
+      let sum = 0, n = 0;
+      for (const [x, y] of pts) {
+        const els = (document.elementsFromPoint ? document.elementsFromPoint(x, y) : []).filter((e) => e !== host && !host.contains(e));
+        let rgb = null;
+        for (const e of els) {
+          if (e.tagName === "CANVAS") { rgb = sampleCanvas(e, x, y); if (rgb) break; }
+          rgb = rgbOf(getComputedStyle(e).backgroundColor); if (rgb) break;
+          if (/^(CANVAS|IMG|VIDEO|IFRAME|SVG)$/i.test(e.tagName)) { rgb = [20, 20, 20]; break; } // unbekannter Inhalt: eher dunkel annehmen
+        }
+        if (!rgb) rgb = rgbOf(getComputedStyle(document.documentElement).backgroundColor) || [255, 255, 255];
+        sum += lum(...rgb); n++;
+      }
+      return n ? sum / n : 1;
+    }
+    let lastDark = null;
+    function pickTheme() {
+      if (!host.isConnected) return;
+      let dark; try { dark = colorUnder() < 0.35; } catch { dark = false; }
+      if (dark !== lastDark) { bar.classList.toggle("dark", dark); lastDark = dark; }
+    }
+    global.addEventListener("resize", pickTheme);
+    if (small) (small.addEventListener ? small.addEventListener("change", pickTheme) : small.addListener(pickTheme));
+    setInterval(pickTheme, 1500); // Spiele wechseln Szenen und Farben; ein paar Lesezugriffe alle 1,5 s kosten fast nichts
     // Vollbild im Menü der Plakette, auf Touch-Geräten, wo der Browser es kann (Android; iPhone-Safari nicht)
     const MP2 = global.Multiplayer;
     if (MP2 && MP2.device && MP2.device.touch && MP2.device.canFullscreen) fsBtn.classList.add("can");
@@ -196,6 +242,7 @@
     document.addEventListener("fullscreenchange", fsIcon);
     document.addEventListener("pointerdown", (e) => { if (!e.composedPath().includes(host)) setOpen(false); });
     document.body.appendChild(host);
+    pickTheme(); requestAnimationFrame(pickTheme); global.addEventListener("load", pickTheme, { once: true });
     if (joined) btn.hidden = false;
   }
   function showBadge() {
