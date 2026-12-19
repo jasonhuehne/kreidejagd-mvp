@@ -63,7 +63,7 @@
     return el("span", { class: "lamp " + color, title: hint, textContent: text });
   }
   // Official account (Admin > Official): clear badge with the platform name. Deliberately different from a later
-  // "Verified" mark for creators: solid green, mascot-style pixel check, the word "Official".
+  // "Verified" mark for creators: green rosette seal with a check and the word "Official" in small caps (no button look).
   const siteName = () => ((document.querySelector("nav.top .logo") || {}).textContent || "Hostjam").trim() || "Hostjam";
   function officialBadge() {
     const n = siteName();
