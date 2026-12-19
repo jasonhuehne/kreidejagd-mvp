@@ -9,7 +9,7 @@
 <style>
   .hello { display: flex; align-items: center; gap: 16px; margin: 22px 0 26px; flex-wrap: wrap; }
   .hello img { width: 56px; height: 56px; image-rendering: pixelated; }
-  .hello h1 { margin: 0; font-size: 34px; }
+  .hello h1 { margin: 0; }
   .hello p { margin: 2px 0 0; }
   .back { font-size: 14px; color: var(--muted); text-decoration: none; }
   .ways { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
@@ -18,7 +18,7 @@
   details.way > summary { list-style: none; cursor: pointer; display: flex; gap: 14px; align-items: flex-start; padding: 20px 22px; }
   details.way > summary::-webkit-details-marker { display: none; }
   details.way > summary img { width: 40px; height: 40px; image-rendering: pixelated; flex: none; }
-  details.way > summary h2 { margin: 0 0 4px; font-size: 17px; }
+  details.way > summary h2 { margin: 0 0 4px; font-size: var(--h3); }
   details.way > summary p { margin: 0; font-size: 14px; }
   details.way > summary .open { margin-left: auto; align-self: center; }
   details.way[open] > summary .open { display: none; }

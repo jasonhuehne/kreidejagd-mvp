@@ -9,13 +9,13 @@
 <link rel="icon" href="/img/mark.svg">
 <link rel="stylesheet" href="/style.css">
 <style>
-  h1 { font-size: 38px; margin: 0 0 6px; }
+  h1 { margin: 0 0 6px; }
   .from { display: flex; align-items: center; gap: 12px; margin: 18px 0 0; }
   .from img { width: 72px; height: 45px; border-radius: 8px; border: 1px solid var(--line); image-rendering: pixelated; object-fit: cover; }
   ol.steps { list-style: none; padding: 0; margin: 26px 0 0; display: grid; gap: 18px; counter-reset: s; }
   ol.steps > li { counter-increment: s; display: grid; grid-template-columns: 34px 1fr; gap: 12px; }
   ol.steps > li::before { content: counter(s); width: 30px; height: 30px; display: grid; place-items: center; border: 1.5px solid var(--ink); border-radius: 8px; background: var(--signal-soft); font-weight: 700; }
-  ol.steps h2 { font-size: 19px; margin: 3px 0 8px; }
+  ol.steps h2 { font-size: var(--h3); margin: 3px 0 8px; }
   #prompt { width: 100%; min-height: 120px; font-size: 15px; line-height: 1.45; }
   .linkrow { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
 </style>
