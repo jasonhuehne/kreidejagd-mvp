@@ -409,7 +409,8 @@ room.send("star", { id: 3 });</pre>
     document.getElementById("grid").replaceChildren(...games.slice(0, 8).map(UI.gameCard));
     const playing = games.reduce((s, g) => s + ((g.live && g.live.players) || 0), 0);
     const makers = new Map();
-    for (const g of games) if (g.by) { const m = makers.get(g.by) || { handle: g.by, pic: g.byAvatar, games: 0 }; m.games++; makers.set(g.by, m); }
+    // Offizieller Account zählt nicht als Community-Ersteller (seine Karten tragen das Abzeichen)
+    for (const g of games) if (g.by && !g.official) { const m = makers.get(g.by) || { handle: g.by, pic: g.byAvatar, games: 0 }; m.games++; makers.set(g.by, m); }
     const pulse = document.getElementById("pulse");
     pulse.replaceChildren(
       ...(playing ? [UI.el("span", {}, UI.el("i", { class: "dot", "aria-hidden": "true" }), UI.el("b", { textContent: n(playing, "player", "players") }), " in a game right now")] : []),

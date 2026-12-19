@@ -9,7 +9,10 @@
 <style>
   .prof { display: flex; gap: 22px; align-items: center; margin: 28px 0 10px; flex-wrap: wrap; }
   .prof .avatar { width: 96px; height: 96px; border-radius: 14px; border: 1.5px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); }
-  .prof h1 { margin: 6px 0 4px; overflow-wrap: anywhere; }
+  .prof h1 { margin: 6px 0 4px; overflow-wrap: anywhere; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+  .prof h1 .official-badge { font-size: 13px; }
+  .prof .prof-acts { margin-left: auto; align-self: center; }
+  @media (max-width: 560px) { .prof .prof-acts { margin-left: 0; width: 100%; } }
   .slinks { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
   .slinks a { display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; font-size: 14.5px; }
   .slinks a:hover { border-color: var(--line-strong); }
@@ -49,19 +52,44 @@ async function load() {
   root.removeAttribute("aria-busy");
   const bio = UI.el("p", { class: "bio", id: "bio", textContent: P.bio });
   bio.hidden = !P.bio;
+  // Folgen: neue Spiele dieser Person kommen in die Glocke
+  const follow = UI.el("button", { class: "btn follow", type: "button", id: "follow" });
+  const meta = UI.el("span", { class: "muted small", id: "meta" });
+  const renderFollow = () => {
+    follow.hidden = !!P.me;
+    follow.classList.toggle("on", !!P.following);
+    follow.setAttribute("aria-pressed", String(!!P.following));
+    follow.textContent = P.following ? "✓ Following" : "+ Follow";
+    follow.title = P.following ? "You get a notification when they publish a new game. Click to stop." : "Get a notification when they publish a new game";
+    meta.textContent = `${P.official ? "" : `Member since ${new Date(P.since).toLocaleDateString("en-US", { month: "long", year: "numeric" })} · `}${UI.plural(P.games.length, "public game", "public games")} · ${UI.plural(P.followers || 0, "follower", "followers")}`;
+  };
+  follow.addEventListener("click", async () => {
+    if (!P.signedIn) return UI.toast("Sign in to follow creators.", "info", { label: "Sign in", onClick: () => { location.href = UI.loginUrl(); } });
+    const on = !P.following;
+    P.following = on; renderFollow();
+    try { Object.assign(P, await api(`/api/page/user/${encodeURIComponent(P.handle)}/follow`, { method: "POST", body: JSON.stringify({ on }) })); renderFollow(); UI.toast(on ? `Following ${P.handle}. New games show up in the bell.` : "Unfollowed"); }
+    catch (e) { P.following = !on; renderFollow(); UI.fail(null, e.message); }
+  });
+  renderFollow();
   const head = UI.el("div", { class: "prof" }, UI.avatar(P.handle, 96, P.avatar),
-    UI.el("div", {}, P.pro ? UI.el("span", { class: "pro-badge", title: "Pro creator", textContent: "Pro" }) : null, UI.el("h1", { id: "name", textContent: P.handle }),
-      UI.el("span", { class: "muted small", textContent: `Member since ${new Date(P.since).toLocaleDateString("en-US", { month: "long", year: "numeric" })} · ${UI.plural(P.games.length, "public game", "public games")}` })));
+    UI.el("div", {}, P.pro && !P.official ? UI.el("span", { class: "pro-badge", title: "Pro creator", textContent: "Pro" }) : null,
+      UI.el("h1", { id: "name" }, P.handle, P.official ? " " : null, P.official ? UI.officialBadge() : null), meta),
+    UI.el("div", { class: "prof-acts" }, follow));
+  // Offizieller Account: zusätzlich ausgeschrieben, nicht nur als Abzeichen (Jason 2026-12-19)
+  const site = document.title.split(" – ").pop();
+  const officialNote = P.official ? UI.el("p", { class: "official-note", id: "officialNote" }, UI.el("img", { src: "/img/mascot.svg", alt: "" }),
+    UI.el("span", {}, UI.el("b", { textContent: `This is the official ${site} account.` }), ` It's run by the team behind ${site}. Official posts and games only come from here.`)) : null;
   // Social-Links: vom Server geprüft (nur https, bekannte Netzwerke), nofollow und ohne Referrer
   const links = (P.links || []).length ? UI.el("ul", { class: "slinks", id: "links", "aria-label": "Links" }, ...P.links.map((l) => UI.el("li", {},
     UI.el("a", { href: l.url, target: "_blank", rel: "nofollow noopener noreferrer ugc", title: l.url },
       UI.el("b", { textContent: l.name }), l.type === "website" || l.type === "discord" ? null : UI.el("span", { textContent: l.label }),
       l.type === "website" ? UI.el("span", { textContent: l.label }) : null)))) : null;
   // Fehlende Teile (z. B. keine Links) weglassen: replaceChildren(null) würde den Text "null" anzeigen
-  const kids = [head, bio, links].filter(Boolean);
+  const kids = [head, officialNote, bio, links].filter(Boolean);
   if (P.me) kids.push(UI.el("p", { style: "margin-top:18px" }, UI.el("a", { class: "btn small", href: "/account#profile", textContent: "Edit profile" }),
     UI.el("span", { class: "muted small", style: "margin-left:10px", textContent: "Name, text, links and which games show here are set in your account." })));
-  kids.push(UI.el("h2", { class: "games", textContent: "Games" }));
+  kids.push(UI.el("h2", { class: "games", textContent: P.official ? "Starter games" : "Games" }));
+  if (P.official) kids.push(UI.el("p", { class: "muted", style: "margin:-8px 0 18px", textContent: "Open one, share the link, play together." }));
   kids.push(P.games.length ? UI.el("div", { class: "ggrid" }, ...P.games.map((g) => {
     const c = UI.gameCard(g);
     if (g.pinned) c.prepend(UI.el("span", { class: "pin", textContent: "📌 Pinned" }));
