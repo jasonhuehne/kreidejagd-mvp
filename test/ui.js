@@ -43,15 +43,17 @@ const PAGES = ["/", "/discover", "/developers", "/login", "/report", "/new", "/d
     assert.equal(await anon.getAttribute('[data-nav="/discover"]', "aria-current"), "page");
     ok("Kopf und Fuß auf allen öffentlichen Seiten gleich, aktive Seite markiert");
 
-    // 2. Startseite: Claim, drei Wege, Vergleich mit Werten aus lib/limits.js, Developers-Link
+    // 2. Startseite: Hosting-Claim, ein Weg (im KI-Chat sagen), Bausteine als Zusatz, Vergleich mit Werten aus lib/limits.js, Developers-Link
     await anon.goto(BASE + "/");
-    assert.match(await anon.textContent("h1"), /with one prompt/);
-    assert.equal(await anon.locator("#ways .way").count(), 3);
+    assert.match(await anon.textContent("h1"), /We put it online/);
+    assert.equal(await anon.locator("#ways .steps3 li").count(), 3);
+    assert.ok(await anon.isVisible('#ways a[href="/publish#connect"]'));
+    assert.equal(await anon.locator("#blocks .block").count(), 8);
     await anon.waitForSelector("#cmp tr");
     const { PLANS } = require("../lib/limits");
     assert.match(await anon.textContent("#cmp"), new RegExp(`Players per lobby${PLANS.free.relay.maxPlayersPerRoom}${PLANS.pro.relay.maxPlayersPerRoom}`));
     assert.ok(await anon.isVisible('#developers a[href="/developers"]'));
-    ok("Startseite: Claim, drei Wege, Vergleich Free/Pro/selbst hosten, Developers");
+    ok("Startseite: Claim, Say it in your AI chat, Bausteine, Vergleich Free/Pro/selbst hosten, Developers");
 
     // 3. Angemeldet (erster Account = Admin): Admin-Reiter, Sign out, gleiche Links auf allen Seiten
     const page = await (await browser.newContext()).newPage();

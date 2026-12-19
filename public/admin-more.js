@@ -267,7 +267,7 @@
       const d = await post("/api/admin/markdown", { body: $("#postBody").value }).catch(() => null);
       const tags = $("#postTags").value.split(",").map(s => s.trim()).filter(Boolean);
       const cover = $("#postCover").value.trim();
-      if (d) $("#postPreview").innerHTML = `<h1 style="font:800 32px/1.1 var(--display);margin:0 0 12px">${escH($("#postTitle").value)}</h1>`
+      if (d) $("#postPreview").innerHTML = `<h1 style="font:700 var(--h1)/1.1 var(--display);margin:0 0 12px">${escH($("#postTitle").value)}</h1>`
         + (tags.length ? `<p class="muted small">${tags.map(t => "#" + escH(t)).join(" ")}</p>` : "")
         + (cover ? `<img class="cover" src="${escH(cover)}" alt="${escH($("#postCoverAlt").value)}">` : "") + d.html;
     }, 250);
