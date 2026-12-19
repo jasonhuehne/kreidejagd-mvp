@@ -50,11 +50,11 @@
   .shead h2 { margin: 8px 0 0; font-size: var(--h1); }
   .shead p { margin: 8px 0 0; color: var(--muted); max-width: 560px; }
 
-  /* Community: real games, the people who made them, the jam that's on */
+  /* Community: real games and the people who made them */
   .pulse { display: flex; gap: 8px 18px; flex-wrap: wrap; align-items: center; margin: -10px 0 22px; color: var(--muted); font-size: 15px; }
   .pulse b { color: var(--ink); font-weight: 600; }
   .pulse .dot { display: inline-block; width: 8px; height: 8px; background: var(--signal); margin-right: 6px; animation: blink 1.4s steps(2) infinite; }
-  .crowd { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 18px; margin-top: 26px; }
+  .crowd { margin-top: 26px; }
   .crowd .card { padding: 20px 22px; }
   .crowd h3 { margin: 0 0 12px; }
   .makers { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -62,11 +62,6 @@
   .maker:hover { border-color: var(--ink); color: var(--ink); }
   .maker .avatar { width: 28px; height: 28px; border-radius: 999px; }
   .maker small { color: var(--faint); font-size: 13px; }
-  .jamcard { display: flex; flex-direction: column; text-decoration: none; color: inherit; border: 2px solid var(--ink); box-shadow: 5px 5px 0 var(--signal); }
-  .jamcard:hover { color: inherit; transform: translate(-1px, -1px); }
-  .jamcard .rec { align-self: start; margin-bottom: 10px; }
-  .jamcard p { margin: 0 0 12px; color: var(--muted); }
-  .jamcard .go { margin-top: auto; font-weight: 600; }
 
   /* Say it in your AI chat: the one way we show here (uploads and the SDK come up in onboarding) */
   .say-band { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: center; background: var(--surface); border: 2px solid var(--ink); border-radius: 22px; padding: 40px; box-shadow: 8px 8px 0 var(--signal); }
@@ -153,7 +148,7 @@
     .phone { width: 82px; height: 140px; }
     .ph-score { font-size: 30px; }
     .prompt-tag { font-size: 12.5px; }
-    .crowd, .say-band { grid-template-columns: minmax(0, 1fr); }
+    .say-band { grid-template-columns: minmax(0, 1fr); }
     .say-band { padding: 26px 20px; gap: 28px; }
     .blocks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -187,16 +182,6 @@
       </div>
       <div class="phone ph1"><div class="ph-top">You</div><div class="ph-score p1">0</div><div class="ph-pad"><i></i><i></i><i></i><i></i></div></div>
       <div class="phone ph2"><div class="ph-top">Sam</div><div class="ph-score p2">0</div><div class="ph-pad"><i></i><i></i><i></i><i></i></div></div>
-    </div>
-  </section>
-
-  <section class="band" id="community" hidden>
-    <div class="shead"><div><h2>Made by people like you</h2><p>Real games, built in an AI chat and put online here. Tap one and play, no account needed.</p></div><a class="btn small" href="/discover">See all games</a></div>
-    <div class="pulse" id="pulse"></div>
-    <div class="ggrid" id="grid"></div>
-    <div class="crowd" id="crowd">
-      <div class="card" id="makersBox" hidden><h3>Creators</h3><div class="makers" id="makers"></div></div>
-      <a class="card jamcard" id="jamBox" href="/jams" hidden></a>
     </div>
   </section>
 
@@ -238,6 +223,13 @@
       <span class="say">“add a lobby with a join code”</span>
       <span class="muted">That's all you need to say. <a href="/developers#sdk">See every part in the docs</a></span>
     </div>
+  </section>
+
+  <section class="band" id="community" hidden>
+    <div class="shead"><div><h2>Made by people like you</h2><p>Real games, built in an AI chat and put online here. Tap one and play, no account needed.</p></div><a class="btn small" href="/discover">See all games</a></div>
+    <div class="pulse" id="pulse"></div>
+    <div class="ggrid" id="grid"></div>
+    <div class="crowd" id="makersBox" hidden><div class="card"><h3>Creators</h3><div class="makers" id="makers"></div></div></div>
   </section>
 
   <!--pro-->
@@ -397,13 +389,10 @@ room.send("star", { id: 3 });</pre>
   }, { title: "Couldn't load the plans", loadingText: "Loading plans…" });
   }
 
-  // Community (Jason 2026-12-19: should feel like a community, not a product page): real games, their creators and the
-  // current jam. Each part only shows when there is something real to show; with no public games the section stays hidden.
+  // Community (Jason 2026-12-19: should feel like a community, not a product page): real games and their creators,
+  // further down the page, no jam card (Jason 2026-12-19). Each part only shows when there is something real to show; with no public games the section stays hidden.
   const n = (x, one, many) => `${x} ${x === 1 ? one : many}`;
-  Promise.all([
-    fetch("/api/discover").then((r) => r.json()).catch(() => ({})),
-    fetch("/api/jams").then((r) => r.json()).catch(() => ({})),
-  ]).then(([d, j]) => {
+  fetch("/api/discover").then((r) => r.json()).catch(() => ({})).then((d) => {
     const games = (d && d.games) || [];
     if (!games.length) return;
     document.getElementById("grid").replaceChildren(...games.slice(0, 8).map(UI.gameCard));
@@ -422,16 +411,6 @@ room.send("star", { id: 3 });</pre>
         UI.el("a", { class: "maker", href: "/u/" + encodeURIComponent(m.handle) }, UI.avatar(m.handle, 28, m.pic), "@" + m.handle, UI.el("small", { textContent: String(m.games) }))));
       document.getElementById("makersBox").hidden = false;
     }
-    const jam = ((j && j.jams) || []).find((x) => x.phase === "open" || x.phase === "upcoming");
-    const box = document.getElementById("jamBox");
-    box.replaceChildren(
-      UI.el("span", { class: "rec", textContent: jam ? (jam.phase === "open" ? "Jam open now" : "Jam coming up") : "Game jams" }),
-      UI.el("h3", { textContent: jam ? jam.title : "Make a game, join a jam" }),
-      UI.el("p", { textContent: jam ? (jam.summary || `Tag your game with “${jam.tag}” to join.`) : "Build something in a set time, add the jam's tag and you're in." }),
-      UI.el("span", { class: "go", textContent: jam ? "Join the jam →" : "See the jams →" }));
-    if (jam) box.href = "/jams/" + encodeURIComponent(jam.slug);
-    box.hidden = false;
-    if (!makers.size) document.getElementById("crowd").style.gridTemplateColumns = "minmax(0, 1fr)";
     document.getElementById("community").hidden = false;
   });
 </script>
