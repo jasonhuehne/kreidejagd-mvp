@@ -10,8 +10,11 @@
 <style>
 
   /* Kopf wie auf der Spielseite: Titelbild links, Angaben rechts, nur eben bearbeitbar */
-  .gp { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(300px, 1fr); gap: 36px; align-items: start; margin-top: 18px; }
-  @media (max-width: 860px) { .gp { grid-template-columns: 1fr; gap: 22px; } }
+  /* Wie die Spielseite: Titelbild links, darunter die Beschreibung; Angaben rechts über beide Zeilen */
+  .gp { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(300px, 1fr); grid-template-areas: "cover side" "desc side"; grid-template-rows: auto 1fr; gap: 0 36px; align-items: start; margin-top: 18px; }
+  .gp > #coverZone { grid-area: cover; } .gp > .side { grid-area: side; } .gp > #descSlot { grid-area: desc; margin-top: 18px; }
+  @media (max-width: 860px) { .gp { grid-template-columns: 1fr; grid-template-areas: "cover" "side" "desc"; grid-template-rows: auto; gap: 22px; } .gp > #descSlot { margin-top: 0; } }
+  .qe-unsaved { color: var(--warn); }
   .page-cover { aspect-ratio: 16 / 9; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: var(--sunk); }
   .page-cover img { width: 100%; height: 100%; object-fit: cover; display: block; image-rendering: pixelated; }
   .page-cover.shot img { image-rendering: auto; }
@@ -142,10 +145,11 @@
       </div>
       <div class="faint small cvsrc" id="cvsrc"></div>
     </div>
-    <div>
+    <div class="side">
       <div class="headline"><span id="lamp"></span><span class="pill" id="type"></span><span id="boostSlot"></span></div>
       <div id="qe"></div>
     </div>
+    <div id="descSlot"></div>
   </section>
 
   <div class="opts-list" id="opts" hidden>
@@ -193,7 +197,7 @@ function render() {
   $("#type").textContent = G.type === "singleplayer" ? "Singleplayer" : "Multiplayer";
   $("#type").title = G.typeReason || "";
   const b = GameTools.boost(G, ctx); $("#boostSlot").replaceChildren(...(b ? [b] : []));
-  $("#qe").replaceChildren(GameTools.quickEdit(G, ctx, { tags: true, comments: true }));
+  $("#qe").replaceChildren(GameTools.quickEdit(G, ctx, { tags: true, comments: true, descInto: $("#descSlot") }));
   const mod = GameTools.moderation(G, ctx);
   $("#top").replaceChildren(...(mod ? [mod] : []));
   renderSections();
