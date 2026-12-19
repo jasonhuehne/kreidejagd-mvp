@@ -543,7 +543,7 @@ async function loadOverview() {
 // Sicherungen: letzter Stand, Ziel, Fehler (Details und Wiederherstellen: scripts/restore.js)
 // Aufräumen: zeigt, was gefunden wurde; räumt erst nach Klick auf
 const CLEAN_LABELS = { expired: "Expired sign-in links, sessions and app tokens", oldVersions: "Old game versions on disk", orphanGames: "Folders of deleted games",
-  orphanCovers: "Unused cover and profile pictures", orphanRows: "Leaderboards, likes, stats and comments of deleted games", staleKeys: "Secret links of games that aren't private anymore" };
+  orphanCovers: "Unused cover, gallery and profile pictures", orphanRows: "Leaderboards, likes, stats and comments of deleted games", staleKeys: "Secret links of games that aren't private anymore" };
 const cleanOpts = () => ({ releaseOldAddresses: $("#cleanAddr").checked, oldRestores: $("#cleanRestore").checked });
 function renderCleanup(found) {
   const kb = (b) => b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.round(b / 1024) + " KB";

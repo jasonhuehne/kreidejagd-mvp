@@ -7,8 +7,10 @@
 <link rel="icon" href="/img/mark.svg">
 <link rel="stylesheet" href="/style.css">
 <style>
-  .gp { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(280px, 1fr); gap: 36px; align-items: start; margin-top: 18px; }
-  @media (max-width: 860px) { .gp { grid-template-columns: 1fr; gap: 22px; } }
+  /* Titelbild links, darunter die Beschreibung (füllt den Platz neben den Angaben, Jason 2026-12-19); Angaben rechts über beide Zeilen */
+  .gp { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(280px, 1fr); grid-template-areas: "cover side" "desc side"; grid-template-rows: auto 1fr; gap: 0 36px; align-items: start; margin-top: 18px; }
+  .gp > .page-cover { grid-area: cover; } .gp > .side { grid-area: side; } .gp > .desc { grid-area: desc; }
+  @media (max-width: 860px) { .gp { grid-template-columns: 1fr; grid-template-areas: "cover" "side" "desc"; grid-template-rows: auto; gap: 22px; } .gp > .desc { margin-top: 0; } }
   .page-cover { aspect-ratio: 16 / 9; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: var(--sunk); }
   .page-cover img { width: 100%; height: 100%; object-fit: cover; display: block; image-rendering: pixelated; }
   .gp h1 { margin: 0 0 10px; overflow-wrap: anywhere; }
@@ -25,7 +27,26 @@
   .like.on .h { transform: scale(1.15); }
   .like.pop .h { animation: heart .4s ease; }
   @keyframes heart { 40% { transform: scale(1.5); } }
-  .desc { white-space: pre-wrap; overflow-wrap: anywhere; margin: 22px 0 0; font-size: 16.5px; }
+  .desc { white-space: pre-wrap; overflow-wrap: anywhere; margin: 22px 0 0; font-size: 16.5px; line-height: 1.6; }
+  /* Galerie: Bilder und Videos des Erstellers (Edit-Seite). Ohne Uploads gibt es den Bereich nicht. */
+  #gallery { margin-top: 44px; }
+  #gallery[hidden] { display: none; }
+  #gallery h2 { margin: 0 0 14px; }
+  .gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+  .gal .tile { position: relative; aspect-ratio: 16 / 9; border-radius: var(--radius-sm, 10px); overflow: hidden; border: 1px solid var(--line); background: var(--sunk); padding: 0; cursor: zoom-in; display: block; width: 100%; }
+  .gal .tile img, .gal .tile video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+  .gal .tile:hover, .gal .tile:focus-visible { border-color: var(--line-strong); }
+  .gal .tile .play { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+  .gal .tile .play span { width: 48px; height: 48px; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; display: grid; place-items: center; font-size: 18px; padding-left: 3px; }
+  .gal .cell { position: relative; }
+  .gal .cell .rm { position: absolute; top: 8px; right: 8px; }
+  dialog.lightbox { padding: 0; border: 0; background: transparent; max-width: min(1200px, 94vw); width: 94vw; overflow: visible; }
+  dialog.lightbox::backdrop { background: rgba(10,12,10,.86); }
+  .lightbox .stage { display: grid; place-items: center; }
+  .lightbox .stage img, .lightbox .stage video { max-width: 100%; max-height: 82vh; border-radius: 10px; display: block; background: #000; }
+  .lightbox .bar { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; color: #fff; font-size: 14px; }
+  .lightbox .bar .btn { background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.25); }
+  .lightbox .close { position: absolute; top: -44px; right: 0; }
   .stats { display: flex; gap: 18px; margin-top: 18px; color: var(--muted); font-size: 14px; flex-wrap: wrap; }
   .stats b { color: var(--ink); font-weight: 600; }
   .side-links { margin-top: 18px; display: flex; gap: 14px; font-size: 14px; }
@@ -75,7 +96,7 @@
   <div id="notice"></div>
   <section class="gp" id="gp" aria-busy="true">
     <div class="page-cover" id="cover"><img alt=""></div>
-    <div>
+    <div class="side">
       <a class="make-strip" id="make" hidden><span class="spark" aria-hidden="true">✦</span><span><b>Make one like this</b> with your AI. We put it online.</span><span class="go" aria-hidden="true">→</span></a>
       <h1 id="title">…</h1>
       <div class="by" id="by"></div>
@@ -92,8 +113,12 @@
       <div class="owner-tools" id="ownerTools" hidden></div>
       <div class="side-links"><a id="reportGame" href="/report">Report this game</a></div>
     </div>
+    <p class="desc" id="desc"></p>
   </section>
-  <p class="desc" id="desc"></p>
+  <section id="gallery" hidden aria-labelledby="galTitle">
+    <h2 id="galTitle">Pictures &amp; videos</h2>
+    <div class="gal" id="gal"></div>
+  </section>
 
   <section id="comments">
     <div class="owner-bar">
@@ -127,7 +152,7 @@ async function load() {
     if (e.status !== 404) { UI.loadError($("#gp"), { title: "Couldn't load this game", error: e, retry: () => location.reload() }); return; }
     $("#gp").replaceWith(UI.el("div", { class: "card empty-state", style: "margin-top:24px" }, UI.el("img", { src: "/img/mascot-sad.svg", alt: "" }),
       UI.el("h2", { textContent: "Game not found" }), UI.el("p", { textContent: "This game doesn't exist (anymore), or it isn't public." }), UI.el("a", { class: "btn primary", href: "/discover", textContent: "Discover games" })));
-    $("#desc").remove(); $("#comments").remove(); return;
+    $("#gallery").remove(); $("#comments").remove(); return;
   }
   if (G.page && !location.pathname.endsWith("/" + G.page.split("/").pop())) history.replaceState(null, "", "/games/" + G.page.split("/").pop() + location.hash);
   document.title = `${G.title} – ${document.title.split(" – ").pop()}`;
@@ -159,6 +184,7 @@ async function load() {
     UI.el("span", {}, "Updated ", UI.el("b", { textContent: UI.ago(G.updatedAt) })));
   $("#desc").textContent = G.description || "";
   $("#desc").hidden = !G.description;
+  renderGallery();
   if (G.viewer.mine || G.viewer.admin) {
     if (G.viewer.mine) renderOwnerTools();
     $("#ownerToggle").hidden = !G.viewer.mine;
@@ -171,6 +197,44 @@ async function load() {
   }
   renderCompose();
   loadComments();
+}
+
+// ---------- Galerie ----------
+function renderGallery() {
+  const items = G.media || [];
+  $("#gallery").hidden = !items.length;
+  const label = (m, i) => `${m.kind === "video" ? "Video" : "Picture"} ${i + 1} of ${items.length}`;
+  $("#gal").replaceChildren(...items.map((m, i) => {
+    const tile = UI.el("button", { class: "tile", type: "button", "aria-label": `Open ${label(m, i).toLowerCase()}`, onclick: () => openLightbox(i) },
+      m.kind === "video" ? UI.el("video", { src: m.url + "#t=0.1", preload: "metadata", muted: true, playsInline: true, tabIndex: -1 }) : UI.el("img", { src: m.url, alt: label(m, i), loading: "lazy", decoding: "async" }),
+      m.kind === "video" ? UI.el("span", { class: "play", "aria-hidden": "true" }, UI.el("span", { textContent: "▶" })) : null);
+    // Moderation: das Team entfernt einzelne Dateien direkt hier (der Ersteller verwaltet sie auf der Edit-Seite)
+    const rm = G.viewer.admin && !G.viewer.mine ? UI.el("button", { class: "btn small danger rm", type: "button", textContent: "Remove", onclick: async () => {
+      if (!(await UI.confirm("Remove this " + (m.kind === "video" ? "video" : "picture") + " from the game page?", { ok: "Remove", danger: true }))) return;
+      try { G.media = (await api(`/api/games/${G.id}/media/${m.id}`, { method: "DELETE" })).media; renderGallery(); UI.toast("Removed. It's in the audit log."); } catch (e) { UI.fail(null, e.message); }
+    } }) : null;
+    return UI.el("div", { class: "cell" }, tile, rm);
+  }));
+}
+function openLightbox(start) {
+  const items = G.media || [];
+  let i = start;
+  const stage = UI.el("div", { class: "stage" }), count = UI.el("span", { "aria-live": "polite" });
+  const prev = UI.el("button", { class: "btn small", type: "button", "aria-label": "Previous", textContent: "←", onclick: () => show(i - 1) });
+  const next = UI.el("button", { class: "btn small", type: "button", "aria-label": "Next", textContent: "→", onclick: () => show(i + 1) });
+  const d = UI.el("dialog", { class: "lightbox", "aria-label": "Pictures and videos of " + G.title },
+    UI.el("button", { class: "btn small close", type: "button", textContent: "Close ✕", onclick: () => d.close() }, ), stage,
+    UI.el("div", { class: "bar" }, ...(items.length > 1 ? [prev, count, next] : [])));
+  function show(n) {
+    i = (n + items.length) % items.length;
+    const m = items[i];
+    stage.replaceChildren(m.kind === "video" ? UI.el("video", { src: m.url, controls: true, autoplay: true, playsInline: true }) : UI.el("img", { src: m.url, alt: `Picture ${i + 1} of ${items.length}` }));
+    count.textContent = `${i + 1} / ${items.length}`;
+  }
+  d.addEventListener("keydown", (e) => { if (items.length > 1 && e.key === "ArrowLeft") show(i - 1); if (items.length > 1 && e.key === "ArrowRight") show(i + 1); });
+  d.addEventListener("click", (e) => { if (e.target === d || e.target === stage) d.close(); });
+  d.addEventListener("close", () => d.remove());
+  document.body.append(d); show(i); d.showModal();
 }
 
 // Eigenes Spiel: Ampel, Boost und "Edit" (Bearbeiten nur auf der Edit-Seite, Jason 2026-12-12)
