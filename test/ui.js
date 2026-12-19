@@ -53,7 +53,7 @@ const PAGES = ["/", "/discover", "/developers", "/login", "/report", "/new", "/d
     const { PLANS } = require("../lib/limits");
     assert.match(await anon.textContent("#cmp"), new RegExp(`Players per lobby${PLANS.free.relay.maxPlayersPerRoom}${PLANS.pro.relay.maxPlayersPerRoom}`));
     assert.ok(await anon.isVisible('#developers a[href="/developers"]'));
-    ok("Startseite: Claim, Say it in your AI chat, Bausteine, Vergleich Free/Pro/selbst hosten, Developers");
+    ok("Startseite: Claim, Tell your AI, Bausteine, Vergleich Free/Pro/selbst hosten, Developers");
 
     // 3. Angemeldet (erster Account = Admin): Admin-Reiter, Sign out, gleiche Links auf allen Seiten
     const page = await (await browser.newContext()).newPage();
