@@ -55,7 +55,9 @@
   }
 
   // Quick Edit: Name, Sichtbarkeit, Beschreibung (auf der Edit-Seite zusätzlich Tags und Kommentare)
-  function quickEdit(g, ctx, { tags = false, comments = false, visibility = true, onCancel } = {}) {
+  // descInto: Beschreibung in ein eigenes Element setzen (Edit-Seite: links unter dem Titelbild wie auf der Spielseite);
+  // gespeichert wird sie trotzdem mit "Save changes" im Formular
+  function quickEdit(g, ctx, { tags = false, comments = false, visibility = true, onCancel, descInto = null } = {}) {
     const title = el("input", { type: "text", class: "qe-title", value: g.title, maxLength: 80, "aria-label": "Name", required: true });
     const vis = visibility ? visSelect(g, ctx.limits) : null;
     if (vis) vis.addEventListener("change", () => { vis.className = "vis " + vis.value; vis.title = VIS_HINT[vis.value]; });
@@ -66,10 +68,17 @@
     const off = comments ? el("input", { type: "checkbox", class: "qe-coff", checked: !!g.commentsOff }) : null;
     const save = el("button", { class: "btn primary small", type: "submit", textContent: "Save changes" });
     const row = (label, field, hint) => el("label", { class: "qe-row" }, el("span", { class: "qe-l", textContent: label }), field, hint ? el("span", { class: "qe-h", textContent: hint }) : null);
+    const descRow = row("Description", el("span", { class: "qe-desc-wrap" }, desc, count));
+    if (descInto) {
+      const hint = el("span", { class: "qe-h qe-unsaved", hidden: true, textContent: "Not saved yet: click “Save changes”." });
+      desc.addEventListener("input", () => { hint.hidden = desc.value.trim() === (g.description || "").trim(); });
+      desc.rows = 6;
+      descInto.replaceChildren(el("div", { class: "quickedit" }, descRow, hint));
+    }
     const form = el("form", { class: "quickedit" },
       row("Name", title),
       vis ? row("Who can find it", vis, "Public games are listed on Discover.") : null,
-      row("Description", el("span", { class: "qe-desc-wrap" }, desc, count)),
+      descInto ? null : descRow,
       tagEd ? row("Tags", el("span", { class: "qe-tags" }, tagEd.node, jamHint(g, tagEd)), "Up to 5 words that describe the game, e.g. quiz, party, drawing.") : null,
       off ? el("label", { class: "qe-check" }, off, " Turn comments off") : null,
       el("div", { class: "qe-act" }, onCancel ? el("button", { class: "btn small ghost", type: "button", textContent: "Cancel", onclick: onCancel }) : null, save));

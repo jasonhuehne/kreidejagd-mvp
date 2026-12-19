@@ -229,6 +229,18 @@ async function startServer(dataDir) {
     await page.setInputFiles("#mediaUp", { name: "shot.png", mimeType: "image/png", buffer: tall });
     await page.waitForFunction((n) => document.querySelectorAll("#mediaList .med").length === n, COMMUNITY.mediaMax);
     ok("Edit-Seite: Pictures & videos hochladen und entfernen");
+    // Edit-Seite: Beschreibung links unter dem Titelbild (wie auf der Spielseite), gespeichert mit "Save changes"
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.evaluate(() => scrollTo(0, 0));
+    const [ec, ed, es] = await Promise.all(["#coverZone", "#descSlot textarea", ".gp > .side"].map(s => page.locator(s).boundingBox()));
+    assert.ok(Math.abs(ed.x - ec.x) < 2 && ed.y >= ec.y + ec.height && ed.x + ed.width < es.x, "Beschreibung unter dem Titelbild: " + JSON.stringify({ ec, ed, es }));
+    assert.equal(await page.locator("#qe textarea").count(), 0, "nicht doppelt im Formular");
+    await page.fill("#descSlot textarea", "New words for the page.");
+    assert.equal(await page.isVisible("#descSlot .qe-unsaved"), true, "Hinweis: noch nicht gespeichert");
+    await page.click("#qe >> text=Save changes");
+    await page.waitForFunction(() => /Saved/.test(document.getElementById("toasts").textContent));
+    assert.equal((await get(null, `/api/page/game/${game.id}`)).description, "New words for the page.");
+    ok("Edit-Seite: Beschreibung links unter dem Titelbild, Save changes speichert sie");
 
     // Admin entfernt auf der Spielseite (Audit), Spiel löschen entfernt den Ordner; ohne Uploads kein Bereich
     const adm = await browser.newContext({ viewport: { width: 1280, height: 900 } });
