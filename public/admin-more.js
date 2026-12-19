@@ -20,7 +20,13 @@
           h("button", { class: "btn small ghost act-plan", type: "button", title: "Set the plan by hand (no billing yet)", onclick: async () => {
             try { await post(`/api/admin/users/${u.id}`, { action: "plan", plan: u.plan === "pro" ? "free" : "pro" }); UI.toast(`${u.email} is now on ${u.plan === "pro" ? (BETA ? "Beta tester" : "Free") : "Pro"}`); window.openHistory("user", u.id); }
             catch (e) { UI.fail(null, e.message); }
-          } }, u.plan === "pro" ? "Make Free" : "Make Pro"));
+          } }, u.plan === "pro" ? "Make Free" : "Make Pro"), " ",
+          // Offizieller Account (Admin > Official): genau einer, bekommt Plattform-Namen, Maskottchen und Abzeichen
+          u.test ? null : h("button", { class: "btn small ghost act-official", type: "button", title: "The account that carries the platform name, the mascot and the Official badge", onclick: async () => {
+            if (!u.official && !await UI.confirm(`Make ${u.email} the official account? Its username becomes the platform name, its picture the mascot, and it gets the Official badge everywhere.`, { ok: "Make official" })) return;
+            try { await post(`/api/admin/users/${u.id}`, { action: "official", on: !u.official }); UI.toast(u.official ? "No longer the official account" : `${u.email} is now the official account`); window.openHistory("user", u.id); }
+            catch (e) { UI.fail(null, e.message); }
+          } }, u.official ? "Remove official" : "Make official"));
         body.push(h("h3", {}, `Games (${d.games.length})`), d.games.length ? h("table", {}, h("tbody", {}, ...d.games.map(g => h("tr", {},
           h("td", {}, h("button", { class: "linkish", onclick: () => window.openHistory("game", g.id) }, g.title)), h("td", {}, pill(g.status)), h("td", { class: "small" }, "created " + day(g.createdAt)), h("td", { class: "small" }, "updated " + day(g.updatedAt)))))) : h("p", { class: "muted" }, "None."));
         body.push(h("h3", {}, `Emails (${d.mails.length})`), d.mails.length ? h("table", {}, h("tbody", {}, ...d.mails.map(m => h("tr", {},
@@ -401,8 +407,46 @@
   });
   for (const g of document.querySelectorAll("[data-goto]")) g.addEventListener("click", () => document.querySelector(`#tabs button[data-tab="${g.dataset.goto}"]`).click());
 
+  // ---------- Official: offizieller Account, Starter-Katalog, Systemupdates (lib/inbox.js) ----------
+  async function loadOfficial() {
+    const [d, { games }] = await Promise.all([api("/api/admin/official"), api("/api/admin/games")]);
+    const o = d.official;
+    $("#offCard").replaceChildren(...(o ? [
+      h("div", { style: "display:flex;gap:14px;align-items:center;flex-wrap:wrap" },
+        h("img", { class: "avatar", src: o.avatar || "/img/avatar-official.svg", alt: "", width: 56, height: 56 }),
+        h("div", {}, h("div", {}, h("a", { href: "/u/" + o.handle, target: "_blank", style: "font-weight:600;font-size:18px" }, o.handle), " ", UI.officialBadge()),
+          h("div", { class: "muted small" }, `${o.email} · ${o.games.length} games · ${o.followers} followers`)),
+        h("span", { style: "flex:1" }),
+        h("button", { class: "btn small", type: "button", onclick: () => window.openHistory("user", o.id) }, "Account details")),
+      h("p", { class: "muted small", style: "margin:12px 0 0" }, "To sign in as this account, use its email address on the sign-in page. To hand the role to another account, use “Remove official” in Account details first."),
+    ] : [h("h2", {}, "No official account yet"),
+      h("p", { class: "muted small" }, `Create a normal account with an address the team controls (for example a separate mailbox), then open it under Accounts → History → “Make official”. Its username becomes ${d.siteName}.`)]));
+    const movable = games.filter((g) => g.ownerAdmin && !g.ownerOfficial);
+    const mine = o ? o.games : [];
+    $("#offGames").replaceChildren(...[...mine.map((g) => h("tr", {}, h("td", {}, h("a", { href: g.page, target: "_blank" }, g.title)), h("td", {}, pill("active", "Official")), h("td", { class: "small" }, g.visibility), h("td", {}))),
+      ...movable.map((g) => h("tr", {}, h("td", {}, g.title), h("td", { class: "small" }, g.ownerEmail), h("td", { class: "small" }, g.visibility),
+        h("td", {}, o ? h("button", { class: "btn small act-to-official", type: "button", onclick: async () => {
+          if (!await UI.confirm(`Move “${g.title}” to the official account? It keeps its link, likes and comments.`, { ok: "Move" })) return;
+          act(async () => { await post(`/api/admin/games/${g.id}`, { action: "to-official" }); await loadOfficial(); }, "Moved to the official account");
+        } }, "Move to official") : null)))]);
+    if (!mine.length && !movable.length) $("#offGames").replaceChildren(h("tr", {}, h("td", { colspan: 4, class: "muted" }, "No games yet.")));
+    $("#bcRows").replaceChildren(...(d.broadcasts.length ? d.broadcasts.map((b) => h("tr", {}, h("td", { class: "small" }, when(b.at)),
+      h("td", {}, h("strong", {}, b.title), b.text ? h("div", { class: "small muted" }, b.text) : null, b.link ? h("div", { class: "small" }, b.link) : null),
+      h("td", {}, h("button", { class: "btn small danger", type: "button", onclick: async () => {
+        if (!await UI.confirm(`Delete “${b.title}”? It disappears from everyone's bell.`, { ok: "Delete", danger: true })) return;
+        act(async () => { await api(`/api/admin/broadcasts/${b.id}`, { method: "DELETE" }); await loadOfficial(); }, "Update deleted");
+      } }, "Delete")))) : [h("tr", {}, h("td", { colspan: 3, class: "muted" }, "Nothing sent yet."))]));
+  }
+  $("#bcSend").addEventListener("click", async (e) => {
+    const body = { title: $("#bcTitle").value, text: $("#bcText").value, link: $("#bcLink").value };
+    if (!body.title.trim()) return UI.fail(e.currentTarget, "Give the update a title.");
+    if (!await UI.confirm(`Send “${body.title.trim()}” to everyone's bell?`, { ok: "Send to everyone" })) return;
+    try { await UI.run(e.currentTarget, () => post("/api/admin/broadcasts", body), { done: "Sent" }); $("#bcTitle").value = $("#bcText").value = $("#bcLink").value = ""; UI.toast("Sent to everyone"); await loadOfficial(); } catch {}
+  });
+
   loaders.mail = loadMail;
   loaders.blog = loadBlog;
   loaders.jams = loadJams;
   loaders.announcements = loadAnnouncements;
+  loaders.official = loadOfficial;
 })();

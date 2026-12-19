@@ -103,6 +103,7 @@
       <button data-tab="blog">Blog</button>
       <button data-tab="jams">Jams</button>
       <button data-tab="announcements">Announcements <span class="n" id="nAnnounce" hidden></span></button>
+      <button data-tab="official">Official</button>
     </div>
 
     <section data-panel="overview">
@@ -324,6 +325,27 @@
       </div>
     </section>
 
+    <section data-panel="official" hidden>
+      <p class="muted small" style="margin:0 0 14px">The official account carries the platform name, the mascot as its picture and an “Official” badge on its profile, game pages, cards and comments. There is only one. Its public games are the starter catalog on its profile.</p>
+      <div class="card" id="offCard"><p class="muted">Loading…</p></div>
+      <div class="card" style="margin-top:18px">
+        <h2>Starter catalog</h2>
+        <p class="muted small" style="margin:0 0 10px">Publish games with an admin account as usual, then move them here. Only games of admin accounts can move. Public games show up on the official profile and in Discover with the badge; followers of the official account get a notification.</p>
+        <table><thead><tr><th>Game</th><th>Owner</th><th>Visibility</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="offGames"></tbody></table>
+      </div>
+      <div class="card" style="margin-top:18px">
+        <h2>Send a system update</h2>
+        <p class="muted small" style="margin:0 0 10px">Goes into the bell of everyone with an account, from the official account. New accounts see the last few too. For a banner on every page, use <button class="linkish" type="button" data-goto="announcements">Announcements</button>.</p>
+        <div class="form">
+          <label>Title <span class="muted small">(max. 80 characters)</span><input type="text" id="bcTitle" maxlength="80" placeholder="New: follow games and creators"></label>
+          <label>Text <span class="muted small">(optional, max. 300)</span><textarea id="bcText" maxlength="300" rows="2" placeholder="Click Follow on any game page. The bell tells you when it gets an update."></textarea></label>
+          <label>Link <span class="muted small">(optional, https://… or /path)</span><input type="text" id="bcLink" maxlength="300" placeholder="/blog"></label>
+          <div class="row-btns"><button class="btn primary" id="bcSend" type="button">Send to everyone</button></div>
+        </div>
+        <table style="margin-top:14px"><thead><tr><th>Sent</th><th>Update</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="bcRows"></tbody></table>
+      </div>
+    </section>
+
     <section data-panel="jams" hidden>
       <p class="muted small" style="margin:0 0 14px">An open jam shows up by itself as a colorful menu item with its name. For extra news, use <button class="linkish" type="button" data-goto="announcements">Announcements</button>.</p>
       <div class="filters"><button class="btn primary" id="jamNew" type="button">New jam</button><a class="btn small ghost" href="/jams" target="_blank">Open jams page</a></div>
@@ -390,7 +412,7 @@ const ACTIONS = { report: "Report", "auto-hide": "Taken offline automatically", 
   "mail-direct": "Email sent", "mail-draft": "Mail drafted", "newsletter-send": "Newsletter sent", "mail-notice": "Service notice sent", subscribe: "Newsletter on", unsubscribe: "Newsletter off",
   "post-create": "Post created", "post-edit": "Post edited", "post-publish": "Post published", "post-unpublish": "Post unpublished", "post-delete": "Post deleted", "post-media": "Blog picture uploaded",
   "feedback-delete": "Feedback deleted", "errors-clear": "Error list cleared",
-  "jam-create": "Jam created", "jam-edit": "Jam edited", "jam-publish": "Jam published", "jam-unpublish": "Jam unpublished", "jam-delete": "Jam deleted", "announce-on": "Announcement on", "announce-off": "Announcement off", "announce-create": "Announcement created", "announce-edit": "Announcement edited", "announce-delete": "Announcement deleted" };
+  "jam-create": "Jam created", "jam-edit": "Jam edited", "jam-publish": "Jam published", "jam-unpublish": "Jam unpublished", "jam-delete": "Jam deleted", "announce-on": "Announcement on", "announce-off": "Announcement off", "announce-create": "Announcement created", "announce-edit": "Announcement edited", "announce-delete": "Announcement deleted", "user-official": "Made official account", "user-official-off": "No longer official account", "game-to-official": "Moved to official account", broadcast: "System update sent", "broadcast-delete": "System update deleted" };
 let reasons = {}, overview = null, tab = "overview";
 
 // Kleiner DOM-Helfer: Texte immer per textContent, damit Titel/Meldungen keinen Code einschleusen
@@ -680,7 +702,7 @@ async function loadUsers() {
   const list = users.filter(u => (!q || u.email.includes(q)) && (f === "all" || (f === "pro" ? u.plan === "pro" : f === "free" ? u.plan !== "pro" : f === "wants" ? !!u.wantsMore : f === "newsletter" ? u.newsletter : f === "test" ? u.test : u.blocked)));
   markSort("users");
   $("#users").replaceChildren(...sortList("users", list).map(u => h("tr", { "data-user": u.email },
-    h("td", {}, u.avatar ? h("img", { class: "avatar pic", src: u.avatar, alt: "Profile picture", width: 28, height: 28, style: "vertical-align:middle;margin-right:6px" }) : null, h("button", { class: "linkish", onclick: () => history_("user", u.id) }, u.email), u.test ? h("span", { class: "pill warn", style: "margin-left:6px" }, "Test") : null, u.handle ? h("div", { class: "muted small" }, h("a", { href: "/u/" + u.handle, target: "_blank" }, "@" + u.handle)) : null), h("td", {}, u.role === "admin" ? "Admin" : "User", ...(BETA ? [u.wantsMore ? h("div", { class: "muted small" }, "wants more features") : null] : [" · ", u.plan === "pro" ? "Pro" : "Free", " ",
+    h("td", {}, u.avatar ? h("img", { class: "avatar pic", src: u.avatar, alt: "Profile picture", width: 28, height: 28, style: "vertical-align:middle;margin-right:6px" }) : null, h("button", { class: "linkish", onclick: () => history_("user", u.id) }, u.email), u.test ? h("span", { class: "pill warn", style: "margin-left:6px" }, "Test") : null, u.official ? h("span", { class: "pill live", style: "margin-left:6px" }, "Official") : null, u.handle ? h("div", { class: "muted small" }, h("a", { href: "/u/" + u.handle, target: "_blank" }, "@" + u.handle)) : null), h("td", {}, u.role === "admin" ? "Admin" : "User", ...(BETA ? [u.wantsMore ? h("div", { class: "muted small" }, "wants more features") : null] : [" · ", u.plan === "pro" ? "Pro" : "Free", " ",
       h("button", { class: "btn small ghost", title: "Set the plan by hand (no billing yet)", onclick: () => act(() => post(`/api/admin/users/${u.id}`, { action: "plan", plan: u.plan === "pro" ? "free" : "pro" }), `${u.email} is now on ${u.plan === "pro" ? "Free" : "Pro"}`) }, u.plan === "pro" ? "Make Free" : "Make Pro")])), h("td", {}, when(u.createdAt)),
     h("td", { class: "small" }, day(u.lastActive)),
     h("td", {}, u.games), h("td", {}, u.reports || h("span", { class: "muted" }, "0")),
@@ -819,7 +841,7 @@ const loaders = { overview: loadOverview, feedback: loadFeedback, reports: loadR
 async function refresh(auto = false) {
   await loadOverview().catch(() => {});
   // Audit-Log nicht automatisch neu laden (sonst springt "Load more" zurück)
-  if (tab !== "overview" && !(auto && (tab === "audit" || tab === "mail" || tab === "blog" || tab === "jams" || tab === "announcements"))) await loaders[tab]().catch((e) => console.warn(e));
+  if (tab !== "overview" && !(auto && (tab === "audit" || tab === "mail" || tab === "blog" || tab === "jams" || tab === "announcements" || tab === "official"))) await loaders[tab]().catch((e) => console.warn(e));
 }
 // Reiter als echte Tabs für Screenreader (role/aria-selected) und mit Pfeiltasten bedienbar
 $("#tabs").setAttribute("role", "tablist"); $("#tabs").setAttribute("aria-label", "Admin sections");

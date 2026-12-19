@@ -39,7 +39,7 @@
   function gameCard(g) {
     const live = g.live && g.live.players;
     return el("a", { class: "gcard", href: g.page || g.url },
-      el("div", { class: "thumb" + (g.cover ? " shot" : "") }, el("img", { src: g.cover || thumb(g.id), alt: "", loading: "lazy" })),
+      el("div", { class: "thumb" + (g.cover ? " shot" : "") }, el("img", { src: g.cover || thumb(g.id), alt: "", loading: "lazy" }), g.official ? officialBadge() : null),
       el("div", { class: "meta" },
         el("strong", { textContent: g.title }),
         (g.tags && g.tags.length) || g.type ? el("span", { class: "gtags" }, ...typeTag(g), ...(g.tags || []).slice(0, 3).map((t) => el("span", { class: "gtag" + (jamOf(g, t) ? " jam" : ""), title: jamOf(g, t) ? "Entry in the game jam “" + jamOf(g, t).title + "”" : undefined, textContent: t }))) : null,
@@ -61,6 +61,14 @@
       error: ["red", "Error", "Something went wrong."],
     }[st] || ["red", "Offline", ""];
     return el("span", { class: "lamp " + color, title: hint, textContent: text });
+  }
+  // Official account (Admin > Official): clear badge with the platform name. Deliberately different from a later
+  // "Verified" mark for creators: solid green, mascot-style pixel check, the word "Official".
+  const siteName = () => ((document.querySelector("nav.top .logo") || {}).textContent || "Hostjam").trim() || "Hostjam";
+  function officialBadge() {
+    const n = siteName();
+    return el("span", { class: "official-badge", title: `Official ${n} account, run by the ${n} team`, "aria-label": `Official ${n} account` },
+      el("span", { class: "ob-check", "aria-hidden": "true" }), "Official");
   }
   // Avatar for a username: the own profile picture if there is one (pic = URL from the API), else the pixel avatar.
   // Falls back to the pixel avatar if the picture can't be loaded (removed by the team, account blocked …).
@@ -308,6 +316,7 @@
       if (who && u) who.replaceChildren(u.handle ? avatar(u.handle, 26, u.avatar) : el("img", { class: "avatar", src: "/img/mascot.svg", alt: "", width: 26, height: 26 }),
         el("span", { class: "name", textContent: u.handle || u.email }));
       if (u && u.viewAs) viewAsBanner(u);
+      bell(u);
     });
     // Keine Sackgassen (Jason 2026-12-14): "Sign in" bringt nach der Anmeldung zurück auf diese Seite
     const backHere = location.pathname + location.search + location.hash;
@@ -326,6 +335,46 @@
     // A toast that should survive a page change (sign-out, sign-in, delete …)
     const pending = sessionStorage.getItem("ui-toast");
     if (pending) { sessionStorage.removeItem("ui-toast"); toast(pending); }
+  }
+  // ---------- Notifications: bell in the header (lib/inbox.js), for everyone with an account ----------
+  // Unread count comes with /api/me. Opening the bell loads the list and marks everything as seen.
+  function bell(u) {
+    const btn = document.getElementById("bell");
+    if (!btn || !u) return;
+    const dot = btn.querySelector(".bell-n");
+    const setCount = (n) => { dot.hidden = !n; dot.textContent = n > 9 ? "9+" : String(n); btn.setAttribute("aria-label", n ? `Notifications, ${n} new` : "Notifications"); };
+    setCount(u.unread || 0);
+    let panel = null;
+    const close = () => { if (!panel) return; panel.remove(); panel = null; btn.setAttribute("aria-expanded", "false"); };
+    const ICON = { "new-game": "★", update: "↻", comment: "💬", like: "♥", follow: "+", moderation: "!", system: "" };
+    function item(n) {
+      const ic = n.kind === "system" ? el("img", { class: "nt-ic sys", src: "/img/avatar-official.svg", alt: "" }) : el("span", { class: "nt-ic k-" + n.kind, "aria-hidden": "true", textContent: ICON[n.kind] || "•" });
+      const body = el("span", { class: "nt-body" },
+        el("span", { class: "nt-text" }, n.kind === "system" ? el("span", { class: "nt-from" }, siteName(), " ", officialBadge()) : null, n.kind === "system" ? el("b", { textContent: n.text }) : n.text),
+        n.quote ? el("span", { class: "nt-quote", textContent: n.quote }) : null,
+        el("span", { class: "nt-time", textContent: ago(n.at) }));
+      const kids = [ic, body];
+      return el("li", { class: "nt" + (n.unread ? " unread" : "") }, n.link ? el("a", { href: n.link }, ...kids) : el("div", {}, ...kids));
+    }
+    async function open() {
+      panel = el("div", { class: "bell-panel", id: "bellPanel", role: "dialog", "aria-label": "Notifications" },
+        el("div", { class: "bp-head" }, el("strong", { textContent: "Notifications" }), el("a", { class: "small", href: "/account#notifications", textContent: "Settings" })),
+        el("p", { class: "muted small bp-load", textContent: "Loading…" }));
+      btn.after(panel);
+      btn.setAttribute("aria-expanded", "true");
+      try {
+        const d = await api("/api/notifications", { signIn: false });
+        if (!panel) return;
+        const list = d.notifications.length ? el("ul", { class: "bp-list" }, ...d.notifications.map(item))
+          : el("div", { class: "bp-empty" }, el("img", { src: "/img/mascot-sleep.svg", alt: "", width: 48, height: 48 }),
+            el("p", { textContent: "Nothing new yet." }), el("p", { class: "muted small", textContent: "Follow games and creators to hear about new games and updates. Likes and comments on your games show up here too." }));
+        panel.querySelector(".bp-load").replaceWith(list);
+        if (d.unread) { setCount(0); api("/api/notifications/seen", { method: "POST", signIn: false }).catch(() => {}); }
+      } catch (e) { if (panel) panel.querySelector(".bp-load").textContent = errorText(e); }
+    }
+    btn.addEventListener("click", (e) => { e.stopPropagation(); if (panel) close(); else open(); });
+    document.addEventListener("click", (e) => { if (panel && !panel.contains(e.target) && e.target !== btn) close(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && panel) { close(); btn.focus(); } });
   }
   // Fremde Seiten und gehostete Spiele öffnen in einem neuen Tab, damit die Seite davor offen bleibt (Jason 2026-12-14).
   // Gilt auch für Links, die erst später ins Dokument kommen (Markdown, Profile, Admin-Listen).
@@ -467,5 +516,5 @@
     return { refresh: mark, select: (hash) => { const a = links().find(l => l.hash === hash); if (a) { held = a; releaseAt = Date.now() + 900; set(a); } } };
   }
 
-  global.UI = { api, size, big, num, beta, teaser, sectionNav, lamp, typeTag, loading, loadError, load, errorText, thumb, el, ago, plural, gameCard, avatar, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, qrDialog, me, toastAfterReload, feedback, loginUrl };
+  global.UI = { api, size, big, num, beta, teaser, sectionNav, lamp, typeTag, loading, loadError, load, errorText, thumb, el, ago, plural, gameCard, avatar, officialBadge, proLock, proMark, toast, done, fail, busy, run, flash, copy, confirm: confirmBox, ask, qrDialog, me, toastAfterReload, feedback, loginUrl };
 })(window);

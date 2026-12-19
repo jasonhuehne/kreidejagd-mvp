@@ -61,6 +61,15 @@
   .plan-line .spacer { flex: 1; }
   .plan-sep { border: 0; border-top: 1px solid var(--line, #e3e6e1); margin: 18px 0; }
   .prof-head { display: flex; gap: 14px; align-items: center; margin-bottom: 16px; }
+  .nt-prefs { display: grid; gap: 12px; }
+  .nt-prefs .row { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
+  .follow-h { font-size: 16px; margin: 22px 0 8px; }
+  .follow-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .follow-list li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+  .follow-list li:first-child { border-top: 0; }
+  .follow-list a { font-weight: 600; text-decoration: none; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .follow-list .kind { font-size: 12.5px; color: var(--faint); }
+  .follow-list .spacer { flex: 1; }
   .prof-head .avatar { width: 48px; height: 48px; border-radius: 10px; image-rendering: pixelated; }
   .edit-row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
   .usage { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px 28px; }
@@ -88,7 +97,7 @@
   </div>
 
   <div class="acc">
-    <nav class="side-nav" aria-label="Account sections"><a href="#profile">Profile &amp; account</a><!--pro--><a href="#plan">Plan &amp; usage</a><!--/pro--><!--beta:<a href="#plan">Your plan</a>:beta--><a href="#email">Emails</a><a href="#devices">Devices</a><a href="#data">Your data</a></nav>
+    <nav class="side-nav" aria-label="Account sections"><a href="#profile">Profile &amp; account</a><!--pro--><a href="#plan">Plan &amp; usage</a><!--/pro--><!--beta:<a href="#plan">Your plan</a>:beta--><a href="#email">Emails</a><a href="#notifications">Notifications</a><a href="#devices">Devices</a><a href="#data">Your data</a></nav>
     <div>
       <section id="profile">
         <div class="sh"><h2>Profile &amp; account</h2><span class="spacer"></span><button class="btn small" type="button" id="editBtn" hidden>Edit</button></div>
@@ -130,6 +139,20 @@
             <input type="checkbox" id="newsletter">
             <span><strong>Send me news and updates</strong><br><span class="muted small">New features, tips and games we love. A few emails a month at most, unsubscribe any time. Important messages about your account always arrive.</span></span>
           </label>
+        </div>
+      </section>
+
+      <section id="notifications">
+        <div class="sh"><h2>Notifications</h2></div>
+        <div class="card" style="padding:18px 22px">
+          <p class="small muted" style="margin:0 0 12px">Shown in the bell at the top of every page, not by email. Updates from our team and news about your games from our moderators always arrive.</p>
+          <div class="nt-prefs" id="notifyPrefs">
+            <label class="row"><input type="checkbox" data-pref="follows"><span><strong>Games and creators you follow</strong><br><span class="muted small">New games from creators you follow, new versions of games you follow.</span></span></label>
+            <label class="row"><input type="checkbox" data-pref="comments"><span><strong>Comments</strong><br><span class="muted small">Comments on your games and replies to your comments.</span></span></label>
+            <label class="row"><input type="checkbox" data-pref="likes"><span><strong>Likes and new followers</strong><br><span class="muted small">Grouped, so a busy day is still one line.</span></span></label>
+          </div>
+          <h3 class="follow-h">You follow</h3>
+          <div id="following"><p class="muted small">Loading…</p></div>
         </div>
       </section>
 
@@ -183,11 +206,13 @@ function linksView(links) {
 }
 // Profilbild: eigenes Bild (im Browser quadratisch zugeschnitten, public/cropper.js) oder der Pixel-Avatar.
 // Wirkt sofort, ohne "Save". Sichtbar nur mit Benutzernamen (Profil, Kommentare, Spielseite).
+// Eigenes Bild hochgeladen? Der offizielle Account zeigt sonst das Maskottchen (kein "Use pixel avatar")
+const hasPic = (me) => !!me.avatar && !/\/img\/avatar-official\.svg$/.test(me.avatar);
 function pictureView(me) {
   const box = UI.el("span", { class: "picture", id: "picture" });
   if (!me.handle) { box.append(UI.el("span", { class: "muted", textContent: "Pick a username first." })); return box; }
   const input = UI.el("input", { type: "file", id: "picUp", accept: "image/png,image/jpeg,image/webp", hidden: true });
-  const up = UI.el("label", { class: "btn small", title: "PNG, JPEG or WebP. You can crop it before saving." }, me.avatar ? "Change picture" : "Upload picture", input);
+  const up = UI.el("label", { class: "btn small", title: "PNG, JPEG or WebP. You can crop it before saving." }, hasPic(me) ? "Change picture" : "Upload picture", input);
   box.append(UI.avatar(me.handle, 48, me.avatar), up);
   input.addEventListener("change", async () => {
     const f = input.files[0]; input.value = ""; if (!f) return;
@@ -200,7 +225,7 @@ function pictureView(me) {
       me.avatar = r.avatar; renderProfile(me); UI.toast("Profile picture saved");
     } catch (err) { UI.fail(null, err.message); }
   });
-  if (me.avatar) {
+  if (hasPic(me)) {
     const reset = UI.el("button", { class: "btn small ghost", type: "button", id: "picReset", textContent: "Use pixel avatar" });
     reset.addEventListener("click", async () => {
       try { await UI.run(reset, () => api("/api/me/avatar", { method: "DELETE" }), { done: "Done" }); me.avatar = null; renderProfile(me); UI.toast("Back to your pixel avatar"); } catch {}
@@ -439,6 +464,37 @@ $("#deleteBtn").addEventListener("click", async (e) => {
 
 // Seitenleiste: aktuellen Abschnitt markieren
 UI.sectionNav(document.querySelector(".acc nav"));
+
+// Benachrichtigungen (Glocke): Arten an/aus und wem man folgt, mit Entfolgen
+(async () => {
+  const me = await UI.me;
+  if (!me) return;
+  for (const box of document.querySelectorAll("[data-pref]")) {
+    box.checked = !me.notifyPrefs || me.notifyPrefs[box.dataset.pref] !== false;
+    box.addEventListener("change", async () => {
+      try { const r = await api("/api/notifications/settings", { method: "PUT", body: JSON.stringify({ [box.dataset.pref]: box.checked }) }); me.notifyPrefs = r.notifyPrefs; UI.toast("Saved"); }
+      catch (e) { box.checked = !box.checked; UI.fail(null, e.message); }
+    });
+  }
+  const root = document.getElementById("following");
+  const render = (d) => {
+    const items = [...d.users.map((u) => ({ ...u, kind: "user" })), ...d.games.map((g) => ({ ...g, kind: "game" }))];
+    if (!items.length) return root.replaceChildren(UI.el("p", { class: "muted small", textContent: "Nobody yet. Use “Follow” on a game page or a profile." }));
+    root.replaceChildren(UI.el("ul", { class: "follow-list" }, ...items.map((it) => {
+      const stop = UI.el("button", { class: "btn small ghost", type: "button", textContent: "Unfollow" });
+      stop.addEventListener("click", async () => {
+        try { render(await UI.run(stop, () => api("/api/following", { method: "DELETE", body: JSON.stringify(it.kind === "user" ? { user: it.handle } : { game: it.id }) }), { done: "Done" })); UI.toast("Unfollowed"); } catch {}
+      });
+      return UI.el("li", {},
+        it.kind === "user" ? UI.avatar(it.handle, 28, it.avatar) : UI.el("img", { class: "avatar", src: UI.thumb(it.id), alt: "", width: 28, height: 28 }),
+        UI.el("a", { href: it.kind === "user" ? "/u/" + it.handle : it.page, textContent: it.kind === "user" ? it.handle : it.title }),
+        it.official ? UI.officialBadge() : null,
+        UI.el("span", { class: "kind", textContent: it.kind === "user" ? "creator" : "game" }),
+        UI.el("span", { class: "spacer" }), stop);
+    })));
+  };
+  UI.load(root, async () => render(await api("/api/following")));
+})();
 
 // Newsletter an/aus (Zustimmung, standardmäßig aus)
 (async () => {

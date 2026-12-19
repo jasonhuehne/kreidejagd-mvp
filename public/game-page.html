@@ -84,6 +84,7 @@
       <div class="acts">
         <a class="btn primary big" id="play" target="_blank" rel="noopener">▶ Play</a>
         <button class="btn big like" type="button" id="like" aria-pressed="false"><span class="h">♥</span> <span id="likes">0</span></button>
+        <button class="btn big follow" type="button" id="follow" aria-pressed="false" hidden>+ Follow</button>
         <button class="btn big" type="button" id="share" title="QR code and link">Share</button>
       </div>
       <div class="stats" id="stats"></div>
@@ -137,7 +138,7 @@ async function load() {
   cover.querySelector("img").alt = G.cover ? `Screenshot of ${G.title}` : "";
   $("#title").textContent = G.title;
   const by = $("#by");
-  by.replaceChildren(...(G.by ? [UI.avatar(G.by, 28, G.byAvatar), UI.el("span", {}, "by ", UI.el("a", { href: "/u/" + G.by, textContent: G.by })), G.pro ? UI.el("span", { class: "pro-badge", title: "Pro creator", textContent: "Pro" }) : null].filter(Boolean) : [UI.el("span", { textContent: "by a creator without a public profile" })]));
+  by.replaceChildren(...(G.by ? [UI.avatar(G.by, 28, G.byAvatar), UI.el("span", {}, "by ", UI.el("a", { href: "/u/" + G.by, textContent: G.by })), G.official ? UI.officialBadge() : null, G.pro && !G.official ? UI.el("span", { class: "pro-badge", title: "Pro creator", textContent: "Pro" }) : null].filter(Boolean) : [UI.el("span", { textContent: "by a creator without a public profile" })]));
   $("#uses").replaceChildren(...G.uses.map((u) => UI.el("span", { class: "pill", textContent: u })));
   // Fremde Server, mit denen das Spiel redet (aus dem Code und aus Meldungen der Browser): Spieler sollen das wissen
   const ext = G.external || [];
@@ -149,7 +150,7 @@ async function load() {
   $("#play").href = G.url;
   $("#make").hidden = !G.make; if (G.make) $("#make").href = G.make;
   $("#reportGame").href = "/report?game=" + G.id;
-  renderLike();
+  renderLike(); renderFollow();
   $("#stats").replaceChildren(
     ...(G.live && G.live.players ? [UI.el("span", { class: "pill live", textContent: `${G.live.players} playing now` })] : []),
     UI.el("span", {}, UI.el("b", { textContent: G.views || 0 }), " plays"),
@@ -199,6 +200,22 @@ $("#like").addEventListener("click", async () => {
   if (on) { b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); }
   try { Object.assign(G, await api(`/api/page/game/${addr}/like`, { method: "POST", body: JSON.stringify({ on }) })); renderLike(); UI.toast(on ? "Liked! The creator will be happy." : "Like removed"); }
   catch (e) { G.liked = !on; G.likes += on ? -1 : 1; renderLike(); UI.fail(null, e.message); }
+});
+// Folgen: Glocke meldet neue Versionen dieses Spiels (nicht beim eigenen Spiel)
+function renderFollow() {
+  const b = $("#follow");
+  b.hidden = !!(G.viewer && G.viewer.mine);
+  b.classList.toggle("on", !!G.following);
+  b.setAttribute("aria-pressed", String(!!G.following));
+  b.textContent = G.following ? "✓ Following" : "+ Follow";
+  b.title = G.following ? "You get a notification when this game gets a new version. Click to stop." : "Get a notification when this game gets a new version";
+}
+$("#follow").addEventListener("click", async () => {
+  if (!G.viewer.signedIn) return signInToast("follow games");
+  const on = !G.following;
+  G.following = on; renderFollow();
+  try { Object.assign(G, await api(`/api/page/game/${addr}/follow`, { method: "POST", body: JSON.stringify({ on }) })); renderFollow(); UI.toast(on ? "Following. You'll hear about new versions in the bell." : "Unfollowed"); }
+  catch (e) { G.following = !on; renderFollow(); UI.fail(null, e.message); }
 });
 $("#share").addEventListener("click", () => UI.qrDialog({ url: location.origin + "/games/" + (G.page ? G.page.split("/").pop() : addr), title: G.title }));
 $("#commentsOff").addEventListener("change", async (e) => {
@@ -260,7 +277,7 @@ function commentEl(c) {
     UI.el("div", {},
       UI.el("div", { class: "top" },
         c.author !== "deleted" ? UI.el("a", { class: "h", href: "/u/" + c.author, textContent: c.author }) : UI.el("span", { class: "faint", textContent: "deleted account" }),
-        c.creator ? UI.el("span", { class: "badge", textContent: "Creator" }) : null,
+        c.official ? UI.officialBadge() : c.creator ? UI.el("span", { class: "badge", textContent: "Creator" }) : null,
         UI.el("span", { class: "faint", textContent: UI.ago(c.createdAt) }),
         c.status === "hidden" ? UI.el("span", { class: "pill warn", textContent: c.hiddenBy === "reports" ? "Hidden after reports" : "Hidden" }) : null,
         c.reports ? UI.el("span", { class: "pill bad", textContent: UI.plural(c.reports, "report", "reports") }) : null),
