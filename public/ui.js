@@ -346,9 +346,10 @@
     setCount(u.unread || 0);
     let panel = null;
     const close = () => { if (!panel) return; panel.remove(); panel = null; btn.setAttribute("aria-expanded", "false"); };
-    const ICON = { "new-game": "★", update: "↻", comment: "💬", like: "♥", follow: "+", moderation: "!", system: "" };
+    // Linien-Icons statt Zeichen/Emoji (Jason 2026-12-19: keine Pixel-Icons, einheitlich)
+    const ICON = { "new-game": "star", update: "refresh", comment: "chat", like: "heart", follow: "user-plus", moderation: "alert" };
     function item(n) {
-      const ic = n.kind === "system" ? el("img", { class: "nt-ic sys", src: "/img/avatar-official.svg", alt: "" }) : el("span", { class: "nt-ic k-" + n.kind, "aria-hidden": "true", textContent: ICON[n.kind] || "•" });
+      const ic = n.kind === "system" ? el("img", { class: "nt-ic sys", src: "/img/avatar-official.svg", alt: "" }) : el("span", { class: "nt-ic k-" + n.kind, "aria-hidden": "true" }, el("i", { style: `--i:url("/img/ic/${ICON[n.kind] || "bell"}.svg")` }));
       const body = el("span", { class: "nt-body" },
         el("span", { class: "nt-text" }, n.kind === "system" ? el("span", { class: "nt-from" }, siteName(), " ", officialBadge()) : null, n.kind === "system" ? el("b", { textContent: n.text }) : n.text),
         n.quote ? el("span", { class: "nt-quote", textContent: n.quote }) : null,

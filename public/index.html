@@ -77,14 +77,16 @@
   .chat .me { justify-self: end; background: var(--ink); color: #fff; border-radius: 16px 16px 4px 16px; font-weight: 500; }
   .chat .ai { justify-self: start; background: var(--surface); border: 1.5px solid var(--line-strong); border-radius: 16px 16px 16px 4px; }
   .chat .ai .lnk { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 10px; background: var(--signal-soft); border-radius: 8px; font: 500 14px/1.2 var(--mono); color: var(--ink); overflow-wrap: anywhere; }
-  .chat .ai .lnk img { width: 20px; height: 20px; image-rendering: pixelated; flex: none; }
+  .chat .ai .lnk img { width: 18px; height: 18px; flex: none; }
   .chat .who { display: block; font: 400 11px/1 var(--pixel); text-transform: uppercase; color: var(--faint); margin-bottom: 6px; }
 
   /* Building blocks: the SDK, explained as an extra, not as a way in */
   .blocks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
   .block { display: block; text-decoration: none; color: inherit; background: var(--surface); border: 1.5px solid var(--line-strong); border-radius: var(--radius); padding: 18px; transition: border-color .12s, transform .12s; }
   .block:hover { border-color: var(--ink); transform: translateY(-2px); color: inherit; }
-  .block .ic { width: 40px; height: 40px; display: grid; place-items: center; border: 2px solid var(--ink); background: var(--signal-soft); font: 400 14px/1 var(--pixel); color: var(--ink); margin-bottom: 12px; }
+  /* Kleine Illustration pro Baustein (Jason 2026-12-19: echte Bilder statt Pixel-Text) */
+  .block .ill { display: block; width: 100%; height: 76px; border-radius: 10px; background: var(--signal-soft); margin-bottom: 14px; padding: 10px; }
+  .block .ill img { width: 100%; height: 100%; object-fit: contain; display: block; }
   .block h3 { margin: 0 0 4px; }
   .block p { margin: 0; color: var(--muted); font-size: 14.5px; }
   .blocks-foot { display: flex; gap: 14px 22px; align-items: center; flex-wrap: wrap; margin-top: 22px; }
@@ -200,7 +202,7 @@
       </div>
       <div class="chat" aria-hidden="true">
         <div class="me">put it online</div>
-        <div class="ai"><span class="who">Your AI</span>Done! Your game is live. Send this link to your friends:<span class="lnk"><img src="/img/icon-share.svg" alt="">star-catch.{{SITE_NAME_LC}}.gg</span></div>
+        <div class="ai"><span class="who">Your AI</span>Done! Your game is live. Send this link to your friends:<span class="lnk"><img src="/img/ic/link.svg" alt="">star-catch.{{SITE_NAME_LC}}.gg</span></div>
         <div class="me">make the stars faster</div>
         <div class="ai"><span class="who">Your AI</span>Updated. Same link, everyone gets the new version.</div>
       </div>
@@ -210,14 +212,14 @@
   <section class="band" id="blocks">
     <div class="shead"><div><h2>Want more? Add ready-made parts</h2><p>Your game works without them. But if you want a lobby, a chat or a leaderboard, just ask your AI. It knows our multiplayer kit (the {{SITE_NAME}} SDK), and every part takes on your game's look.</p></div></div>
     <div class="blocks">
-      <a class="block" href="/developers#lobby"><span class="ic" aria-hidden="true">PIN</span><h3>Lobby</h3><p>A room with a join code. The host starts the game.</p></a>
-      <a class="block" href="/developers#chat"><span class="ic" aria-hidden="true">“”</span><h3>Chat</h3><p>Players talk while they play, with a word filter built in.</p></a>
-      <a class="block" href="/developers#leaderboard"><span class="ic" aria-hidden="true">#1</span><h3>Leaderboard</h3><p>High scores that stay, with cheat protection.</p></a>
-      <a class="block" href="/developers#screen"><span class="ic" aria-hidden="true">TV</span><h3>TV + phones</h3><p>One big screen, everyone plays on their phone.</p></a>
-      <a class="block" href="/developers#teams"><span class="ic" aria-hidden="true">AB</span><h3>Teams</h3><p>Split players into teams and turns.</p></a>
-      <a class="block" href="/developers#timers"><span class="ic" aria-hidden="true">:30</span><h3>Timers</h3><p>Rounds and countdowns everyone sees at once.</p></a>
-      <a class="block" href="/developers#submissions"><span class="ic" aria-hidden="true">✓✗</span><h3>Votes</h3><p>Everyone answers, then reveal it all together.</p></a>
-      <a class="block" href="/developers#secrets"><span class="ic" aria-hidden="true">??</span><h3>Secret roles</h3><p>Hidden info only one player can see.</p></a>
+      <a class="block" href="/developers#lobby"><span class="ill"><img src="/img/blocks/lobby.svg" alt=""></span><h3>Lobby</h3><p>A room with a join code. The host starts the game.</p></a>
+      <a class="block" href="/developers#chat"><span class="ill"><img src="/img/blocks/chat.svg" alt=""></span><h3>Chat</h3><p>Players talk while they play, with a word filter built in.</p></a>
+      <a class="block" href="/developers#leaderboard"><span class="ill"><img src="/img/blocks/leaderboard.svg" alt=""></span><h3>Leaderboard</h3><p>High scores that stay, with cheat protection.</p></a>
+      <a class="block" href="/developers#screen"><span class="ill"><img src="/img/blocks/tv.svg" alt=""></span><h3>TV + phones</h3><p>One big screen, everyone plays on their phone.</p></a>
+      <a class="block" href="/developers#teams"><span class="ill"><img src="/img/blocks/teams.svg" alt=""></span><h3>Teams</h3><p>Split players into teams and turns.</p></a>
+      <a class="block" href="/developers#timers"><span class="ill"><img src="/img/blocks/timers.svg" alt=""></span><h3>Timers</h3><p>Rounds and countdowns everyone sees at once.</p></a>
+      <a class="block" href="/developers#submissions"><span class="ill"><img src="/img/blocks/votes.svg" alt=""></span><h3>Votes</h3><p>Everyone answers, then reveal it all together.</p></a>
+      <a class="block" href="/developers#secrets"><span class="ill"><img src="/img/blocks/secrets.svg" alt=""></span><h3>Secret roles</h3><p>Hidden info only one player can see.</p></a>
     </div>
     <div class="blocks-foot">
       <span class="say">“add a lobby with a join code”</span>

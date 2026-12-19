@@ -51,6 +51,8 @@
   .game .name { display: flex; align-items: center; gap: 8px; }
   .game .t { font: 700 var(--h3) var(--display); letter-spacing: -.01em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .game .name .lampslot { margin-left: auto; }
+  .game a.t { color: var(--ink); text-decoration: none; }
+  .game a.t:hover, .game a.t:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
   .game .boostedslot:empty { display: none; }
   .game .boostedslot .pill { white-space: nowrap; font-size: 12px; }
   .game p.d { margin: 1px 0 2px; font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.4em; }
@@ -208,7 +210,7 @@
   <div class="card game">
     <a class="th"><img alt=""><span class="pill live" hidden></span></a>
     <div style="min-width:0">
-      <div class="name"><strong class="t"></strong><span class="boostedslot"></span><span class="lampslot"></span></div>
+      <div class="name"><a class="t"></a><span class="boostedslot"></span><span class="lampslot"></span></div>
       <p class="d"></p>
       <a class="link" target="_blank" rel="noopener"></a>
       <div class="tags"></div>
@@ -415,7 +417,8 @@ function renderGame(g) {
   el.dataset.id = g.id;
   const editUrl = `/games/${g.address || g.id}/edit`;
   // Name und Beschreibung nur als Anzeige; ändern unter "+ Detailed info" oder auf der Edit-Seite
-  $(".t", el).textContent = g.title; $(".t", el).title = g.title;
+  // Titel führt wie das Bild zur Spielseite (Jason 2026-12-19)
+  $(".t", el).textContent = g.title; $(".t", el).title = g.title; $(".t", el).href = g.page;
   const d = $(".d", el); d.textContent = (g.description || "").replace(/\s*\n\s*/g, " ") || "No description yet";
   d.classList.toggle("none", !g.description); d.title = g.description || "";
   const bp = GameTools.boostedPill(g, true); if (bp) $(".boostedslot", el).replaceChildren(bp);

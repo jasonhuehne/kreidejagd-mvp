@@ -68,49 +68,6 @@ const think = put(BODY, [[7, 9, "g"], [7, 10, "g"], [8, 9, "k"], [8, 10, "k"],
   [10, 5, "g"], [10, 10, "g"], [11, 6, "g"], [11, 7, "g"], [11, 8, "k"], [11, 9, "k"], [11, 10, "k"],
   [0, 13, "y"], [0, 14, "y"], [1, 15, "y"], [2, 14, "y"], [3, 14, "y"], [5, 14, "y"]]);
 
-// Icons 12x12 für die drei Schritte
-const ICON_CHAT = [
-  "............",
-  ".kkkkkkkkkk.",
-  ".kssssssssk.",
-  ".kskkkksssk.",
-  ".kssssssssk.",
-  ".kskkkkkksk.",
-  ".kssssssssk.",
-  ".kkkkkkkkkk.",
-  "..kk........",
-  "..k.........",
-  "............",
-  "............",
-];
-const ICON_PASTE = [
-  "....kkkk....",
-  ".kkkggggkkk.",
-  ".kssskksssk.",
-  ".kssssssssk.",
-  ".kskkkkkksk.",
-  ".kssssssssk.",
-  ".kskkkksssk.",
-  ".kssssssssk.",
-  ".kskkkkkksk.",
-  ".kssssssssk.",
-  ".kkkkkkkkkk.",
-  "............",
-];
-const ICON_SHARE = [
-  "............",
-  "..kk....kk..",
-  ".kggk..kbbk.",
-  ".kggk..kbbk.",
-  "..kk....kk..",
-  ".kkkk..kkkk.",
-  "kggggkkbbbbk",
-  "kggggkkbbbbk",
-  "kkkkkkkkkkkk",
-  "............",
-  "............",
-  "............",
-];
 // Logo-Zeichen: kleiner Block mit Spross (austauschbar, solange es keinen Namen gibt)
 const MARK = [
   ".kk..kk.",
@@ -147,7 +104,6 @@ const files = {
   "mascot.svg": [BODY, "Mascot"], "mascot-wave.svg": [wave, "Mascot waving"], "mascot-cheer.svg": [cheer, "Mascot cheering"],
   "mascot-sad.svg": [sad, "Sad mascot"], "mascot-blink.svg": [blink, "Mascot"],
   "mascot-sleep.svg": [sleep, "Mascot sleeping"], "mascot-think.svg": [think, "Mascot wondering"],
-  "icon-chat.svg": [ICON_CHAT, "Chat"], "icon-paste.svg": [ICON_PASTE, "Paste"], "icon-share.svg": [ICON_SHARE, "Share"],
   "mark.svg": [MARK, "Logo"],
 };
 for (const [name, [grid, label]] of Object.entries(files)) fs.writeFileSync(path.join(OUT, name), svg(grid, label));

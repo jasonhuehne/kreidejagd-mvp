@@ -178,7 +178,7 @@
     const file = el("input", { type: "file", id: "obFile", accept: ".html,.htm,.zip,text/html,application/zip", hidden: true });
     const folder = el("input", { type: "file", id: "obFolder", hidden: true, multiple: true }); folder.setAttribute("webkitdirectory", "");
     const msg = el("div", { id: "gameMsg" });
-    const drop = el("div", { class: "drop", id: "obDrop" }, el("img", { src: "/img/icon-paste.svg", alt: "" }),
+    const drop = el("div", { class: "drop", id: "obDrop" }, el("img", { src: "/img/ic/upload.svg", alt: "" }),
       el("span", {}, strong("Drop your game here"), el("br"),
         el("span", { class: "muted small" }, el("button", { type: "button", class: "pick", textContent: "choose file", onclick: () => file.click() }), " or ",
           el("button", { type: "button", class: "pick", textContent: "choose folder", onclick: () => folder.click() }), " · HTML, ZIP or a folder with index.html")),
