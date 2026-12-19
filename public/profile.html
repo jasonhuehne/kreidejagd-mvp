@@ -77,7 +77,7 @@ async function load() {
     UI.el("div", { class: "prof-acts" }, follow));
   // Offizieller Account: zusätzlich ausgeschrieben, nicht nur als Abzeichen (Jason 2026-12-19)
   const site = document.title.split(" – ").pop();
-  const officialNote = P.official ? UI.el("p", { class: "official-note", id: "officialNote" }, UI.el("img", { src: "/img/mascot.svg", alt: "" }),
+  const officialNote = P.official ? UI.el("p", { class: "official-note", id: "officialNote" }, UI.el("img", { src: "/img/mark.svg", alt: "" }),
     UI.el("span", {}, UI.el("b", { textContent: `This is the official ${site} account.` }), ` It's run by the team behind ${site}. Official posts and games only come from here.`)) : null;
   // Social-Links: vom Server geprüft (nur https, bekannte Netzwerke), nofollow und ohne Referrer
   const links = (P.links || []).length ? UI.el("ul", { class: "slinks", id: "links", "aria-label": "Links" }, ...P.links.map((l) => UI.el("li", {},
